@@ -27,7 +27,7 @@
 ### AC-005: reset 校验不变
 - **前置条件**: 持有 `password_reset` purpose 的有效/过期/错误 purpose Token
 - **测试步骤**: 调 `POST /api/v1/auth/reset-password`
-- **预期结果**: 仅有效且 purpose 匹配的 Token 可改密；错误/过期返回 400
+- **预期结果**: 仅有效且 purpose 匹配的 Token 可改密；错误/过期返回 401（Unauthorized）
 - **类型**: 回归
 
 ### AC-006: 构建与回归
