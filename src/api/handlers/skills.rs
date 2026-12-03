@@ -7,7 +7,7 @@ use axum::{
     Json,
 };
 
-use super::helpers::{check_skill_perm, require_marketplace_admin, ApiState};
+use super::helpers::{check_skill_perm, require_marketplace_admin, require_org_member, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 use crate::models::{NewSkill, SkillUpdate};
@@ -245,15 +245,13 @@ pub async fn create_skill_handler(
         subject,
         identity_id,
         org_id: agent_org_id,
-        roles,
+        auth_source,
         ..
     }: AgentContext,
     Json(body): Json<crate::api::models::CreateSkillBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     let identity_id =
         identity_id.ok_or_else(|| ApiError::Unauthorized("identity_id required".to_string()))?;
-
-    let is_admin = roles.iter().any(|r| r == "admin");
 
     // owner_type: body 显式指定 > 自动推断（agent_org_id 存在 → organization，否则 user）
     let effective_owner_type = body.owner_type.as_deref().unwrap_or_else(|| {
@@ -272,19 +270,26 @@ pub async fn create_skill_handler(
             )
         })?;
 
-        // 验证用户属于该组织（admin 跳过组织成员校验）
-        if !is_admin {
-            let is_member = state
-                .permission
-                .is_org_member(identity_id, org_id)
-                .await
-                .map_err(|e| ApiError::InternalError(e.to_string()))?;
-            if !is_member {
-                return Err(ApiError::Forbidden(
-                    "浣犱笉鑳戒负涓嶅睘浜庣殑缁勭粐鍒涘缓 Skill".to_string(),
-                ));
-            }
-        }
+        // 组织 Skill 创建要求调用者属于该组织（super_admin / 该租户 tenant_admin 自动通过）
+        require_org_member(
+            &state,
+            &AgentContext {
+                subject: subject.clone(),
+                roles: vec![],
+                scope: vec![],
+                identity_id: Some(identity_id),
+                agent_id: None,
+                session_id: None,
+                org_id: agent_org_id,
+                api_key_id: None,
+                auth_source,
+                agent_name: None,
+                raw_api_key: None,
+            },
+            org_id,
+            None,
+        )
+        .await?;
 
         (
             "organization".to_string(),

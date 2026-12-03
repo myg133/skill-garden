@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::{require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -17,7 +17,7 @@ pub async fn list_api_keys_handler(
     agent_context: AgentContext,
     axum::extract::Query(query): axum::extract::Query<crate::api::models::ListApiKeysQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     let keys = if let Some(identity_id) = query.identity_id {
         state
             .api_key
@@ -45,7 +45,7 @@ pub async fn create_api_key_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::CreateApiKeyBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     let expires_at = body.effective_expires_at();
     let request: crate::models::api_key::CreateApiKeyRequest =
         crate::models::api_key::CreateApiKeyRequest {
@@ -72,7 +72,7 @@ pub async fn delete_api_key_handler(
     agent_context: AgentContext,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     state
         .api_key
         .delete(id)
@@ -87,7 +87,7 @@ pub async fn update_api_key_status_handler(
     Path(id): Path<Uuid>,
     Json(body): Json<crate::api::models::UpdateApiKeyStatusBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     match body.status.to_lowercase().as_str() {
         "disabled" => {

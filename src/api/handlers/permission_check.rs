@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::{require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -50,7 +50,7 @@ pub async fn get_permission_context_handler(
     agent_context: AgentContext,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     let ctx = state
         .permission
         .build_context(id)

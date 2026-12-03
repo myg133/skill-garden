@@ -7,7 +7,7 @@ use axum::{
     Json,
 };
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::{require_super_admin, require_tenant_admin_scope, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -18,9 +18,7 @@ pub async fn assign_tenant_role_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::AssignTenantRoleBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
-    let admin_id = uuid::Uuid::parse_str(&agent_context.subject)
-        .map_err(|_| ApiError::BadRequest("Invalid admin subject".to_string()))?;
+    let admin_id = require_tenant_admin_scope(&state, &agent_context, body.tenant_id).await?;
     if !matches!(body.role_name.as_str(), "tenant_admin") {
         return Err(ApiError::BadRequest(
             "Only tenant_admin role can be assigned at tenant level".to_string(),
@@ -47,7 +45,7 @@ pub async fn revoke_tenant_role_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::RevokeTenantRoleBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_tenant_admin_scope(&state, &agent_context, body.tenant_id).await?;
     state
         .tenant_role_assignment
         .revoke(body.identity_id, body.tenant_id, &body.role_name)
@@ -61,7 +59,11 @@ pub async fn list_tenant_role_assignments_handler(
     agent_context: AgentContext,
     Query(query): Query<crate::api::models::ListTenantRoleAssignmentsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    if let Some(tenant_id) = query.tenant_id {
+        require_tenant_admin_scope(&state, &agent_context, tenant_id).await?;
+    } else {
+        require_super_admin(&state, &agent_context).await?;
+    }
     let assignments = if let Some(tenant_id) = query.tenant_id {
         state
             .tenant_role_assignment

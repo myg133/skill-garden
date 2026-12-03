@@ -8,7 +8,10 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, require_org_member, ApiState};
+use super::helpers::{
+    require_admin, require_auth, require_org_member, require_org_tenant_scope, require_super_admin,
+    require_tenant_admin_scope, ApiState,
+};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -22,7 +25,14 @@ pub async fn create_org_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::CreateOrgBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    match body.tenant_id {
+        Some(tenant_id) => {
+            require_tenant_admin_scope(&state, &agent_context, tenant_id).await?;
+        }
+        None => {
+            require_super_admin(&state, &agent_context).await?;
+        }
+    }
     let org = state
         .organization
         .create_org(
@@ -57,24 +67,81 @@ pub async fn get_org_handler(
 
 pub async fn list_orgs_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Query(query): Query<crate::api::models::ListOrgsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
+    let identity_id = require_auth(&agent_context).await?;
     let limit = query.limit.unwrap_or(20).min(100);
     let offset = query.offset.unwrap_or(0);
 
-    let orgs = if let Some(tenant_id) = query.tenant_id {
-        state
-            .organization
-            .list_orgs_by_tenant(tenant_id, limit, offset)
-            .await
-            .map_err(|e| ApiError::InternalError(e.to_string()))?
+    let is_super = state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+
+    let orgs = if is_super {
+        if let Some(tenant_id) = query.tenant_id {
+            state
+                .organization
+                .list_orgs_by_tenant(tenant_id, limit, offset)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?
+        } else {
+            state
+                .organization
+                .list_orgs(limit, offset)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?
+        }
     } else {
-        state
-            .organization
-            .list_orgs(limit, offset)
+        // 非 super_admin：仅返回其 tenant_admin 租户下的组织 + 其 org_roles 中的组织（去重）
+        let tenant_ids = state
+            .permission
+            .get_tenant_admin_tenant_ids(identity_id)
             .await
-            .map_err(|e| ApiError::InternalError(e.to_string()))?
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        let ctx = state
+            .permission
+            .build_context(identity_id)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        let mut seen = std::collections::HashSet::new();
+        let mut result = Vec::new();
+        for tenant_id in tenant_ids {
+            if query
+                .tenant_id
+                .map_or(false, |requested| requested != tenant_id)
+            {
+                continue;
+            }
+            let tenant_orgs = state
+                .organization
+                .list_orgs_by_tenant(tenant_id, limit, offset)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?;
+            for org in tenant_orgs {
+                if seen.insert(org.id) {
+                    result.push(org);
+                }
+            }
+        }
+        for (org_id, _role) in ctx.org_roles {
+            if seen.contains(&org_id) {
+                continue;
+            }
+            if let Ok(org) = state.organization.get_org(org_id).await {
+                if query
+                    .tenant_id
+                    .map_or(true, |requested| org.tenant_id == Some(requested))
+                {
+                    seen.insert(org_id);
+                    result.push(org);
+                }
+            }
+        }
+        result.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        result
     };
 
     Ok((StatusCode::OK, Json(serde_json::json!({ "data": orgs }))))
@@ -108,7 +175,12 @@ pub async fn delete_org_handler(
     agent_context: AgentContext,
     Path(org_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    let org = state
+        .organization
+        .get_org(org_id)
+        .await
+        .map_err(|e| ApiError::NotFound(e.to_string()))?;
+    require_org_tenant_scope(&state, &agent_context, org.tenant_id).await?;
 
     state
         .organization
