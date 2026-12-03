@@ -12,6 +12,7 @@ use super::helpers::{require_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 use crate::models::tenant::NewTenant;
+use crate::services::LicenseService;
 use crate::TenantMode;
 
 pub async fn list_tenants_handler(
@@ -72,6 +73,22 @@ pub async fn create_tenant_handler(
         return Err(ApiError::Forbidden(
             "Super admin access required".to_string(),
         ));
+    }
+
+    // 检查 License 租户配额（仅当配置了 License 文件时生效）
+    let license = LicenseService::new();
+    if license.is_configured() {
+        let current = state
+            .tenant
+            .count()
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        if let Err(q) = license.can_create_tenant(current) {
+            return Err(ApiError::BadRequest(format!(
+                "Tenant quota exceeded: license allows {} tenants, {} already exist",
+                q.max_tenants, q.current_count
+            )));
+        }
     }
 
     // 企业模式：private_enterprise / internal_delivery 必须指定 admin_email

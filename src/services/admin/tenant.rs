@@ -77,6 +77,14 @@ impl TenantService {
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
 
+    /// Count total number of active tenants
+    pub async fn count(&self) -> Result<i64, AppError> {
+        self.repo
+            .count()
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
+
     // ===== Tenant Creation Request methods =====
 
     pub async fn create_tenant_request(
