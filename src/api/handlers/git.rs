@@ -7,7 +7,7 @@ use axum::{
     Json,
 };
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::{require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -16,7 +16,7 @@ pub async fn list_git_branches_handler(
     agent_context: AgentContext,
     Path(repo_id): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     let branches = state
         .git_proxy
@@ -35,7 +35,7 @@ pub async fn get_git_commits_handler(
     agent_context: AgentContext,
     Path((repo_id, limit)): Path<(String, u32)>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     let commits = state
         .git_proxy
@@ -51,7 +51,7 @@ pub async fn get_git_file_handler(
     agent_context: AgentContext,
     Path((repo_id, path, commit)): Path<(String, String, String)>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     let file = state
         .git_proxy
@@ -74,7 +74,7 @@ pub async fn get_git_diff_handler(
     agent_context: AgentContext,
     Path((repo_id, from, to)): Path<(String, String, String)>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     let diff = state
         .git_proxy
@@ -99,7 +99,7 @@ pub async fn validate_git_url_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::ValidateGitUrlBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     let valid = state
         .git_proxy
@@ -114,7 +114,7 @@ pub async fn get_git_proxy_health_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     let healthy = state.git_proxy.health_check().await.unwrap_or(false);
 

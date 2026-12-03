@@ -7,7 +7,7 @@ use axum::{
     Json,
 };
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::{require_admin, require_org_member, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -215,33 +215,12 @@ pub async fn get_preview_file_handler(
 /// POST /api/v1/skills/upload/preview/:preview_id/confirm - 确认上传，提交 Git + DB
 pub async fn confirm_skill_upload_handler(
     State(state): State<ApiState>,
-    AgentContext {
-        subject,
-        identity_id,
-        org_id: agent_org_id,
-        roles,
-        ..
-    }: AgentContext,
+    agent_context: AgentContext,
     axum::extract::Path((preview_id,)): axum::extract::Path<(String,)>,
     Json(body): Json<crate::api::models::ConfirmUploadBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    // 使用 require_admin 进行两阶段权限检查：
-    // 1. 快速路径：检查 JWT roles 包含 "admin"
-    // 2. 兜底路径：查 DB 确认 tenant_admin/org_admin/super_admin 等角色
-    // 这修复了 JWT 不包含 "tenant_admin" 导致 403 的问题
-    let _identity_id = require_admin(&state, &AgentContext {
-        subject: subject.clone(),
-        roles: roles.clone(),
-        scope: vec![],
-        identity_id,
-        agent_id: None,
-        session_id: None,
-        org_id: agent_org_id,
-        api_key_id: None,
-        auth_source: crate::api::jwt::AuthSource::UserLogin,
-        agent_name: None,
-        raw_api_key: None,
-    }).await?;
+    let subject = agent_context.subject.clone();
+    let agent_org_id = agent_context.org_id;
 
     // 推断 owner_type：body 显式 → 自动（有 agent_org_id → organization，否则 user）
     let effective_owner_type = body.owner_type.as_deref().unwrap_or_else(|| {
@@ -252,7 +231,7 @@ pub async fn confirm_skill_upload_handler(
         }
     });
 
-    let (owner_type, owner_id) = if effective_owner_type == "organization" {
+    let (owner_type, owner_id, actor_identity_id) = if effective_owner_type == "organization" {
         let org_id = body
             .organization_id
             .or(body.owner_id)
@@ -263,14 +242,16 @@ pub async fn confirm_skill_upload_handler(
                 )
             })?;
 
-        // require_admin 已确认用户为管理员，跳过组织成员校验
-        ("organization".to_string(), Some(org_id))
+        // 组织 owner：super_admin / 该租户 tenant_admin / 组织成员
+        let identity_id = require_org_member(&state, &agent_context, org_id, None).await?;
+        ("organization".to_string(), Some(org_id), identity_id)
     } else {
-        // 个人用户创建 Skill 时，自动设置为本人所有
-        ("user".to_string(), Some(_identity_id))
+        // 个人路径保持原有管理员校验；个人 Skill 自动归属本人
+        let identity_id = require_admin(&state, &agent_context).await?;
+        ("user".to_string(), Some(identity_id), identity_id)
     };
 
-    let author_identity_id = body.author_identity_id.or(Some(_identity_id));
+    let author_identity_id = body.author_identity_id.or(Some(actor_identity_id));
 
     let upload_result = state
         .skill_git

@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, require_auth, ApiState};
+use super::helpers::{require_auth, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -17,7 +17,7 @@ pub async fn list_identities_handler(
     agent_context: AgentContext,
     Query(query): Query<crate::api::models::PaginationQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     let limit = query.limit.unwrap_or(20).min(100);
     let offset = query.offset.unwrap_or(0);
     let identities = state
@@ -36,7 +36,7 @@ pub async fn create_identity_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::CreateIdentityBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     let identity = state
         .identity
         .create(body.into())
@@ -53,7 +53,7 @@ pub async fn get_identity_handler(
     agent_context: AgentContext,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     let identity = state
         .identity
         .get(id)
@@ -72,7 +72,7 @@ pub async fn update_identity_handler(
     Path(id): Path<Uuid>,
     Json(body): Json<crate::api::models::UpdateIdentityBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     let identity = state
         .identity
         .update(id, body.into())
@@ -89,7 +89,7 @@ pub async fn delete_identity_handler(
     agent_context: AgentContext,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     state
         .identity
         .delete(id)

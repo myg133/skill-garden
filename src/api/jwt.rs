@@ -144,13 +144,6 @@ impl AgentContext {
         }
     }
 
-    pub fn require_admin(&self) -> Result<(), ApiError> {
-        if !self.roles.iter().any(|r| r == "admin") {
-            return Err(ApiError::Unauthorized("Admin access required".to_string()));
-        }
-        Ok(())
-    }
-
     pub fn require_identity(&self) -> Result<Uuid, ApiError> {
         self.identity_id
             .ok_or_else(|| ApiError::Unauthorized("Identity not found in token".to_string()))

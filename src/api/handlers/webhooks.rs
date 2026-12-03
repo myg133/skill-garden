@@ -7,14 +7,15 @@ use axum::{
     Json,
 };
 
-use super::helpers::ApiState;
+use super::helpers::{require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
 pub async fn list_webhooks_handler(
     State(state): State<ApiState>,
-    AgentContext { .. }: AgentContext,
+    agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
     let urls = state.evaluator.get_webhook_urls();
     let data: Vec<crate::api::models::WebhookItemResponse> = urls
         .iter()
@@ -36,9 +37,11 @@ pub async fn list_webhooks_handler(
 
 pub async fn add_webhook_handler(
     State(state): State<ApiState>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Json(body): Json<crate::api::models::AddWebhookBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
+    let subject = agent_context.subject.clone();
     if body.url.is_empty() || !body.url.starts_with("http") {
         return Err(ApiError::BadRequest(
             "Invalid webhook URL. Must be a valid HTTP(S) URL".to_string(),
@@ -73,9 +76,11 @@ pub async fn add_webhook_handler(
 
 pub async fn remove_webhook_handler(
     State(state): State<ApiState>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(index): Path<usize>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
+    let subject = agent_context.subject.clone();
     let mut evaluator = state.evaluator.clone();
     evaluator
         .remove_webhook_url(index)

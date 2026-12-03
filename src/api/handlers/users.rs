@@ -79,12 +79,8 @@ pub async fn user_login_handler(
             .any(|r| r == "super_admin" || r == "marketplace_admin")
         || tenant_roles.iter().any(|r| r.role_name == "tenant_admin");
 
-    // JWT roles: admin 用户需包含 "admin" 角色以启用 require_admin 快速路径
-    let jwt_roles: Vec<&str> = if is_admin {
-        vec!["user", "admin"]
-    } else {
-        vec!["user"]
-    };
+    // JWT roles 不再承载管理员凭据：授权决策只依赖 DB（PermissionService）
+    let jwt_roles: Vec<&str> = vec!["user"];
     let token = crate::api::jwt::generate_identity_token(user.id, &jwt_roles, &[])
         .map_err(|e| ApiError::Unauthorized(format!("{:?}", e)))?;
 

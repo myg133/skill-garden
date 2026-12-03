@@ -151,9 +151,6 @@ pub(crate) async fn require_admin(
     state: &ApiState,
     agent_context: &AgentContext,
 ) -> Result<uuid::Uuid, ApiError> {
-    if agent_context.roles.iter().any(|r| r == "admin") {
-        return agent_context.require_identity();
-    }
     let identity_id = agent_context.require_identity()?;
     let is_admin = state
         .permission
@@ -171,9 +168,6 @@ pub(crate) async fn require_marketplace_admin(
     state: &ApiState,
     agent_context: &AgentContext,
 ) -> Result<uuid::Uuid, ApiError> {
-    if agent_context.roles.iter().any(|r| r == "admin") {
-        return agent_context.require_identity();
-    }
     let identity_id = agent_context.require_identity()?;
     let has_role = state
         .permission
@@ -196,9 +190,6 @@ pub(crate) async fn require_marketplace_admin_only(
     state: &ApiState,
     agent_context: &AgentContext,
 ) -> Result<uuid::Uuid, ApiError> {
-    if agent_context.roles.iter().any(|r| r == "admin") {
-        return agent_context.require_identity();
-    }
     let identity_id = agent_context.require_identity()?;
     let has_role = state
         .permission
@@ -210,6 +201,83 @@ pub(crate) async fn require_marketplace_admin_only(
     }
     Err(ApiError::Forbidden(
         "Marketplace admin (full) access required".to_string(),
+    ))
+}
+
+/// 超级管理员权限检查（仅 DB system_role = super_admin）
+pub(crate) async fn require_super_admin(
+    state: &ApiState,
+    agent_context: &AgentContext,
+) -> Result<uuid::Uuid, ApiError> {
+    let identity_id = agent_context.require_identity()?;
+    let is_super = state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if is_super {
+        return Ok(identity_id);
+    }
+    Err(ApiError::Forbidden(
+        "Super admin access required".to_string(),
+    ))
+}
+
+/// 租户管理员 scope 检查：super_admin 全局通过；tenant_admin 仅限其管理的租户
+pub(crate) async fn require_tenant_admin_scope(
+    state: &ApiState,
+    agent_context: &AgentContext,
+    tenant_id: uuid::Uuid,
+) -> Result<uuid::Uuid, ApiError> {
+    let identity_id = agent_context.require_identity()?;
+    let is_super = state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if is_super {
+        return Ok(identity_id);
+    }
+    let tenant_ids = state
+        .permission
+        .get_tenant_admin_tenant_ids(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if tenant_ids.contains(&tenant_id) {
+        return Ok(identity_id);
+    }
+    Err(ApiError::Forbidden(
+        "Tenant admin access required for this tenant".to_string(),
+    ))
+}
+
+/// 组织所属租户的 scope 检查：super_admin 通过；否则必须有租户归属且为其实例的 tenant_admin
+pub(crate) async fn require_org_tenant_scope(
+    state: &ApiState,
+    agent_context: &AgentContext,
+    tenant_id: Option<uuid::Uuid>,
+) -> Result<uuid::Uuid, ApiError> {
+    let identity_id = agent_context.require_identity()?;
+    let is_super = state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if is_super {
+        return Ok(identity_id);
+    }
+    let tenant_id = tenant_id
+        .ok_or_else(|| ApiError::Forbidden("Organization is not bound to a tenant".to_string()))?;
+    let tenant_ids = state
+        .permission
+        .get_tenant_admin_tenant_ids(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if tenant_ids.contains(&tenant_id) {
+        return Ok(identity_id);
+    }
+    Err(ApiError::Forbidden(
+        "Tenant admin access required for this organization".to_string(),
     ))
 }
 
