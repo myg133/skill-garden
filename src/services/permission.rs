@@ -30,6 +30,22 @@ pub struct PermissionContext {
     pub group_roles: Vec<(Uuid, String)>,
 }
 
+/// 判断给定的租户角色分配是否覆盖某个租户的 tenant_admin 权限。
+///
+/// - `tenant_id` 为 `None`（例如个人 Skill）时恒为 false；
+/// - 只有当存在 `role_name == "tenant_admin"` 且 `tenant_id` 匹配的分配时才为 true。
+pub(crate) fn tenant_admin_covers(
+    assignments: &[(Uuid, String)],
+    tenant_id: Option<Uuid>,
+) -> bool {
+    let Some(tenant_id) = tenant_id else {
+        return false;
+    };
+    assignments
+        .iter()
+        .any(|(tid, role)| *tid == tenant_id && role == "tenant_admin")
+}
+
 #[derive(Debug, Clone)]
 pub struct ResourceScope {
     pub owner_type: Option<String>,
@@ -130,6 +146,24 @@ impl PermissionService {
             .await
             .map_err(|e| AppError::InternalError(e.to_string()))?;
         Ok(assignments.iter().any(|a| a.role_name == "tenant_admin"))
+    }
+
+    /// 检查身份是否为指定租户的 tenant_admin
+    pub async fn is_tenant_admin_of(
+        &self,
+        identity_id: Uuid,
+        tenant_id: Uuid,
+    ) -> Result<bool, AppError> {
+        let assignments = self
+            .tenant_role_repo
+            .find_by_identity(identity_id)
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))?;
+        let pairs: Vec<(Uuid, String)> = assignments
+            .into_iter()
+            .map(|a| (a.tenant_id, a.role_name))
+            .collect();
+        Ok(tenant_admin_covers(&pairs, Some(tenant_id)))
     }
 
     /// 检查身份是否拥有任一指定的租户角色
@@ -249,6 +283,7 @@ impl PermissionService {
         skill_status: &str,
         skill_visibility: &str,
         skill_marketplace_status: Option<&str>,
+        skill_tenant_id: Option<Uuid>,
         action: SkillAction,
     ) -> Result<(), String> {
         // 1. 超级管理员（system_role_assignments 表）拥有所有权限
@@ -264,17 +299,20 @@ impl PermissionService {
             _ => {}
         }
 
-        // 2. tenant_admin 对其租户下所有 skill 拥有全部权限
-        match self.is_any_admin(identity_id).await {
-            Ok(true) => return Ok(()),
-            Err(e) => {
-                tracing::error!(
-                    identity_id = %identity_id,
-                    error = %e,
-                    "Failed to check tenant_admin for skill permission"
-                );
+        // 2. tenant_admin 仅对其管理租户下的 skill 拥有全部权限
+        if let Some(tenant_id) = skill_tenant_id {
+            match self.is_tenant_admin_of(identity_id, tenant_id).await {
+                Ok(true) => return Ok(()),
+                Err(e) => {
+                    tracing::error!(
+                        identity_id = %identity_id,
+                        tenant_id = %tenant_id,
+                        error = %e,
+                        "Failed to check tenant_admin for skill permission"
+                    );
+                }
+                _ => {}
             }
-            _ => {}
         }
 
         // 辅助：是否是 Skill 的所有者
@@ -837,5 +875,60 @@ impl PermissionService {
         }
 
         Ok(codes.into_iter().collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tenant_admin_covers;
+    use uuid::Uuid;
+
+    #[test]
+    fn covers_matching_tenant_admin() {
+        let tid = Uuid::new_v4();
+        let assignments = vec![(tid, "tenant_admin".to_string())];
+        assert!(tenant_admin_covers(&assignments, Some(tid)));
+    }
+
+    #[test]
+    fn does_not_cover_other_tenant() {
+        let tid = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let assignments = vec![(tid, "tenant_admin".to_string())];
+        assert!(!tenant_admin_covers(&assignments, Some(other)));
+    }
+
+    #[test]
+    fn does_not_cover_none_tenant() {
+        let tid = Uuid::new_v4();
+        let assignments = vec![(tid, "tenant_admin".to_string())];
+        assert!(!tenant_admin_covers(&assignments, None));
+    }
+
+    #[test]
+    fn covers_when_any_of_multiple_tenants_matches() {
+        let tid = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let assignments = vec![
+            (other, "tenant_reviewer".to_string()),
+            (tid, "tenant_admin".to_string()),
+        ];
+        assert!(tenant_admin_covers(&assignments, Some(tid)));
+    }
+
+    #[test]
+    fn does_not_cover_non_tenant_admin_roles() {
+        let tid = Uuid::new_v4();
+        let assignments = vec![
+            (tid, "tenant_reviewer".to_string()),
+            (tid, "tenant_member".to_string()),
+        ];
+        assert!(!tenant_admin_covers(&assignments, Some(tid)));
+    }
+
+    #[test]
+    fn empty_assignments_never_cover() {
+        assert!(!tenant_admin_covers(&[], Some(Uuid::new_v4())));
+        assert!(!tenant_admin_covers(&[], None));
     }
 }
