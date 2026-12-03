@@ -4,12 +4,12 @@
 |------|---|
 | **REQ** | REQ-006 |
 | **标题** | 阻断 JWT admin 快路径与 tenant_admin 自提权链 |
-| **状态** | 已验证（已合并，E2E 待跑） |
+| **状态** | 已完成 |
 | **创建日期** | 2026-12-04 |
 | **优先级** | P0 |
 | **分配给** | DevReq006 / DevReq006b / QaReq006 / QaReq006b |
-| **Worktree** | feature-REQ-006 |
-| **分支** | feature/REQ-006（已合并） |
+| **Worktree** | feature-REQ-006（已回收） |
+| **分支** | feature/REQ-006（已合并并推送） |
 
 ## 状态历史
 
@@ -21,22 +21,24 @@
 | 2026-12-04 | 开发中 | 4a555f6：admin/users、webhooks、gitlab-sync、permissions/check、identities create、org members、skill_upload 收口 |
 | 2026-12-04 | 已验证 | QA 复审 delta 全部 PASS；无新增阻断 |
 | 2026-12-04 | 已合并 | develop 0b62f01 |
+| 2026-12-04 | 已完成 | E2E 23/23 PASS（含 R6-001~015）；worktree 已回收；develop 已推送 |
 
-## 已关闭
+## E2E 证据（两次复跑全绿）
 
-- JWT `admin` 快路径全部移除；登录不再签发 admin；旧 token 失效。
-- 系统角色分配/撤销、identity 管理写操作、租户角色、组织创建/删除/列表、全局 admin 端点、admin/users、webhooks、gitlab-sync、permission-check、org 成员/统计、skill_upload 组织路径。
-- tenant_admin 无法再自授 super_admin、改他人密码、跨租户授角色/建删组织/加删成员。
+| 用例 | 结果 |
+|---|---|
+| 自授 super_admin、改他人密码/is_system_admin、跨租户授 tenant_admin、跨租户建组织 | 全部 403 |
+| 组织列表隔离 | 仅返回本租户组织 |
+| admin/users list/disable/delete、webhooks list/add/delete、permissions/check、gitlab-sync | 全部 403 |
+| 跨租户组织成员 add/remove | 全部 403 |
 
-## 残余越权面（既有，本次未处理 → REQ-008 候选）
+日志：`.aw/tmp/e2e/e2e-verify.log`、`e2e-verify-2.log`。
 
-1. **`POST /org-tools/:id/reject` 完全无授权**；`GET /org-tools`、`GET /org-tools/:id` 无授权。
-2. `POST /tools/execute`、`/tools/execute-platform` 无组织成员校验，`docker_image` 可被请求体覆盖。
+## 残余越权面（既有，本次未处理 → REQ-008）
+
+1. `POST /org-tools/:id/reject` 完全无授权；`GET /org-tools`、`GET /org-tools/:id` 无授权。
+2. `POST /tools/execute` 无组织成员校验，`docker_image` 可被请求体覆盖；`execute-platform` 无门控。
 3. `GET /sandboxes`、`POST /sandboxes/release` 仅需登录；`/admin/sandboxes*` 用 `require_admin`。
-4. `GET /organizations/:id` 无租户/组织校验（列表已 scope）。
-5. `groups.rs`、`sessions.rs`、`evaluations.rs` 仍用 `require_admin`（DB is_any_admin，跨租户）。
-6. 组织列表非 super 分页语义不精确（每租户独立 limit/offset），无越权。
-
-## E2E
-
-待运行 `.aw/tmp/e2e/security-e2e.ts`（R5/R6/R7 + admin 路由补充用例）。
+4. `GET /organizations/:id` 无组织校验。
+5. `groups.rs`、`sessions.rs`、`evaluations.rs` 仍用 `require_admin`（跨租户）。
+6. 组织列表非 super 分页语义不精确（无越权）。
