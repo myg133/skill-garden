@@ -19,6 +19,7 @@ pub async fn check_permission_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::PermissionCheckBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
     let identity_id = uuid::Uuid::parse_str(&agent_context.subject)
         .map_err(|_| ApiError::BadRequest("Invalid subject".to_string()))?;
     let ctx = state

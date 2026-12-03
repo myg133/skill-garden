@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, require_auth, require_super_admin, ApiState};
+use super::helpers::{require_auth, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -36,7 +36,7 @@ pub async fn create_identity_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::CreateIdentityBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
     let identity = state
         .identity
         .create(body.into())

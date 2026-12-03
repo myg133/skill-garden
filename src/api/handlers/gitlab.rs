@@ -7,7 +7,7 @@ use axum::{
     Json,
 };
 
-use super::helpers::ApiState;
+use super::helpers::{require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 use tracing::{info, warn};
@@ -139,9 +139,10 @@ pub async fn get_skill_remote_info_handler(
 /// GET /api/v1/admin/skills/gitlab-sync - sync all skills with remote config
 pub async fn sync_all_skills_from_gitlab_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Query(body): Query<crate::api::models::SkillSyncBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
     let skill_names = if let Some(names) = body.skill_names {
         names
     } else {

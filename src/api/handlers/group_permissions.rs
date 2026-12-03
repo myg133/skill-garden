@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::ApiState;
+use super::helpers::{require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -196,9 +196,10 @@ pub async fn delete_group_permission_handler(
 
 pub async fn list_users_handler_admin(
     State(state): State<ApiState>,
-    AgentContext { .. }: AgentContext,
+    agent_context: AgentContext,
     Query(query): Query<crate::api::models::ListUsersQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
     let limit = query.limit.unwrap_or(50);
     let offset = query.offset.unwrap_or(0);
     let identity_type = query.identity_type.as_deref();
@@ -238,10 +239,12 @@ pub async fn list_users_handler_admin(
 
 pub async fn disable_user_handler_admin(
     State(state): State<ApiState>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(user_id): Path<uuid::Uuid>,
     Json(body): Json<crate::api::models::DisableUserBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
+    let subject = agent_context.subject.clone();
     let status = if body.disabled { "disabled" } else { "active" };
 
     let update = crate::models::identity::IdentityUpdate {
@@ -285,9 +288,11 @@ pub async fn disable_user_handler_admin(
 
 pub async fn delete_user_handler_admin(
     State(state): State<ApiState>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(user_id): Path<uuid::Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
+    let subject = agent_context.subject.clone();
     state
         .identity
         .delete(user_id)

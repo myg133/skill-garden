@@ -9,7 +9,7 @@ use axum::{
 use uuid::Uuid;
 
 use super::helpers::{
-    require_admin, require_auth, require_org_member, require_org_tenant_scope, require_super_admin,
+    require_auth, require_org_member, require_org_tenant_scope, require_super_admin,
     require_tenant_admin_scope, ApiState,
 };
 use crate::api::error::ApiError;
@@ -201,7 +201,7 @@ pub async fn list_org_members_handler(
     use crate::db::repositories::org_membership::OrgMembershipRepository;
     let pool = state.agent_repo.pool().clone();
 
-    require_admin(&state, &agent_context).await?;
+    require_org_member(&state, &agent_context, org_id, None).await?;
 
     let org_membership_repo = OrgMembershipRepository::new(pool);
     let members = org_membership_repo
@@ -218,7 +218,13 @@ pub async fn add_org_member_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::AddOrgMemberBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_org_member(
+        &state,
+        &agent_context,
+        org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
 
     use crate::db::repositories::agent::NewAgent;
 
@@ -249,10 +255,28 @@ pub async fn add_org_member_handler(
 
 pub async fn remove_org_member_handler(
     State(state): State<ApiState>,
-    Path((_org_id, subject)): Path<(Uuid, String)>,
+    Path((org_id, subject)): Path<(Uuid, String)>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_org_member(
+        &state,
+        &agent_context,
+        org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
+
+    let agent = state
+        .agent_repo
+        .find_by_id(&subject)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Agent '{}' not found", subject)))?;
+    if agent.org_id != Some(org_id) {
+        return Err(ApiError::Forbidden(
+            "Agent does not belong to this organization".to_string(),
+        ));
+    }
 
     state
         .agent_repo
@@ -271,7 +295,7 @@ pub async fn get_org_stats_handler(
     Path(org_id): Path<Uuid>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_org_member(&state, &agent_context, org_id, None).await?;
 
     let pool = state.agent_repo.pool();
 
