@@ -1,0 +1,10 @@
+{
+  "req": "REQ-004",
+  "branch": "feature/REQ-004",
+  "agent_id": "michael-homepc-ba-1",
+  "session_id": "01a23c9f-ac37-7115-8899-d693bf6b85fd",
+  "owner": "michael-homepc-ba-1",
+  "base_branch": "develop",
+  "created_at": "2026-12-04T00:24:18+08:00",
+  "demand_dir": "BA/demands/REQ-004-develop-dual-tree-cleanup"
+}
