@@ -30,13 +30,15 @@ impl Default for LicenseService {
 }
 
 impl LicenseService {
-    /// Create a new license service, reading from LICENSE_FILE env var if set
+    /// Create a new license service, reading from AION_HIVE_LICENSE_FILE env var if set
     pub fn new() -> Self {
-        let license_path = std::env::var("LICENSE_FILE").ok().map(PathBuf::from);
-        let license = license_path.as_ref().and_then(|path| {
-            Self::load_license_file(path).ok()
-        });
-        
+        let license_path = std::env::var("AION_HIVE_LICENSE_FILE")
+            .ok()
+            .map(PathBuf::from);
+        let license = license_path
+            .as_ref()
+            .and_then(|path| Self::load_license_file(path).ok());
+
         Self {
             license,
             license_path,
@@ -56,20 +58,20 @@ impl LicenseService {
     fn load_license_file(path: &PathBuf) -> Result<LicenseFile, LicenseError> {
         let content = std::fs::read_to_string(path)
             .map_err(|e| LicenseError::FileReadError(e.to_string()))?;
-        
-        let license: LicenseFile = serde_json::from_str(&content)
-            .map_err(|e| LicenseError::ParseError(e.to_string()))?;
-        
+
+        let license: LicenseFile =
+            serde_json::from_str(&content).map_err(|e| LicenseError::ParseError(e.to_string()))?;
+
         tracing::info!(
             "License file loaded: {} (max_tenants: {:?})",
             path.display(),
             license.max_tenants
         );
-        
+
         Ok(license)
     }
 
-    /// Check if a license is configured (LICENSE_FILE was set and file exists)
+    /// Check if a license is configured (AION_HIVE_LICENSE_FILE was set and file exists)
     pub fn is_configured(&self) -> bool {
         self.license.is_some()
     }
@@ -152,14 +154,18 @@ mod tests {
     fn test_load_valid_license() {
         let temp_dir = TempDir::new().unwrap();
         let license_path = temp_dir.path().join("license.json");
-        
-        std::fs::write(&license_path, r#"{
+
+        std::fs::write(
+            &license_path,
+            r#"{
             "max_tenants": 5,
             "features": ["sso", "audit"]
-        }"#).unwrap();
-        
+        }"#,
+        )
+        .unwrap();
+
         let service = LicenseService::from_path(&license_path);
-        
+
         assert!(service.is_configured());
         assert_eq!(service.max_tenants(), Some(5));
         assert!(service.has_feature("sso"));
@@ -171,13 +177,17 @@ mod tests {
     fn test_load_license_without_max_tenants() {
         let temp_dir = TempDir::new().unwrap();
         let license_path = temp_dir.path().join("license.json");
-        
-        std::fs::write(&license_path, r#"{
+
+        std::fs::write(
+            &license_path,
+            r#"{
             "features": ["sso"]
-        }"#).unwrap();
-        
+        }"#,
+        )
+        .unwrap();
+
         let service = LicenseService::from_path(&license_path);
-        
+
         assert!(service.is_configured());
         assert_eq!(service.max_tenants(), None);
     }
@@ -186,11 +196,11 @@ mod tests {
     fn test_load_empty_license() {
         let temp_dir = TempDir::new().unwrap();
         let license_path = temp_dir.path().join("license.json");
-        
+
         std::fs::write(&license_path, "{}").unwrap();
-        
+
         let service = LicenseService::from_path(&license_path);
-        
+
         assert!(service.is_configured());
         assert_eq!(service.max_tenants(), None);
         assert!(!service.has_feature("anything"));
@@ -200,11 +210,11 @@ mod tests {
     fn test_can_create_tenant_under_limit() {
         let temp_dir = TempDir::new().unwrap();
         let license_path = temp_dir.path().join("license.json");
-        
+
         std::fs::write(&license_path, r#"{"max_tenants": 5}"#).unwrap();
-        
+
         let service = LicenseService::from_path(&license_path);
-        
+
         assert!(service.can_create_tenant(0).is_ok());
         assert!(service.can_create_tenant(4).is_ok());
     }
@@ -213,14 +223,14 @@ mod tests {
     fn test_can_create_tenant_at_limit() {
         let temp_dir = TempDir::new().unwrap();
         let license_path = temp_dir.path().join("license.json");
-        
+
         std::fs::write(&license_path, r#"{"max_tenants": 5}"#).unwrap();
-        
+
         let service = LicenseService::from_path(&license_path);
-        
+
         let result = service.can_create_tenant(5);
         assert!(result.is_err());
-        
+
         if let Err(e) = result {
             assert_eq!(e.max_tenants, 5);
             assert_eq!(e.current_count, 5);
@@ -231,11 +241,11 @@ mod tests {
     fn test_can_create_tenant_over_limit() {
         let temp_dir = TempDir::new().unwrap();
         let license_path = temp_dir.path().join("license.json");
-        
+
         std::fs::write(&license_path, r#"{"max_tenants": 5}"#).unwrap();
-        
+
         let service = LicenseService::from_path(&license_path);
-        
+
         let result = service.can_create_tenant(10);
         assert!(result.is_err());
     }
@@ -244,12 +254,12 @@ mod tests {
     fn test_unlimited_tenants() {
         let temp_dir = TempDir::new().unwrap();
         let license_path = temp_dir.path().join("license.json");
-        
+
         // No max_tenants specified = unlimited
         std::fs::write(&license_path, r#"{"features": ["sso"]}"#).unwrap();
-        
+
         let service = LicenseService::from_path(&license_path);
-        
+
         assert!(service.can_create_tenant(0).is_ok());
         assert!(service.can_create_tenant(1000).is_ok());
     }
@@ -258,11 +268,11 @@ mod tests {
     fn test_invalid_license_file() {
         let temp_dir = TempDir::new().unwrap();
         let license_path = temp_dir.path().join("license.json");
-        
+
         std::fs::write(&license_path, "not valid json").unwrap();
-        
+
         let service = LicenseService::from_path(&license_path);
-        
+
         assert!(!service.is_configured());
     }
 }
