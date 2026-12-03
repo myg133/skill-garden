@@ -241,7 +241,6 @@ pub struct ForgotPasswordBody {
 #[derive(Debug, Serialize)]
 pub struct ForgotPasswordResponse {
     pub message: String,
-    pub reset_token: String, // In production, this would be sent via email
 }
 
 #[derive(Debug, Deserialize)]
