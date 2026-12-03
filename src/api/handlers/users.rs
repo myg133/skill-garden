@@ -256,25 +256,77 @@ pub async fn forgot_password_handler(
     State(state): State<ApiState>,
     Json(body): Json<crate::api::models::ForgotPasswordBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user = state
-        .identity
-        .get_by_email(&body.email)
-        .await
-        .map_err(|e| ApiError::InternalError(e.to_string()))?
-        .ok_or_else(|| ApiError::NotFound("No account found with that email".to_string()))?;
+    // 限流：同一邮箱在窗口内只能提交少量请求
+    let rate_key = format!("forgot_password:{}", body.email);
+    if !state.login_rate_limiter.check(&rate_key).await {
+        return Err(ApiError::TooManyRequests(
+            "Too many password reset requests. Please try again later.".to_string(),
+        ));
+    }
 
-    // Generate short-lived reset token (60 minutes)
-    let token =
-        crate::api::jwt::generate_short_lived_token(&user.id.to_string(), "password_reset", 60)?;
+    // 查询失败不应向调用方泄露信息，按“账号不存在”处理并返回同一响应
+    let user = match state.identity.get_by_email(&body.email).await {
+        Ok(user) => user,
+        Err(e) => {
+            tracing::warn!("forgot_password: account lookup failed: {}", e);
+            None
+        }
+    };
 
-    // In production, send this token via email
-    // For now, return it directly (self-service for MVP)
+    // 仅在配置了投递通道且账号存在时签发并投递 Token
+    if let Some(user) = user {
+        let webhook_url = std::env::var("AION_HIVE_PASSWORD_RESET_WEBHOOK")
+            .ok()
+            .map(|url| url.trim().to_string())
+            .filter(|url| !url.is_empty());
+
+        if let Some(webhook_url) = webhook_url {
+            match crate::api::jwt::generate_short_lived_token(
+                &user.id.to_string(),
+                "password_reset",
+                60,
+            ) {
+                Ok(token) => {
+                    let payload = serde_json::json!({
+                        "email": body.email,
+                        "token": token,
+                        "expires_in_minutes": 60,
+                    });
+
+                    let result = match reqwest::Client::builder()
+                        .timeout(std::time::Duration::from_secs(5))
+                        .build()
+                    {
+                        Ok(client) => client.post(&webhook_url).json(&payload).send().await,
+                        Err(e) => Err(e),
+                    };
+
+                    match result {
+                        Ok(resp) if resp.status().is_success() => {}
+                        Ok(resp) => {
+                            tracing::warn!(
+                                "password reset webhook returned status {}",
+                                resp.status()
+                            );
+                        }
+                        Err(e) => {
+                            tracing::warn!("password reset webhook delivery failed: {}", e);
+                        }
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("failed to generate password reset token: {}", e);
+                }
+            }
+        }
+    }
+
+    // 无论邮箱是否存在都返回相同的状态码与文案，避免账号枚举
     Ok((
         StatusCode::OK,
         Json(crate::api::models::ForgotPasswordResponse {
-            message: "Password reset token generated. Use this token to reset your password."
+            message: "If an account exists for that email, a password reset link has been sent."
                 .to_string(),
-            reset_token: token,
         }),
     ))
 }
