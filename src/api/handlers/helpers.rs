@@ -79,6 +79,25 @@ pub(crate) async fn check_skill_perm_raw(
         ApiError::Forbidden("身份信息缺失，请使用新版 API Key 重新认证".to_string())
     })?;
 
+    let skill_tenant_id = if owner_type == "organization" {
+        match owner_id {
+            Some(org_id) => match state.organization.get_org(org_id).await {
+                Ok(org) => org.tenant_id,
+                Err(e) => {
+                    tracing::warn!(
+                        org_id = %org_id,
+                        error = %e,
+                        "Failed to resolve organization tenant for skill permission; treating as no tenant"
+                    );
+                    None
+                }
+            },
+            None => None,
+        }
+    } else {
+        None
+    };
+
     state
         .permission
         .check_skill_permission(
@@ -89,6 +108,7 @@ pub(crate) async fn check_skill_perm_raw(
             skill_status,
             visibility,
             marketplace_status,
+            skill_tenant_id,
             action,
         )
         .await
