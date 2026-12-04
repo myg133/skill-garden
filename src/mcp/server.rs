@@ -1110,13 +1110,39 @@ impl McpServer {
                     })
                     .unwrap_or_default();
 
-                match (skill_id, agent_id, success, duration_ms) {
-                    (Some(skill_id), Some(agent_id), Some(success), Some(duration_ms)) => {
+                match (skill_id, success, duration_ms) {
+                    (Some(skill_id), Some(success), Some(duration_ms)) => {
+                        // 评价主体必须是认证身份，禁止用 args.agent_id 伪造。
+                        let evaluation_subject = match agent_ctx.and_then(|c| c.identity_id) {
+                            Some(identity_id) => identity_id.to_string(),
+                            None => {
+                                return serde_json::to_value(&Self::json_error(
+                                    "Authentication with identity is required to evaluate a skill"
+                                        .to_string(),
+                                ))
+                                .unwrap_or_default();
+                            }
+                        };
+                        if let Some(provided) = agent_id {
+                            let matches_identity = provided == evaluation_subject;
+                            let matches_agent = agent_ctx
+                                .and_then(|c| c.agent_id)
+                                .map(|id| provided == id.to_string())
+                                .unwrap_or(false);
+                            if !matches_identity && !matches_agent {
+                                return serde_json::to_value(&Self::json_error(
+                                    "agent_id does not match the authenticated identity"
+                                        .to_string(),
+                                ))
+                                .unwrap_or_default();
+                            }
+                        }
+
                         match self
                             .evaluator
                             .add_evaluation(
                                 skill_id.to_string(),
-                                agent_id.to_string(),
+                                evaluation_subject,
                                 success,
                                 duration_ms,
                                 error_type,
@@ -1131,7 +1157,7 @@ impl McpServer {
                         }
                     }
                     _ => Self::json_error(
-                        "skill_id, agent_id, success, and duration_ms are required".to_string(),
+                        "skill_id, success, and duration_ms are required".to_string(),
                     ),
                 }
             }
@@ -1299,21 +1325,78 @@ impl McpServer {
 
             "tools.execute" => {
                 let tool_id = args.get("tool_id").and_then(|v| v.as_str());
-                // org_id from args first, then fall back to auth context
-                let org_id_from_auth = agent_ctx.and_then(|c| c.org_id).map(|id| id.to_string());
-                let org_id = args
-                    .get("org_id")
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.to_string())
-                    .or(org_id_from_auth);
+                let args_org = args.get("org_id").and_then(|v| v.as_str());
+                let auth_org = agent_ctx.and_then(|c| c.org_id);
+
+                // 认证上下文绑定的 org 优先：args.org_id 不得覆盖它。
+                // 未绑定 org 时，args.org_id 必填，且调用者必须是对应组织成员。
+                let org_id: String = match auth_org {
+                    Some(auth_org_id) => {
+                        if let Some(raw_org) = args_org {
+                            match Uuid::parse_str(raw_org) {
+                                Ok(requested) if requested == auth_org_id => {}
+                                Ok(_) => {
+                                    return serde_json::to_value(&Self::json_error(
+                                        "org_id does not match the authenticated organization"
+                                            .to_string(),
+                                    ))
+                                    .unwrap_or_default();
+                                }
+                                Err(_) => {
+                                    return serde_json::to_value(&Self::json_error(
+                                        "Invalid org_id".to_string(),
+                                    ))
+                                    .unwrap_or_default();
+                                }
+                            }
+                        }
+                        auth_org_id.to_string()
+                    }
+                    None => {
+                        let raw_org = match args_org {
+                            Some(raw) => raw,
+                            None => {
+                                return serde_json::to_value(&Self::json_error(
+                                    "org_id is required when the API key is not bound to an organization"
+                                        .to_string(),
+                                ))
+                                .unwrap_or_default();
+                            }
+                        };
+                        let requested = match Uuid::parse_str(raw_org) {
+                            Ok(id) => id,
+                            Err(_) => {
+                                return serde_json::to_value(&Self::json_error(
+                                    "Invalid org_id".to_string(),
+                                ))
+                                .unwrap_or_default();
+                            }
+                        };
+                        let identity_id = match agent_ctx.and_then(|c| c.identity_id) {
+                            Some(id) => id,
+                            None => {
+                                return serde_json::to_value(&Self::json_error(
+                                    "Authentication with identity is required to execute an organization tool"
+                                        .to_string(),
+                                ))
+                                .unwrap_or_default();
+                            }
+                        };
+                        if let Err(e) = self.check_org_membership(identity_id, requested).await {
+                            return serde_json::to_value(&Self::json_error(e)).unwrap_or_default();
+                        }
+                        requested.to_string()
+                    }
+                };
                 let parameters = args
                     .get("parameters")
                     .and_then(|v| v.as_object())
                     .map(|obj| obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                     .unwrap_or_default();
 
-                match (tool_id, org_id.as_deref()) {
-                    (Some(tid), Some(oid)) => {
+                match tool_id {
+                    Some(tid) => {
+                        let oid = org_id.as_str();
                         // Ensure the org tool exists and is approved before execution
                         let tool_result = match Uuid::parse_str(oid) {
                             Ok(org_uuid) => {
@@ -1381,7 +1464,7 @@ impl McpServer {
                             Err(msg) => Self::json_error(msg),
                         }
                     }
-                    _ => Self::json_error("tool_id and org_id are required".to_string()),
+                    _ => Self::json_error("tool_id is required".to_string()),
                 }
             }
 
@@ -1897,13 +1980,13 @@ token = "{token}"
                     "type": "object",
                     "properties": {
                         "skill_id": {"type": "string", "description": "Skill ID"},
-                        "agent_id": {"type": "string", "description": "Agent ID"},
+                        "agent_id": {"type": "string", "description": "Optional; if provided must match the authenticated identity/agent"},
                         "success": {"type": "boolean", "description": "Whether the skill execution was successful"},
                         "duration_ms": {"type": "number", "description": "Execution duration in milliseconds"},
                         "error_type": {"type": "string", "enum": ["timeout", "crash", "logic_error", "other"], "description": "Error type if failed"},
                         "tags": {"type": "array", "items": {"type": "string"}, "description": "Evaluation tags (reliable, fast, stable, experimental)"}
                     },
-                    "required": ["skill_id", "agent_id", "success", "duration_ms"]
+                    "required": ["skill_id", "success", "duration_ms"]
                 }).as_object().unwrap().clone()),
             ),
             Tool::new(
@@ -1950,12 +2033,12 @@ token = "{token}"
             ),
             Tool::new(
                 "tools.execute",
-                "Execute an organization tool in sandboxed environment. org_id is optional — falls back to API key's org.",
+                "Execute an organization tool in sandboxed environment. org_id must match the API key's org when bound; otherwise it is required and the caller must be an org member.",
                 Arc::new(serde_json::json!({
                     "type": "object",
                     "properties": {
                         "tool_id": {"type": "string", "description": "Tool ID to execute"},
-                        "org_id": {"type": "string", "description": "Organization ID (optional, falls back to API key org)"},
+                        "org_id": {"type": "string", "description": "Organization ID (required when the API key is not bound to an org; must match the bound org otherwise)"},
                         "parameters": {"type": "object", "description": "Tool parameters as key-value pairs"}
                     },
                     "required": ["tool_id"]

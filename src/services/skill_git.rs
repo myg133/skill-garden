@@ -201,6 +201,31 @@ impl SkillGitService {
         Ok(())
     }
 
+    /// 确保 Skill 有本地 Git 仓库并包含 `SKILL.md`。
+    ///
+    /// REST/MCP 直接创建的 Skill 只有 DB 记录、没有仓库；审批/发布前用本方法
+    /// 补齐仓库：`git init` → 写入 `SKILL.md` → commit。已有 `.git` 时不做任何改动。
+    pub fn ensure_repo_with_content(
+        &self,
+        skill_name: &str,
+        content: &str,
+    ) -> Result<(), AppError> {
+        let repo_dir = self.repo_path(skill_name);
+        if repo_dir.join(".git").exists() {
+            return Ok(());
+        }
+
+        self.prepare_repo(&repo_dir)?;
+        fs::write(repo_dir.join("SKILL.md"), content)
+            .map_err(|e| AppError::InternalError(format!("Failed to write SKILL.md: {}", e)))?;
+        self.git_commit_only(
+            &repo_dir,
+            &format!("Initialize SKILL.md for {}", skill_name),
+        )?;
+        info!("Initialized repo with SKILL.md for skill {}", skill_name);
+        Ok(())
+    }
+
     // ==================== 完整上传：ZIP → 解压验证 → 本地 Git 提交 → DB 记录 ====================
 
     /// 完整的上传流程：ZIP → 解压验证 → 拷贝到 Git 仓库 → commit + tag → DB 记录
