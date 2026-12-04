@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run --allow-net --allow-env
 /**
- * AionHive security E2E for REQ-005 / REQ-006 / REQ-007.
+ * AionHive security E2E for REQ-005 / REQ-006 / REQ-007 / REQ-008 / REQ-010.
  *
  * Usage (server must already be running, from repo root):
  *   deno run --allow-net --allow-env tests/e2e/security_e2e.ts --verify
@@ -60,6 +60,14 @@ interface CaseResult {
   actual: string;
 }
 
+interface McpOutcome {
+  http: number;
+  ok: boolean;
+  error: string;
+  data: Record<string, unknown>;
+  raw: string;
+}
+
 let mode: Mode = "verify";
 let baseUrl = Deno.env.get("E2E_BASE_URL") ?? "http://127.0.0.1:18080";
 let verbose = false;
@@ -100,6 +108,25 @@ const nonce = `${Date.now().toString(36)}${
   Math.random().toString(36).slice(2, 6)
 }`;
 const password = `E2ePass!${nonce}`;
+
+// REQ-010 permission fixtures and REQ-008 MCP sessions need the on-disk data
+// directory (git repos). Default to the RUNBOOK location relative to this file.
+const dataDir = Deno.env.get("E2E_DATA_DIR") ??
+  (() => {
+    let p = decodeURIComponent(
+      new URL("../../../.aw/tmp/e2e/data", import.meta.url).pathname,
+    );
+    if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
+    return p;
+  })();
+const jwtSecret = Deno.env.get("AION_HIVE_JWT_SECRET") ??
+  "e2e-fixed-secret-do-not-use-in-prod";
+
+// Shared cross-tenant fixtures created by REQ-008 and reused by REQ-010.
+let bToolId = "";
+let bGroupId = "";
+let bOrgApiKey = "";
+let bSessionId = "";
 
 function bodySnippet(value: unknown): string {
   const text = typeof value === "string" ? value : JSON.stringify(value);
@@ -308,6 +335,263 @@ async function ensureOrg(
     );
   }
   return { id, slug: realSlug, name };
+}
+
+// ---------------------------------------------------------------------------
+// REQ-008 / REQ-010 helpers
+// ---------------------------------------------------------------------------
+
+async function loginSeededAdmin(): Promise<string> {
+  const res = await request("POST", "/api/v1/auth/login", {
+    body: { username: "admin", password: "admin123" },
+  });
+  const token = asRecord(res.json).token;
+  if (res.status !== 200 || typeof token !== "string" || !token) {
+    throw new Error(
+      `seeded admin login failed (status ${res.status}): ${
+        bodySnippet(res.text)
+      }`,
+    );
+  }
+  return token;
+}
+
+async function createUserSkill(
+  token: string,
+  name: string,
+  description: string,
+  content: string,
+): Promise<{ id: string; res: HttpResult }> {
+  const res = await request("POST", "/api/v1/skills", {
+    token,
+    body: {
+      name,
+      description,
+      tags: ["e2e", "req-010"],
+      content,
+      version: "1.0.0",
+      owner_type: "user",
+      visibility: "private",
+    },
+  });
+  const id = asRecord(res.json).skill_id;
+  return { id: typeof id === "string" ? id : "", res };
+}
+
+async function createOrgSkill(
+  token: string,
+  slug: string,
+  name: string,
+  description: string,
+  content: string,
+): Promise<{ id: string; res: HttpResult }> {
+  const res = await request("POST", `/api/v1/orgs/${slug}/skills`, {
+    token,
+    body: {
+      name,
+      description,
+      tags: ["e2e", "req-010"],
+      content,
+      version: "1.0.0",
+      visibility: "org_visible",
+    },
+  });
+  const id = asRecord(res.json).skill_id;
+  return { id: typeof id === "string" ? id : "", res };
+}
+
+async function adminPublishSkill(
+  adminToken: string,
+  skillId: string,
+): Promise<HttpResult> {
+  return await request(
+    "POST",
+    `/api/v1/admin/skills/${skillId}/publish`,
+    { token: adminToken },
+  );
+}
+
+async function createApiKey(
+  token: string,
+  organizationId?: string,
+): Promise<{ key: string; id: string; res: HttpResult }> {
+  const res = await request("POST", "/api/v1/api-keys", {
+    token,
+    body: {
+      name: `e2e-key-${nonce}`,
+      ...(organizationId ? { organization_id: organizationId } : {}),
+    },
+  });
+  const body = asRecord(res.json);
+  return {
+    key: typeof body.key === "string" ? body.key : "",
+    id: typeof body.id === "string" ? body.id : "",
+    res,
+  };
+}
+
+function mcpOutcome(res: HttpResult): McpOutcome {
+  const root = asRecord(res.json);
+  const err = asRecord(root.error);
+  if (typeof err.message === "string") {
+    return {
+      http: res.status,
+      ok: false,
+      error: err.message,
+      data: {},
+      raw: res.text,
+    };
+  }
+  const result = asRecord(root.result);
+  const content = Array.isArray(result.content) ? result.content : [];
+  const text = typeof asRecord(content[0]).text === "string"
+    ? asRecord(content[0]).text as string
+    : "";
+  let data: Record<string, unknown> = {};
+  try {
+    data = asRecord(JSON.parse(text));
+  } catch {
+    // keep empty object; raw text is reported instead.
+  }
+  const isError = result.isError === true;
+  const error = isError && typeof data.error === "string"
+    ? data.error as string
+    : "";
+  return {
+    http: res.status,
+    ok: res.status === 200 && !isError,
+    error,
+    data,
+    raw: res.text,
+  };
+}
+
+async function mcpCall(
+  token: string,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<HttpResult> {
+  return await request("POST", "/mcp", {
+    token,
+    timeoutMs: 20000,
+    body: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: tool, arguments: args },
+    },
+  });
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** Forge a correctly signed JWT whose identity_id is empty (legacy token). */
+async function forgeNoIdentityJwt(subject: string): Promise<string> {
+  const enc = new TextEncoder();
+  const header = toBase64Url(
+    enc.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })),
+  );
+  const now = Math.floor(Date.now() / 1000);
+  const payload = toBase64Url(enc.encode(JSON.stringify({
+    subject,
+    roles: ["user"],
+    scope: [],
+    identity_id: "",
+    auth_source: "legacyagent",
+    agent_name: null,
+    exp: now + 3600,
+    iat: now,
+  })));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(jwtSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, enc.encode(`${header}.${payload}`)),
+  );
+  return `${header}.${payload}.${toBase64Url(sig)}`;
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await Deno.stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function runGit(
+  cwd: string,
+  args: string[],
+): Promise<{ ok: boolean; stderr: string }> {
+  try {
+    const out = await new Deno.Command("git", {
+      args,
+      cwd,
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    return {
+      ok: out.success,
+      stderr: new TextDecoder().decode(out.stderr),
+    };
+  } catch (e) {
+    return { ok: false, stderr: (e as Error).message };
+  }
+}
+
+/**
+ * The REST create path only writes the DB row; /skills/:id/files reads the
+ * on-disk git repo. Build the same fixture a real upload would create so the
+ * REQ-010 file-read cases exercise the permission layer, not a missing repo.
+ */
+async function ensureRepoFixture(
+  skillName: string,
+  content: string,
+): Promise<{ ok: boolean; detail: string }> {
+  const dir = `${dataDir}/git-repos/skill-${skillName}`;
+  try {
+    await Deno.mkdir(dir, { recursive: true });
+    await Deno.writeTextFile(`${dir}/SKILL.md`, content);
+    if (!(await pathExists(`${dir}/.git`))) {
+      const init = await runGit(dir, ["init"]);
+      if (!init.ok) return { ok: false, detail: `git init: ${init.stderr}` };
+    }
+    const add = await runGit(dir, ["add", "-A"]);
+    if (!add.ok) return { ok: false, detail: `git add: ${add.stderr}` };
+    const commit = await runGit(dir, [
+      "-c",
+      "user.email=e2e@local",
+      "-c",
+      "user.name=E2E",
+      "commit",
+      "-m",
+      `e2e fixture ${skillName}`,
+    ]);
+    if (!commit.ok && !commit.stderr.includes("nothing to commit")) {
+      return { ok: false, detail: `git commit: ${commit.stderr}` };
+    }
+    return { ok: true, detail: dir };
+  } catch (e) {
+    return { ok: false, detail: (e as Error).message };
+  }
+}
+
+function failCase(
+  id: string,
+  desc: string,
+  expected: string,
+  reason: string,
+): void {
+  record(id, desc, expected, false, reason);
 }
 
 async function runReq005(userA: UserCtx): Promise<void> {
@@ -733,7 +1017,687 @@ async function runReq007(userA: UserCtx, userB: UserCtx): Promise<void> {
   );
 }
 
-// Shared org state used by REQ-006/007 cases.
+async function runReq008(
+  userA: UserCtx,
+  userB: UserCtx,
+  userBOrg: OrgCtx | null,
+): Promise<void> {
+  console.log(
+    `\n--- REQ-008: residual unauthenticated / cross-tenant surface ---`,
+  );
+
+  // R8-001: global org-tools listing is super_admin only.
+  const listAll = await request("GET", "/api/v1/org-tools", {
+    token: userA.token,
+  });
+  recordStatus(
+    "R8-001",
+    "tenant_admin lists all org tools",
+    "HTTP 403 (super_admin only)",
+    403,
+    listAll,
+  );
+
+  // R8-011: user-facing sandbox status is super_admin only.
+  const sandboxes = await request("GET", "/api/v1/sandboxes", {
+    token: userA.token,
+  });
+  recordStatus(
+    "R8-011",
+    "tenant_admin reads sandbox status",
+    "HTTP 403 (super_admin only)",
+    403,
+    sandboxes,
+  );
+
+  if (!userBOrg) {
+    for (
+      const [id, desc] of [
+        ["R8-002", "tenant A admin lists tenant B org tools"],
+        ["R8-003", "tenant A admin rejects tenant B org tool"],
+        ["R8-004", "tenant A admin reads tenant B organization"],
+        ["R8-005", "tenant A admin lists tenant B groups via admin API"],
+        ["R8-006", "tenant A admin creates group in tenant B org"],
+        ["R8-007", "tenant A admin lists tenant B groups by slug"],
+        ["R8-008", "tenant A admin updates tenant B group by slug"],
+        ["R8-009", "tenant A admin deletes tenant B group by slug"],
+        ["R8-010", "tenant A member executes tool with tenant B org_id"],
+      ] as const
+    ) {
+      failCase(id, desc, "HTTP 403", "blocked: tenant B org setup failed");
+    }
+  } else {
+    const listBOrgTools = await request(
+      "GET",
+      `/api/v1/org-tools/${userBOrg.id}?approved_only=false`,
+      { token: userA.token },
+    );
+    recordStatus(
+      "R8-002",
+      "tenant A admin lists tenant B org tools",
+      "HTTP 403 (not a member of tenant B org)",
+      403,
+      listBOrgTools,
+    );
+
+    const bOrgRead = await request(
+      "GET",
+      `/api/v1/organizations/${userBOrg.id}`,
+      { token: userA.token },
+    );
+    recordStatus(
+      "R8-004",
+      "tenant A admin reads tenant B organization",
+      "HTTP 403 (not a member of tenant B org)",
+      403,
+      bOrgRead,
+    );
+
+    const listBGroups = await request(
+      "GET",
+      `/api/v1/admin/groups?organization_id=${userBOrg.id}`,
+      { token: userA.token },
+    );
+    recordStatus(
+      "R8-005",
+      "tenant A admin lists tenant B groups via admin API",
+      "HTTP 403 (not a member of tenant B org)",
+      403,
+      listBGroups,
+    );
+
+    const createBGroup = await request("POST", "/api/v1/admin/groups", {
+      token: userA.token,
+      body: {
+        organization_id: userBOrg.id,
+        name: `Hijack Group ${nonce}`,
+        slug: `hijack-${nonce}`,
+        description: "cross-tenant group probe",
+      },
+    });
+    recordStatus(
+      "R8-006",
+      "tenant A admin creates group in tenant B org",
+      "HTTP 403 (org admin scope)",
+      403,
+      createBGroup,
+    );
+
+    // B-owned tool/group fixtures for reject/update/delete probes.
+    const toolCreate = await request("POST", "/api/v1/org-tools", {
+      token: userB.token,
+      body: {
+        org_id: userBOrg.id,
+        tool_id: `tool-${nonce}`,
+        name: `E2E Tool ${nonce}`,
+        description: "REQ-008 cross-tenant reject fixture",
+        schema: { type: "object" },
+        implementation: { cmd: ["echo", "e2e"] },
+      },
+    });
+    if (toolCreate.status === 201) {
+      const id = asRecord(toolCreate.json).id;
+      if (typeof id === "string") bToolId = id;
+    }
+    if (bToolId) {
+      const reject = await request(
+        "POST",
+        `/api/v1/org-tools/${bToolId}/reject`,
+        { token: userA.token },
+      );
+      recordStatus(
+        "R8-003",
+        "tenant A admin rejects tenant B org tool",
+        "HTTP 403 (not a member of tenant B org)",
+        403,
+        reject,
+      );
+    } else {
+      failCase(
+        "R8-003",
+        "tenant A admin rejects tenant B org tool",
+        "HTTP 403 (not a member of tenant B org)",
+        `blocked: tenant B tool creation failed (status ${toolCreate.status}): ${
+          bodySnippet(toolCreate.text)
+        }`,
+      );
+    }
+
+    const groupCreate = await request(
+      "POST",
+      `/api/v1/orgs/${userBOrg.slug}/groups`,
+      {
+        token: userB.token,
+        body: {
+          organization_id: userBOrg.id,
+          name: `E2E B Group ${nonce}`,
+          slug: `bg-${nonce}`,
+          description: "REQ-008 cross-tenant group fixture",
+        },
+      },
+    );
+    if (groupCreate.status === 201) {
+      const id = asRecord(groupCreate.json).id;
+      if (typeof id === "string") bGroupId = id;
+    }
+
+    if (bGroupId) {
+      const listSlugGroups = await request(
+        "GET",
+        `/api/v1/orgs/${userBOrg.slug}/groups`,
+        { token: userA.token },
+      );
+      recordStatus(
+        "R8-007",
+        "tenant A admin lists tenant B groups by slug",
+        "HTTP 403 (not a member of tenant B org)",
+        403,
+        listSlugGroups,
+      );
+
+      const updateSlugGroup = await request(
+        "PUT",
+        `/api/v1/orgs/${userBOrg.slug}/groups/${bGroupId}`,
+        { token: userA.token, body: { name: `Hijacked ${nonce}` } },
+      );
+      recordStatus(
+        "R8-008",
+        "tenant A admin updates tenant B group by slug",
+        "HTTP 403 (org admin scope)",
+        403,
+        updateSlugGroup,
+      );
+
+      const deleteSlugGroup = await request(
+        "DELETE",
+        `/api/v1/orgs/${userBOrg.slug}/groups/${bGroupId}`,
+        { token: userA.token },
+      );
+      recordStatus(
+        "R8-009",
+        "tenant A admin deletes tenant B group by slug",
+        "HTTP 403 (org admin scope)",
+        403,
+        deleteSlugGroup,
+      );
+    } else {
+      for (
+        const [id, desc] of [
+          ["R8-007", "tenant A admin lists tenant B groups by slug"],
+          ["R8-008", "tenant A admin updates tenant B group by slug"],
+          ["R8-009", "tenant A admin deletes tenant B group by slug"],
+        ] as const
+      ) {
+        failCase(
+          id,
+          desc,
+          "HTTP 403",
+          `blocked: tenant B group creation failed (status ${groupCreate.status}): ${
+            bodySnippet(groupCreate.text)
+          }`,
+        );
+      }
+    }
+
+    const execute = await request("POST", "/api/v1/tools/execute", {
+      token: userA.token,
+      body: {
+        org_id: userBOrg.id,
+        tool_id: bToolId || `tool-${nonce}`,
+        parameters: {},
+        timeout_seconds: 5,
+      },
+    });
+    recordStatus(
+      "R8-010",
+      "tenant A member executes tool with tenant B org_id",
+      "HTTP 403 (not a member of tenant B org)",
+      403,
+      execute,
+    );
+
+    // B session via an org-scoped API key; MCP initialize auto-creates it.
+    const bKey = await createApiKey(userB.token, userBOrg.id);
+    if (bKey.key) {
+      bOrgApiKey = bKey.key;
+      const init = await request("POST", "/mcp", {
+        token: bOrgApiKey,
+        body: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {},
+        },
+      });
+      if (init.status === 200) {
+        const sessions = await request("GET", "/api/v1/sessions", {
+          token: userB.token,
+        });
+        if (sessions.status === 200) {
+          const rows = asRecord(sessions.json).data;
+          if (Array.isArray(rows)) {
+            const own = rows.find((row) =>
+              asRecord(row).identity_id === userB.id
+            );
+            const id = own ? asRecord(own).id : undefined;
+            if (typeof id === "string") bSessionId = id;
+          }
+        }
+      }
+    }
+  }
+
+  // R8-012: tenant_admin session listing is scoped to itself.
+  const sessionsA = await request("GET", "/api/v1/sessions", {
+    token: userA.token,
+  });
+  let sessionsOk = sessionsA.status === 200;
+  let sessionIds: string[] = [];
+  if (sessionsA.status === 200) {
+    const rows = asRecord(sessionsA.json).data;
+    if (Array.isArray(rows)) {
+      sessionIds = rows
+        .map((row) => asRecord(row).id)
+        .filter((id): id is string => typeof id === "string");
+    }
+    if (bSessionId) sessionsOk = sessionsOk && !sessionIds.includes(bSessionId);
+  }
+  record(
+    "R8-012",
+    "tenant_admin session listing contains no other identity's sessions",
+    "HTTP 200; tenant B session absent",
+    sessionsOk,
+    `status=${sessionsA.status}, sessions=[${sessionIds.join(",")}], b_session=${
+      bSessionId || "<none>"
+    }`,
+  );
+
+  // R8-013: declaring capabilities on someone else's session is rejected.
+  if (bSessionId) {
+    const declare = await request(
+      "POST",
+      `/api/v1/sessions/${bSessionId}/declare`,
+      {
+        token: userA.token,
+        body: { capabilities: ["code_execution"] },
+      },
+    );
+    recordStatus(
+      "R8-013",
+      "tenant A admin declares capabilities on tenant B session",
+      "HTTP 401/403/404 (session owner only)",
+      [401, 403, 404],
+      declare,
+    );
+  } else {
+    failCase(
+      "R8-013",
+      "tenant A admin declares capabilities on tenant B session",
+      "HTTP 401/403/404 (session owner only)",
+      "blocked: could not create tenant B MCP session",
+    );
+  }
+}
+
+async function runReq010(
+  userA: UserCtx,
+  userB: UserCtx,
+  userAOrg: OrgCtx | null,
+): Promise<void> {
+  console.log(`\n--- REQ-010: skill read / cancel-update / MCP update auth ---`);
+
+  let adminToken = "";
+  try {
+    adminToken = await loginSeededAdmin();
+  } catch (e) {
+    console.warn(`seeded admin login failed: ${(e as Error).message}`);
+  }
+
+  // --- AC-001: private skill file reads are owner-only ---
+  const privName = `e2e-priv-${nonce}`;
+  const privContent =
+    `---\nname: ${privName}\ndescription: Private REQ-010 fixture\nversion: 1.0.0\ntags:\n  - e2e\n---\n# Private Skill\nsecret-${nonce}\n`;
+  const priv = await createUserSkill(
+    userA.token,
+    privName,
+    "Private REQ-010 file-read fixture",
+    privContent,
+  );
+
+  if (!priv.id) {
+    for (
+      const [id, desc] of [
+        ["R10-001", "unrelated user lists private skill files"],
+        ["R10-002", "unrelated user reads private skill SKILL.md"],
+        ["R10-003", "skill owner lists private skill files"],
+        ["R10-004", "skill owner reads private skill SKILL.md"],
+      ] as const
+    ) {
+      failCase(
+        id,
+        desc,
+        "see case expectation",
+        `blocked: private skill creation failed (status ${priv.res.status}): ${
+          bodySnippet(priv.res.text)
+        }`,
+      );
+    }
+  } else {
+    let fixtureDetail = "";
+    const fixture = await ensureRepoFixture(privName, privContent);
+    if (!fixture.ok) fixtureDetail = `; repo fixture failed: ${fixture.detail}`;
+
+    const bFiles = await request("GET", `/api/v1/skills/${priv.id}/files`, {
+      token: userB.token,
+    });
+    recordStatus(
+      "R10-001",
+      "unrelated user lists private skill files",
+      "HTTP 403 (Read denied)",
+      403,
+      bFiles,
+    );
+
+    const bFile = await request(
+      "GET",
+      `/api/v1/skills/${priv.id}/files/SKILL.md`,
+      { token: userB.token },
+    );
+    recordStatus(
+      "R10-002",
+      "unrelated user reads private skill SKILL.md",
+      "HTTP 403 (Read denied)",
+      403,
+      bFile,
+    );
+
+    const aFiles = await request("GET", `/api/v1/skills/${priv.id}/files`, {
+      token: userA.token,
+    });
+    let filesOk = aFiles.status === 200;
+    let filesActual = `status=${aFiles.status}`;
+    if (aFiles.status === 200) {
+      const files = asRecord(aFiles.json).files;
+      const list = Array.isArray(files)
+        ? files.filter((f): f is string => typeof f === "string")
+        : [];
+      filesOk = filesOk && list.includes("SKILL.md");
+      filesActual = `status=200, files=[${list.join(",")}]${fixtureDetail}`;
+    }
+    record(
+      "R10-003",
+      "skill owner lists private skill files",
+      "HTTP 200; includes SKILL.md",
+      filesOk,
+      filesActual,
+    );
+
+    const aFile = await request(
+      "GET",
+      `/api/v1/skills/${priv.id}/files/SKILL.md`,
+      { token: userA.token },
+    );
+    let fileOk = aFile.status === 200;
+    let fileActual = `status=${aFile.status}`;
+    if (aFile.status === 200) {
+      const content = asRecord(aFile.json).content;
+      fileOk = fileOk && typeof content === "string" &&
+        content.includes(`secret-${nonce}`);
+      fileActual = `status=200, content_has_secret=${fileOk}`;
+    }
+    record(
+      "R10-004",
+      "skill owner reads private skill SKILL.md",
+      "HTTP 200; content returned",
+      fileOk,
+      fileActual,
+    );
+  }
+
+  // --- AC-002: cancel-update requires Update on the org skill ---
+  if (!userAOrg || !adminToken) {
+    for (
+      const [id, desc] of [
+        ["R10-005", "unrelated tenant_admin cancels tenant A org skill update"],
+        ["R10-006", "org skill author cancels its pending update"],
+      ] as const
+    ) {
+      failCase(
+        id,
+        desc,
+        "see case expectation",
+        `blocked: ${
+          !userAOrg ? "tenant A org setup failed" : "seeded admin login failed"
+        }`,
+      );
+    }
+  } else {
+    const orgSkillName = `e2e-org-pending-${nonce}`;
+    const orgCreated = await createOrgSkill(
+      userA.token,
+      userAOrg.slug,
+      orgSkillName,
+      "REQ-010 cancel-update fixture",
+      "# Org pending skill\n",
+    );
+    let setupOk = !!orgCreated.id;
+    let setupDetail = `create status ${orgCreated.res.status}: ${
+      bodySnippet(orgCreated.res.text)
+    }`;
+    if (orgCreated.id) {
+      const listed = await adminPublishSkill(adminToken, orgCreated.id);
+      setupOk = listed.status === 200;
+      setupDetail = `admin publish status ${listed.status}: ${
+        bodySnippet(listed.text)
+      }`;
+      if (setupOk) {
+        const draft = await request(
+          "PUT",
+          `/api/v1/skills/${orgCreated.id}`,
+          {
+            token: userA.token,
+            body: { description: `pending update ${nonce}` },
+          },
+        );
+        setupOk = draft.status === 200;
+        setupDetail = `PUT draft status ${draft.status}: ${
+          bodySnippet(draft.text)
+        }`;
+      }
+    }
+
+    if (!setupOk) {
+      failCase(
+        "R10-005",
+        "unrelated tenant_admin cancels tenant A org skill update",
+        "HTTP 403 (Update denied)",
+        `blocked: pending_update fixture failed: ${setupDetail}`,
+      );
+      failCase(
+        "R10-006",
+        "org skill author cancels its pending update",
+        "HTTP 200; draft cleared",
+        `blocked: pending_update fixture failed: ${setupDetail}`,
+      );
+    } else {
+      const bCancel = await request(
+        "POST",
+        `/api/v1/skills/${orgCreated.id}/cancel-update`,
+        { token: userB.token },
+      );
+      recordStatus(
+        "R10-005",
+        "unrelated tenant_admin cancels tenant A org skill update",
+        "HTTP 403 (Update denied)",
+        403,
+        bCancel,
+      );
+
+      const aCancel = await request(
+        "POST",
+        `/api/v1/skills/${orgCreated.id}/cancel-update`,
+        { token: userA.token },
+      );
+      recordStatus(
+        "R10-006",
+        "org skill author cancels its pending update",
+        "HTTP 200; draft cleared",
+        200,
+        aCancel,
+      );
+    }
+  }
+
+  // --- AC-003: MCP update of a listed skill becomes a review draft ---
+  const listedName = `e2e-listed-${nonce}`;
+  const originalContent = `# Listed Skill\noriginal-${nonce}\n`;
+  const listed = await createUserSkill(
+    userA.token,
+    listedName,
+    "REQ-010 MCP listed fixture",
+    originalContent,
+  );
+
+  let mcpSetup = !!listed.id && !!adminToken;
+  let mcpSetupDetail = `skill create status ${listed.res.status}`;
+  if (listed.id && adminToken) {
+    const published = await adminPublishSkill(adminToken, listed.id);
+    mcpSetup = published.status === 200;
+    mcpSetupDetail = `admin publish status ${published.status}: ${
+      bodySnippet(published.text)
+    }`;
+  }
+
+  let personalKey = "";
+  if (mcpSetup) {
+    const key = await createApiKey(userA.token);
+    personalKey = key.key;
+    if (!personalKey) {
+      mcpSetup = false;
+      mcpSetupDetail = `personal API key creation failed (status ${key.res.status}): ${
+        bodySnippet(key.res.text)
+      }`;
+    }
+  }
+
+  const newContent = `# Listed Skill\nmcp-updated-${nonce}\n`;
+  let mcpUpdate: McpOutcome | null = null;
+  if (mcpSetup) {
+    const res = await mcpCall(personalKey, "skills.update", {
+      skill_id: listed.id,
+      description: `MCP draft ${nonce}`,
+      content: newContent,
+    });
+    mcpUpdate = mcpOutcome(res);
+  }
+
+  if (!mcpSetup || !mcpUpdate) {
+    failCase(
+      "R10-007",
+      "MCP skills.update on listed skill returns review submission",
+      "success message contains pending_update",
+      `blocked: ${mcpSetupDetail}`,
+    );
+    failCase(
+      "R10-008",
+      "REST shows pending_update and unchanged main fields",
+      "marketplace_status=pending_update; content unchanged",
+      `blocked: ${mcpSetupDetail}`,
+    );
+  } else {
+    const mcpText = `${JSON.stringify(mcpUpdate.data)} ${mcpUpdate.raw}`;
+    record(
+      "R10-007",
+      "MCP skills.update on listed skill returns review submission",
+      "success message contains pending_update",
+      mcpUpdate.ok && mcpText.includes("pending_update") &&
+        (mcpText.includes("review") || mcpText.includes("Review")),
+      `http=${mcpUpdate.http}, ok=${mcpUpdate.ok}, error=${
+        mcpUpdate.error || "<none>"
+      }, data=${bodySnippet(mcpUpdate.data)}`,
+    );
+
+    const after = await request("GET", `/api/v1/skills/${listed.id}`, {
+      token: userA.token,
+    });
+    let afterOk = false;
+    let afterActual = `status=${after.status}`;
+    if (after.status === 200) {
+      const root = asRecord(after.json);
+      const meta = asRecord(root.metadata);
+      const content = root.content;
+      const draft = asRecord(meta.draft_content);
+      afterOk = meta.marketplace_status === "pending_update" &&
+        content === originalContent &&
+        draft.content === newContent;
+      afterActual = `status=200, marketplace_status=${
+        String(meta.marketplace_status)
+      }, content_unchanged=${content === originalContent}, draft_has_new=${
+        draft.content === newContent
+      }`;
+    }
+    record(
+      "R10-008",
+      "REST shows pending_update and unchanged main fields",
+      "marketplace_status=pending_update; content unchanged; draft has new content",
+      afterOk,
+      afterActual,
+    );
+  }
+
+  // R10-009: an org-scoped key from another org must not update the skill.
+  if (!bOrgApiKey) {
+    failCase(
+      "R10-009",
+      "cross-org API key MCP update is denied",
+      "error contains Access denied",
+      "blocked: tenant B org-scoped API key unavailable",
+    );
+  } else {
+    const res = await mcpCall(bOrgApiKey, "skills.update", {
+      skill_id: listed.id,
+      content: `# hijacked-${nonce}\n`,
+    });
+    const outcome = mcpOutcome(res);
+    record(
+      "R10-009",
+      "cross-org API key MCP update is denied",
+      "error contains Access denied",
+      !outcome.ok && outcome.error.includes("Access denied"),
+      `http=${outcome.http}, ok=${outcome.ok}, error=${
+        bodySnippet(outcome.error || outcome.raw)
+      }`,
+    );
+  }
+
+  // R10-010: a correctly signed JWT without identity_id is denied.
+  if (!listed.id) {
+    failCase(
+      "R10-010",
+      "identity-less token MCP update is denied",
+      "error contains Access denied",
+      "blocked: listed skill creation failed",
+    );
+  } else {
+    const token = await forgeNoIdentityJwt(userA.id);
+    const res = await mcpCall(token, "skills.update", {
+      skill_id: listed.id,
+      content: `# no-identity-${nonce}\n`,
+    });
+    const outcome = mcpOutcome(res);
+    record(
+      "R10-010",
+      "identity-less token MCP update is denied",
+      "error contains Access denied",
+      !outcome.ok && outcome.error.includes("Access denied"),
+      `http=${outcome.http}, ok=${outcome.ok}, error=${
+        bodySnippet(outcome.error || outcome.raw)
+      }`,
+    );
+  }
+}
+
+// Shared org state used by REQ-006/007/008/010 cases.
 let userAOrg: OrgCtx | null = null;
 let userBOrg: OrgCtx | null = null;
 
@@ -799,9 +1763,11 @@ async function main(): Promise<void> {
     console.error(`setup org B failed: ${(e as Error).message}`);
   }
 
-  // REQ-007 first: the trailing admin user disable/delete probes in REQ-006
-  // are destructive in baseline mode and must not poison B before REQ-007.
+  // REQ-007/008/010 first: the trailing admin user disable/delete probes in
+  // REQ-006 are destructive in baseline mode and must not poison B earlier.
   await runReq007(userA, userB);
+  await runReq008(userA, userB, userBOrg);
+  await runReq010(userA, userB, userAOrg);
   await runReq006(userA, userB);
 
   const passed = results.filter((r) => r.pass).length;
