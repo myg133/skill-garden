@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use reqwest::Client;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 
 use crate::db::repositories::evaluation::{EvaluationRepository, NewEvaluation as DbNewEvaluation};
 use crate::models::error::AppError;
@@ -116,11 +116,19 @@ impl EvaluatorService {
             .create(eval_db)
             .await
             .map_err(|e| AppError::from(e))?;
-        let stats = self
-            .eval_repo
-            .get_stats(&skill_id)
-            .await
-            .map_err(|e| AppError::from(e))?;
+        let stats = match self.eval_repo.get_stats(&skill_id).await {
+            Ok(stats) => stats,
+            Err(e) => {
+                // 统计查询失败时回滚本次插入，避免留下用户可见的脏评价。
+                if let Err(delete_err) = self.eval_repo.delete_by_id(evaluation.id).await {
+                    warn!(
+                        "Failed to roll back evaluation {} after stats error: {}",
+                        evaluation.id, delete_err
+                    );
+                }
+                return Err(AppError::from(e));
+            }
+        };
 
         debug!(
             "Added evaluation for skill: {}, success: {}",

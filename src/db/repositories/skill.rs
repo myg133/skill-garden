@@ -645,6 +645,94 @@ impl SkillRepository {
         Ok(result.rows_affected() > 0)
     }
 
+    /// 发布已审批的技能：状态与可见性在同一事务内切换，并下线同名的旧版本。
+    ///
+    /// 仅当技能仍为 `approved` 时才更新；返回 `Ok(false)` 表示状态已被并发改变，
+    /// 此时不产生任何写入。
+    pub async fn publish_approved_skill(
+        &self,
+        skill_id: &str,
+        name: &str,
+        visibility: &str,
+    ) -> DbResult<bool> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        let result = sqlx::query(
+            "UPDATE skills SET status = 'published', visibility = $1, is_current = true, updated_at = NOW() WHERE id = $2 AND status = 'approved'",
+        )
+        .bind(visibility)
+        .bind(skill_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
+
+        sqlx::query(
+            "UPDATE skills SET is_current = false WHERE name = $1 AND is_current = true AND id != $2",
+        )
+        .bind(name)
+        .bind(skill_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        tx.commit()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(true)
+    }
+
+    /// 管理员上架到市场：状态、市场状态、可见性与旧版本下线在同一事务内完成。
+    ///
+    /// 仅当技能当前未 listed 时才更新；返回 `Ok(false)` 表示已被并发上架，
+    /// 此时不产生任何写入。`pre_visibility` 保存上架前的可见性，供下架时恢复。
+    pub async fn admin_publish_skill(
+        &self,
+        skill_id: &str,
+        name: &str,
+        pre_visibility: &str,
+    ) -> DbResult<bool> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        let result = sqlx::query(
+            "UPDATE skills SET status = 'published', marketplace_status = 'listed', visibility = 'marketplace', pre_marketplace_visibility = $1, admin_unpublished = false, is_current = true, updated_at = NOW() WHERE id = $2 AND marketplace_status IS DISTINCT FROM 'listed'",
+        )
+        .bind(pre_visibility)
+        .bind(skill_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
+
+        sqlx::query(
+            "UPDATE skills SET is_current = false WHERE name = $1 AND is_current = true AND id != $2",
+        )
+        .bind(name)
+        .bind(skill_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        tx.commit()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(true)
+    }
+
     /// 设置 admin 下架标记（DEPRECATED: 使用 update_marketplace_status 替代）
     pub async fn set_admin_unpublished(&self, skill_id: &str, value: bool) -> DbResult<()> {
         let result = sqlx::query(
