@@ -108,9 +108,12 @@ pub async fn publish_skill_handler(
         "group" => "group_visible",
         "organization" => "org_visible",
         "tenant" => "tenant_visible",
-        _ => return Err(ApiError::BadRequest(
-            "Invalid scope. Must be 'private', 'group', 'organization', or 'tenant'".to_string(),
-        )),
+        _ => {
+            return Err(ApiError::BadRequest(
+                "Invalid scope. Must be 'private', 'group', 'organization', or 'tenant'"
+                    .to_string(),
+            ))
+        }
     };
 
     // 设置 status=published 并根据 scope 设置 visibility

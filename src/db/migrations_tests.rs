@@ -9,7 +9,7 @@ mod tests {
         let mut current = String::new();
         let mut in_dollar_quote = false;
         let mut chars = sql.chars().peekable();
-        
+
         while let Some(ch) = chars.next() {
             if ch == '$' {
                 // Check for dollar quote start/end ($$ or more)
@@ -18,7 +18,7 @@ mod tests {
                     chars.next();
                     tag_end += 1;
                 }
-                
+
                 if tag_end >= 2 {
                     current.push_str(&"$".repeat(tag_end));
                     in_dollar_quote = !in_dollar_quote;
@@ -36,13 +36,13 @@ mod tests {
                 current.push(ch);
             }
         }
-        
+
         // Handle remaining content (no trailing semicolon)
         let trimmed = current.trim();
         if !trimmed.is_empty() {
             results.push(trimmed.to_string());
         }
-        
+
         results
     }
 
@@ -50,7 +50,7 @@ mod tests {
     fn test_split_simple_statements() {
         let sql = "SELECT * FROM users; SELECT * FROM orders; SELECT * FROM products";
         let statements = split_sql_statements(sql);
-        
+
         assert_eq!(statements.len(), 3);
         assert_eq!(statements[0], "SELECT * FROM users");
         assert_eq!(statements[1], "SELECT * FROM orders");
@@ -69,7 +69,7 @@ mod tests {
             SELECT add(1, 2);
         "#;
         let statements = split_sql_statements(sql);
-        
+
         assert_eq!(statements.len(), 2);
         assert!(statements[0].contains("CREATE FUNCTION"));
         assert!(statements[0].contains("RETURN a + b"));
@@ -88,12 +88,15 @@ mod tests {
             CREATE INDEX idx_users_email ON users(email);
         "#;
         let statements = split_sql_statements(sql);
-        
+
         assert_eq!(statements.len(), 2);
         assert!(statements[0].starts_with("CREATE TABLE users"));
         assert!(statements[0].contains("id UUID PRIMARY KEY"));
         assert!(statements[0].contains("email VARCHAR(255) UNIQUE"));
-        assert_eq!(statements[1].trim(), "CREATE INDEX idx_users_email ON users(email)");
+        assert_eq!(
+            statements[1].trim(),
+            "CREATE INDEX idx_users_email ON users(email)"
+        );
     }
 
     #[test]
@@ -114,7 +117,7 @@ mod tests {
     fn test_split_with_whitespace() {
         let sql = "   SELECT 1   ;   SELECT 2   ;   ";
         let statements = split_sql_statements(sql);
-        
+
         assert_eq!(statements.len(), 2);
         assert_eq!(statements[0], "SELECT 1");
         assert_eq!(statements[1], "SELECT 2");
@@ -133,18 +136,24 @@ mod tests {
             CREATE INDEX idx_status ON tenant_creation_requests(status);
         "#;
         let statements = split_sql_statements(sql);
-        
+
         assert_eq!(statements.len(), 3);
         assert!(statements[0].starts_with("CREATE TABLE tenant_creation_requests"));
-        assert_eq!(statements[1].trim(), "CREATE INDEX idx_applicant ON tenant_creation_requests(applicant_id)");
-        assert_eq!(statements[2].trim(), "CREATE INDEX idx_status ON tenant_creation_requests(status)");
+        assert_eq!(
+            statements[1].trim(),
+            "CREATE INDEX idx_applicant ON tenant_creation_requests(applicant_id)"
+        );
+        assert_eq!(
+            statements[2].trim(),
+            "CREATE INDEX idx_status ON tenant_creation_requests(status)"
+        );
     }
 
     #[test]
     fn test_split_single_statement_no_trailing_semicolon() {
         let sql = "SELECT * FROM users";
         let statements = split_sql_statements(sql);
-        
+
         assert_eq!(statements.len(), 1);
         assert_eq!(statements[0], "SELECT * FROM users");
     }
@@ -156,7 +165,7 @@ mod tests {
         // would be needed.
         let sql = "INSERT INTO users (name) VALUES ('Hello; World');";
         let statements = split_sql_statements(sql);
-        
+
         // The simple approach will split on the semicolon in the string
         // In practice, migration SQL doesn't typically contain semicolons in strings
         assert_eq!(statements.len(), 2);
@@ -179,7 +188,7 @@ mod tests {
             SELECT add(1, 2);
         "#;
         let statements = split_sql_statements(sql);
-        
+
         // Due to the limitation, this will split incorrectly
         // The test documents this behavior
         assert!(statements.len() >= 2);

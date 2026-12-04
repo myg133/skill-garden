@@ -17,10 +17,10 @@ pub struct SkillPolicy {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum Visibility {
     Private,
-    GroupVisible,      // 分组内可见
-    OrgVisible,        // 组织内可见
-    TenantVisible,     // 租户内可见
-    Marketplace,       // 市场可见（所有人）
+    GroupVisible,  // 分组内可见
+    OrgVisible,    // 组织内可见
+    TenantVisible, // 租户内可见
+    Marketplace,   // 市场可见（所有人）
     Shared,
 }
 

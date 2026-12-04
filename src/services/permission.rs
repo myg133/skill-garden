@@ -34,10 +34,7 @@ pub struct PermissionContext {
 ///
 /// - `tenant_id` 为 `None`（例如个人 Skill）时恒为 false；
 /// - 只有当存在 `role_name == "tenant_admin"` 且 `tenant_id` 匹配的分配时才为 true。
-pub(crate) fn tenant_admin_covers(
-    assignments: &[(Uuid, String)],
-    tenant_id: Option<Uuid>,
-) -> bool {
+pub(crate) fn tenant_admin_covers(assignments: &[(Uuid, String)], tenant_id: Option<Uuid>) -> bool {
     let Some(tenant_id) = tenant_id else {
         return false;
     };

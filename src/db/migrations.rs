@@ -183,7 +183,7 @@ fn split_sql_statements(sql: &str) -> Vec<String> {
     let mut current = String::new();
     let mut in_dollar_quote = false;
     let mut chars = sql.chars().peekable();
-    
+
     while let Some(ch) = chars.next() {
         if ch == '$' {
             // Check for dollar quote start/end ($$ or more)
@@ -192,7 +192,7 @@ fn split_sql_statements(sql: &str) -> Vec<String> {
                 chars.next();
                 tag_end += 1;
             }
-            
+
             if tag_end >= 2 {
                 current.push_str(&"$".repeat(tag_end));
                 in_dollar_quote = !in_dollar_quote;
@@ -210,13 +210,13 @@ fn split_sql_statements(sql: &str) -> Vec<String> {
             current.push(ch);
         }
     }
-    
+
     // Handle remaining content (no trailing semicolon)
     let trimmed = current.trim();
     if !trimmed.is_empty() {
         results.push(trimmed.to_string());
     }
-    
+
     results
 }
 

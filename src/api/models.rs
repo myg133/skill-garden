@@ -196,7 +196,7 @@ pub struct SkillReviewResponse {
 /// scope: 发布范围 - group(分组) / organization(组织) / tenant(租户)
 #[derive(Debug, Deserialize)]
 pub struct PublishSkillBody {
-    pub scope: String,  // "group" | "organization" | "tenant"
+    pub scope: String, // "group" | "organization" | "tenant"
 }
 
 #[derive(Debug, Deserialize)]

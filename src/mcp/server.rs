@@ -901,8 +901,7 @@ impl McpServer {
                                         .unwrap_or_default();
                                     }
 
-                                    if skill.marketplace_status.as_deref()
-                                        != Some("pending_update")
+                                    if skill.marketplace_status.as_deref() != Some("pending_update")
                                     {
                                         if let Err(e) = self
                                             .skill_repo

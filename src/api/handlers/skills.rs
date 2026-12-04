@@ -103,7 +103,12 @@ pub async fn list_skills_handler(
 
         // 获取用户的租户 ID（用于 tenant_visible 过滤）
         let user_tenant_id = if let Some(id_id) = identity_id {
-            state.permission.get_user_tenant_id(id_id).await.ok().flatten()
+            state
+                .permission
+                .get_user_tenant_id(id_id)
+                .await
+                .ok()
+                .flatten()
         } else {
             None
         };
@@ -121,7 +126,11 @@ pub async fn list_skills_handler(
 
         // 获取用户所属的所有组织 ID（用于快速判断）
         let user_org_ids = if let Some(id_id) = identity_id {
-            state.permission.get_user_org_ids(id_id).await.unwrap_or_default()
+            state
+                .permission
+                .get_user_org_ids(id_id)
+                .await
+                .unwrap_or_default()
         } else {
             vec![]
         };
@@ -516,10 +525,7 @@ pub async fn delete_skill_handler(
     }
 
     // 同时删除 release tarball
-    let release_path = state
-        .skill_git
-        .releases_dir()
-        .join(&skill.name);
+    let release_path = state.skill_git.releases_dir().join(&skill.name);
     if release_path.exists() {
         let _ = std::fs::remove_dir_all(&release_path);
     }

@@ -114,9 +114,13 @@ impl RegistryService {
             git_url: new_skill.git_url.clone(),
             visibility: new_skill.visibility.clone().map(|v| match v {
                 crate::models::skill_policy::Visibility::Private => "private".to_string(),
-                crate::models::skill_policy::Visibility::GroupVisible => "group_visible".to_string(),
+                crate::models::skill_policy::Visibility::GroupVisible => {
+                    "group_visible".to_string()
+                }
                 crate::models::skill_policy::Visibility::OrgVisible => "org_visible".to_string(),
-                crate::models::skill_policy::Visibility::TenantVisible => "tenant_visible".to_string(),
+                crate::models::skill_policy::Visibility::TenantVisible => {
+                    "tenant_visible".to_string()
+                }
                 crate::models::skill_policy::Visibility::Marketplace => "marketplace".to_string(),
                 crate::models::skill_policy::Visibility::Shared => "shared".to_string(),
             }),
