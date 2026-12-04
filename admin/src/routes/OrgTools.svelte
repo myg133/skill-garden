@@ -1,9 +1,11 @@
 ﻿<script>
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
   import { hasPermission } from '../stores/permission.js';
+  import { selectedOrg } from '../stores/org.js';
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -16,23 +18,51 @@
   let error = '';
   let showRegisterModal = false;
   let selectedOrgId = '';
+  let lastLoadedOrgId = null;
+  let unsubscribeOrg = () => {};
   let newTool = { name: '', tool_id: '', description: '', schema: '', implementation: '' };
   let registering = false;
 
-  onMount(async () => {
-    await Promise.all([loadTools(), loadOrganizations()]);
+  onMount(() => {
+    void init();
+    return () => unsubscribeOrg();
   });
 
+  async function init() {
+    await loadOrganizations();
+    await loadTools();
+    unsubscribeOrg = selectedOrg.subscribe(org => {
+      const id = resolveOrgId(org);
+      if (id && id !== lastLoadedOrgId) {
+        selectedOrgId = id;
+        loadTools();
+      }
+    });
+  }
+
+  function resolveOrgId(org) {
+    const match = org && organizations.find(o => o.id === org.id);
+    return match ? match.id : (organizations[0]?.id || '');
+  }
+
   async function loadTools() {
-    loading = true;
+    const orgId = selectedOrgId;
+    lastLoadedOrgId = orgId;
     error = '';
+    if (!orgId) {
+      tools = [];
+      loading = false;
+      return;
+    }
+    loading = true;
     try {
-      const res = await api.listOrgTools({ limit: 100 });
+      const res = await api.listOrgToolsByOrg(orgId);
+      if (orgId !== selectedOrgId) return;
       tools = res.data || [];
     } catch (e) {
-      error = e.message;
+      if (orgId === selectedOrgId) error = e.message;
     } finally {
-      loading = false;
+      if (orgId === selectedOrgId) loading = false;
     }
   }
 
@@ -40,12 +70,14 @@
     try {
       const res = await api.listOrganizations({ limit: 100 });
       organizations = res.data || [];
-      if (organizations.length > 0) {
-        selectedOrgId = organizations[0].id;
-      }
+      selectedOrgId = resolveOrgId(get(selectedOrg));
     } catch (e) {
       addToast('组织列表加载失败', 'warning');
     }
+  }
+
+  async function handleOrgChange() {
+    await loadTools();
   }
 
   async function handleRegister() {
@@ -227,6 +259,7 @@
         <select
           id="org-select"
           bind:value={selectedOrgId}
+          on:change={handleOrgChange}
           class="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none bg-white text-gray-900 transition-all"
         >
           {#each organizations as org (org.id)}

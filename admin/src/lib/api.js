@@ -702,6 +702,10 @@ export const api = {
     return request(`/org-tools${qs ? `?${qs}` : ''}`);
   },
 
+  listOrgToolsByOrg(orgId) {
+    return request(`/org-tools/${orgId}?approved_only=false`);
+  },
+
   getOrgTool(id) {
     return request(`/org-tools/${id}`);
   },

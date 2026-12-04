@@ -12,6 +12,24 @@ use super::helpers::{require_org_member, resolve_org_id, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
+/// 获取分组并校验其归属指定组织；跨组织访问一律按不存在处理，避免泄露。
+async fn get_group_in_org(
+    state: &ApiState,
+    org_id: Uuid,
+    group_id: Uuid,
+) -> Result<crate::models::group::Group, ApiError> {
+    let group = state
+        .group
+        .get(group_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound("Group not found".to_string()))?;
+    if group.organization_id != org_id {
+        return Err(ApiError::NotFound("Group not found".to_string()));
+    }
+    Ok(group)
+}
+
 // Org slug-based Group management (6.6)
 
 pub async fn create_org_group_handler(
@@ -79,18 +97,14 @@ pub async fn list_org_groups_handler(
 
 pub async fn get_org_group_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path((slug_or_id, group_id)): Path<(String, Uuid)>,
 ) -> Result<impl IntoResponse, ApiError> {
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, _slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, _slug) = resolve_org_id(&pool, &slug_or_id).await?;
 
-    let group = state
-        .group
-        .get(group_id)
-        .await
-        .map_err(|e| ApiError::NotFound(e.to_string()))?
-        .ok_or_else(|| ApiError::NotFound("Group not found".to_string()))?;
+    require_org_member(&state, &agent_context, org_id, None).await?;
+    let group = get_group_in_org(&state, org_id, group_id).await?;
 
     Ok((StatusCode::OK, Json(serde_json::to_value(group).unwrap())))
 }
@@ -98,11 +112,20 @@ pub async fn get_org_group_handler(
 pub async fn update_org_group_handler(
     State(state): State<ApiState>,
     Path((slug_or_id, group_id)): Path<(String, Uuid)>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Json(body): Json<crate::api::models::UpdateGroupBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+
+    require_org_member(
+        &state,
+        &agent_context,
+        org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
+    get_group_in_org(&state, org_id, group_id).await?;
 
     let group = state
         .group
@@ -113,7 +136,7 @@ pub async fn update_org_group_handler(
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
+            agent_id: Some(agent_context.subject),
             action: "group_updated".to_string(),
             resource_type: "group".to_string(),
             resource_id: Some(group_id.to_string()),
@@ -128,10 +151,19 @@ pub async fn update_org_group_handler(
 pub async fn delete_org_group_handler(
     State(state): State<ApiState>,
     Path((slug_or_id, group_id)): Path<(String, Uuid)>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+
+    require_org_member(
+        &state,
+        &agent_context,
+        org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
+    get_group_in_org(&state, org_id, group_id).await?;
 
     state
         .group
@@ -142,7 +174,7 @@ pub async fn delete_org_group_handler(
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
+            agent_id: Some(agent_context.subject),
             action: "group_deleted".to_string(),
             resource_type: "group".to_string(),
             resource_id: Some(group_id.to_string()),
@@ -161,12 +193,15 @@ pub async fn delete_org_group_handler(
 
 pub async fn list_org_group_members_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path((slug_or_id, group_id)): Path<(String, Uuid)>,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::db::repositories::group::GroupRepository;
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, _slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, _slug) = resolve_org_id(&pool, &slug_or_id).await?;
+
+    require_org_member(&state, &agent_context, org_id, None).await?;
+    get_group_in_org(&state, org_id, group_id).await?;
 
     let repo = GroupRepository::new(pool);
     let members = repo
@@ -195,12 +230,21 @@ pub async fn list_org_group_members_handler(
 pub async fn update_org_group_member_handler(
     State(state): State<ApiState>,
     Path((slug_or_id, group_id, username)): Path<(String, Uuid, String)>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Json(body): Json<crate::api::models::UpdateGroupMemberBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::db::repositories::group::GroupRepository;
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+
+    require_org_member(
+        &state,
+        &agent_context,
+        org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
+    get_group_in_org(&state, org_id, group_id).await?;
 
     let target_id = uuid::Uuid::parse_str(&username)
         .map_err(|_| ApiError::BadRequest("Invalid member id".to_string()))?;
@@ -212,7 +256,7 @@ pub async fn update_org_group_member_handler(
 
     state.audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
+            agent_id: Some(agent_context.subject),
             action: "group_member_role_updated".to_string(),
             resource_type: "group".to_string(),
             resource_id: Some(group_id.to_string()),
@@ -234,11 +278,20 @@ pub async fn update_org_group_member_handler(
 pub async fn remove_org_group_member_handler(
     State(state): State<ApiState>,
     Path((slug_or_id, group_id, username)): Path<(String, Uuid, String)>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::db::repositories::group::GroupRepository;
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+
+    require_org_member(
+        &state,
+        &agent_context,
+        org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
+    get_group_in_org(&state, org_id, group_id).await?;
 
     let target_id = uuid::Uuid::parse_str(&username)
         .map_err(|_| ApiError::BadRequest("Invalid member id".to_string()))?;
@@ -251,7 +304,7 @@ pub async fn remove_org_group_member_handler(
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
+            agent_id: Some(agent_context.subject),
             action: "group_member_removed".to_string(),
             resource_type: "group".to_string(),
             resource_id: Some(group_id.to_string()),
@@ -274,12 +327,15 @@ pub async fn remove_org_group_member_handler(
 
 pub async fn list_org_group_skills_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path((slug_or_id, group_id)): Path<(String, Uuid)>,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::db::repositories::group_skill::GroupSkillRepository;
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, _slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, _slug) = resolve_org_id(&pool, &slug_or_id).await?;
+
+    require_org_member(&state, &agent_context, org_id, None).await?;
+    get_group_in_org(&state, org_id, group_id).await?;
 
     let repo = GroupSkillRepository::new(pool);
     let skills = repo
@@ -293,12 +349,21 @@ pub async fn list_org_group_skills_handler(
 pub async fn add_org_group_skill_handler(
     State(state): State<ApiState>,
     Path((slug_or_id, group_id)): Path<(String, Uuid)>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Json(body): Json<crate::api::models::AddSkillToGroupBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::db::repositories::group_skill::GroupSkillRepository;
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+
+    require_org_member(
+        &state,
+        &agent_context,
+        org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
+    get_group_in_org(&state, org_id, group_id).await?;
 
     let skill_id = body
         .skill_id
@@ -317,7 +382,7 @@ pub async fn add_org_group_skill_handler(
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
+            agent_id: Some(agent_context.subject),
             action: "group_skill_associated".to_string(),
             resource_type: "group_skill".to_string(),
             resource_id: Some(group_id.to_string()),
@@ -339,11 +404,20 @@ pub async fn add_org_group_skill_handler(
 pub async fn remove_org_group_skill_handler(
     State(state): State<ApiState>,
     Path((slug_or_id, group_id, skill_id)): Path<(String, Uuid, String)>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::db::repositories::group_skill::GroupSkillRepository;
     let pool = state.agent_repo.pool().clone();
-    let (_org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+    let (org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
+
+    require_org_member(
+        &state,
+        &agent_context,
+        org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
+    get_group_in_org(&state, org_id, group_id).await?;
 
     let repo = GroupSkillRepository::new(pool);
     repo.dissociate_skill(group_id, &skill_id)
@@ -353,7 +427,7 @@ pub async fn remove_org_group_skill_handler(
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
+            agent_id: Some(agent_context.subject),
             action: "group_skill_dissociated".to_string(),
             resource_type: "group_skill".to_string(),
             resource_id: Some(group_id.to_string()),

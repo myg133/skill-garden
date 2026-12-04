@@ -148,10 +148,28 @@ pub async fn end_session_handler(
 
 pub async fn session_declare_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(session_id): Path<Uuid>,
     Json(body): Json<crate::api::models::SessionDeclareBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    let session = state
+        .session
+        .get_session(session_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Session {} not found", session_id)))?;
+
+    // Check ownership: only the session owner or super admin can declare
+    let is_super = is_super_admin(&state, &agent_context).await;
+    if !is_super {
+        let identity_id = agent_context.require_identity()?;
+        if session.identity_id != identity_id {
+            return Err(ApiError::Unauthorized(
+                "Not authorized to declare for this session".to_string(),
+            ));
+        }
+    }
+
     let router = state
         .session
         .declare_capabilities(session_id, body.capabilities)
