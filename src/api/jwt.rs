@@ -345,7 +345,8 @@ mod tests {
         let ctx = AgentContext::from_claims(claims);
 
         assert_eq!(ctx.identity_id, Some(identity_id));
-        assert_eq!(ctx.auth_source, AuthSource::AdminLogin);
+        // Phase 2 起身份 token 统一使用 UserLogin，权限判定走 PermissionService。
+        assert_eq!(ctx.auth_source, AuthSource::UserLogin);
         assert_eq!(ctx.agent_id, None);
     }
 
