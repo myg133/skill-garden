@@ -3,6 +3,7 @@
   import { _ } from 'svelte-i18n';
   import { auth, selectedNav } from '../stores/auth.js';
   import { permissionStore } from '../stores/permission.js';
+  import { userNavItems } from '../config/nav-routes.js';
   import Icon from './Icon.svelte';
 
   const location = useLocation();
@@ -24,18 +25,9 @@
   // 有组织角色的用户可见组织相关入口
   $: hasOrgAccess = ($permissionStore.orgRoles || []).length > 0;
 
-  const userNavItems = [
-    { href: '/user', labelKey: 'nav.dashboard', icon: 'dashboard' },
-    { href: '/user/marketplace', labelKey: 'nav.marketplace', icon: 'marketplace' },
-    { href: '/user/skills', labelKey: 'nav.mySkills', icon: 'skills' },
-    { href: '/user/submissions', labelKey: 'nav.submissions', icon: 'review' },
-    { href: '/profile', labelKey: 'nav.myProfile', icon: 'profile' },
-    { href: '/my-api-keys', labelKey: 'nav.myApiKeys', icon: 'my-api-keys' },
-  ];
-
-  const orgNavItems = [
-    { href: '/organizations', labelKey: 'nav.organizations', icon: 'organizations' },
-  ];
+  // 组织入口由配置中的 requiresOrg 标记，按访问权限显示
+  const primaryNavItems = userNavItems.filter(item => !item.requiresOrg);
+  const orgNavItems = userNavItems.filter(item => item.requiresOrg);
 
   // 用 $: 预计算高亮 map，模板直接查表，避免函数内 store 订阅失效
   // 支持 ?from=xxx 参数保留来源 tab 高亮
@@ -43,7 +35,7 @@
     const path = $location.pathname;
     const from = new URLSearchParams($location.search || '').get('from') || '';
     const m = {};
-    const allItems = [...userNavItems, ...orgNavItems];
+    const allItems = userNavItems;
     for (const item of allItems) {
       if (item.href === '/user') {
         m[item.href] = path === '/user';
@@ -70,7 +62,7 @@
 
   <!-- Navigation -->
   <nav class="flex-1 py-4 px-3 overflow-y-auto">
-    {#each userNavItems as item}
+    {#each primaryNavItems as item}
       <button
         on:click={() => handleNavigate(item.href)}
         class="w-full flex items-center gap-3 px-3 py-2.5 mb-0.5 rounded-lg text-[13px] font-medium transition-all duration-200 {activeMap[item.href] ? 'bg-blue-50 text-blue-700' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
@@ -88,7 +80,7 @@
           class="w-full flex items-center gap-3 px-3 py-2.5 mb-0.5 rounded-lg text-[13px] font-medium transition-all duration-200 {activeMap[item.href] ? 'bg-blue-50 text-blue-700' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
         >
           <Icon name={item.icon} size="w-[17px] h-[17px]" className={activeMap[item.href] ? 'text-blue-600' : 'text-gray-400'} />
-          {item.label}
+          {$_(item.labelKey)}
         </button>
       {/each}
     {/if}

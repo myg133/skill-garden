@@ -2,7 +2,7 @@
   import { useLocation, navigate } from 'svelte-routing';
   import { _ } from 'svelte-i18n';
   import { auth, selectedNav } from '../stores/auth.js';
-  import { adminNavRoutes, filterNavRoutesByRole } from '../config/nav-routes.js';
+  import { filterNavRoutesByRole } from '../config/nav-routes.js';
   import Icon from './Icon.svelte';
 
   import { hasPermission, permissionStore, isSuperAdmin, isTenantAdmin, isOrgAdmin } from '../stores/permission.js';
@@ -84,22 +84,23 @@
   }
 
   /**
-   * 获取用户角色标识
+   * 获取用户全部角色标识（多角色可共存）
    */
-  function getUserRole() {
-    if (isSuperAdmin()) return 'super_admin';
-    if (isTenantAdmin()) return 'tenant_admin';
-    if (isOrgAdmin()) return 'org_admin';
-    return null;
+  function getUserRoles() {
+    const roles = [];
+    if (isSuperAdmin()) roles.push('super_admin');
+    if (isTenantAdmin()) roles.push('tenant_admin');
+    if (isOrgAdmin()) roles.push('org_admin');
+    return roles;
   }
 
   // 权限未加载时不显示任何菜单（避免闪烁先全量再过滤）
   // loaded 后按角色 + 权限过滤；使用 key 避免响应式重建导致 DOM 丢失点击事件
   $: filteredGroups = $permissionStore.loaded
     ? (() => {
-        const userRole = getUserRole();
-        // 先按角色过滤组
-        const roleFiltered = filterNavRoutesByRole(userRole);
+        const userRoles = getUserRoles();
+        // 先按角色过滤组（多角色并集）
+        const roleFiltered = filterNavRoutesByRole(userRoles);
         // 再按权限过滤每个组内的菜单项
         return roleFiltered
           .map(g => ({ ...g, children: g.tabs.filter(c => canSee(c, $permissionStore)) }))
