@@ -26,6 +26,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio_stream::StreamExt;
+use tower::ServiceExt;
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use uuid::Uuid;
@@ -51,6 +52,36 @@ async fn request_logging_middleware(req: Request, next: Next) -> Response {
 
     tracing::info!("{} {} {} {}ms", method, uri, status.as_u16(), latency_ms);
     response
+}
+
+/// Admin SPA 构建产物目录，默认 ./admin/dist
+fn admin_dist_path() -> PathBuf {
+    let configured =
+        std::env::var("AION_HIVE_ADMIN_DIST").unwrap_or_else(|_| "admin/dist".to_string());
+    let path = PathBuf::from(configured);
+    if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    }
+}
+
+/// API / MCP / SSE / 健康检查前缀不得回退到 SPA 的 index.html
+fn is_reserved_route(path: &str) -> bool {
+    ["/api", "/mcp", "/sse", "/health"]
+        .iter()
+        .any(|prefix| path == *prefix || path.starts_with(&format!("{}/", prefix)))
+}
+
+fn api_not_found_response() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "application/json")],
+        r#"{"error":"Not found"}"#,
+    )
+        .into_response()
 }
 
 async fn mcp_handler(
@@ -248,6 +279,7 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
         sandbox,
         state.api_key.clone(),
         state.identity.clone(),
+        state.audit.clone(),
         state.permission.clone(),
         state.download_token_repo.clone(),
         PathBuf::from("cli-dist"),
@@ -328,14 +360,41 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
 
     let api_router = create_api_router(app_state.clone());
 
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/health", get(health_handler))
         .route("/mcp", post(mcp_handler))
         .route("/sse", get(sse_handler))
         .route("/sse/:session_id", post(sse_message_handler))
         .merge(api_router)
-        .layer(middleware::from_fn(request_logging_middleware))
         .with_state(app_state);
+
+    // 存在构建产物时直接托管 Admin SPA；未匹配的 API 前缀仍返回 JSON 404
+    let admin_dist = admin_dist_path();
+    if admin_dist.is_dir() {
+        info!("Serving admin SPA from {}", admin_dist.display());
+        let index = admin_dist.join("index.html");
+        let serve_dir = tower_http::services::ServeDir::new(admin_dist)
+            .fallback(tower_http::services::ServeFile::new(index));
+        app = app.fallback_service(tower::service_fn(move |req: Request| {
+            let serve_dir = serve_dir.clone();
+            async move {
+                if is_reserved_route(req.uri().path()) {
+                    return Ok::<_, std::convert::Infallible>(api_not_found_response());
+                }
+                match serve_dir.oneshot(req).await {
+                    Ok(response) => Ok(response.into_response()),
+                    Err(never) => match never {},
+                }
+            }
+        }));
+    } else {
+        info!(
+            "Admin SPA not hosted: {} does not exist",
+            admin_dist.display()
+        );
+    }
+
+    let app = app.layer(middleware::from_fn(request_logging_middleware));
 
     let addr = format!("0.0.0.0:{}", port);
     info!("Starting HTTP server on http://{}", addr);
