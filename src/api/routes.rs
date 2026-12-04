@@ -232,6 +232,11 @@ pub fn create_api_router(state: ApiState) -> Router<ApiState> {
             "/api/v1/admin/marketplace/stats",
             get(marketplace_stats_handler),
         )
+        // Skill state transition history
+        .route(
+            "/api/v1/admin/skills/:id/transitions",
+            get(list_skill_transitions_handler),
+        )
         .route("/api/v1/admin/audit-logs", get(list_audit_logs_handler))
         .route("/api/v1/admin/status", get(get_admin_status_handler))
         // v0.4 multi-tenant routes

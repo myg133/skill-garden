@@ -60,6 +60,21 @@ pub async fn download_skill_handler(
             release_tarball_path.display()
         );
 
+        // 安装计数唯一落点：下载 token 单次消费成功后按 name+version 计数一次。
+        // MCP/CLI 的 install 最终都通过该下载路径获取产物，因此不会重复计数。
+        if let Err(e) = state
+            .skill_repo
+            .increment_install_count_for(&name, &version)
+            .await
+        {
+            tracing::warn!(
+                "Failed to increment install count for {}/v{}: {}",
+                name,
+                version,
+                e
+            );
+        }
+
         let response = axum::response::Response::builder()
             .status(StatusCode::OK)
             .header("Content-Type", "application/gzip")
@@ -104,6 +119,21 @@ pub async fn download_skill_handler(
             "Served freshly generated release tarball: {}",
             release_tarball_path.display()
         );
+
+        // 安装计数唯一落点：下载 token 单次消费成功后按 name+version 计数一次。
+        // MCP/CLI 的 install 最终都通过该下载路径获取产物，因此不会重复计数。
+        if let Err(e) = state
+            .skill_repo
+            .increment_install_count_for(&name, &version)
+            .await
+        {
+            tracing::warn!(
+                "Failed to increment install count for {}/v{}: {}",
+                name,
+                version,
+                e
+            );
+        }
 
         let response = axum::response::Response::builder()
             .status(StatusCode::OK)

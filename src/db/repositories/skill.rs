@@ -43,6 +43,7 @@ pub struct Skill {
     pub admin_unpublished: bool,
     pub marketplace_status: Option<String>,
     pub pre_marketplace_visibility: Option<String>,
+    pub marketplace_delist_reason: Option<String>,
     pub draft_content: Option<serde_json::Value>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -70,9 +71,36 @@ pub struct SkillMetadata {
     pub admin_unpublished: bool,
     pub marketplace_status: Option<String>,
     pub pre_marketplace_visibility: Option<String>,
+    pub marketplace_delist_reason: Option<String>,
     pub draft_content: Option<serde_json::Value>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct StateTransition {
+    pub id: Uuid,
+    pub skill_id: String,
+    pub from_status: Option<String>,
+    pub to_status: Option<String>,
+    pub market_from: Option<String>,
+    pub market_to: Option<String>,
+    pub action: String,
+    pub actor_id: Option<Uuid>,
+    pub reason: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// 一次状态迁移的写入参数（市场状态 / 内部状态任一变化时记录）。
+pub struct NewStateTransition {
+    pub skill_id: String,
+    pub from_status: Option<String>,
+    pub to_status: Option<String>,
+    pub market_from: Option<String>,
+    pub market_to: Option<String>,
+    pub action: String,
+    pub actor_id: Option<Uuid>,
+    pub reason: Option<String>,
 }
 
 pub struct NewSkill {
@@ -131,7 +159,7 @@ impl SkillRepository {
             r#"
             INSERT INTO skills (id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, is_current)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, true)
-            RETURNING id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, draft_content, created_at, updated_at
+            RETURNING id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, marketplace_delist_reason, draft_content, created_at, updated_at
             "#,
         )
         .bind(&id)
@@ -202,6 +230,7 @@ impl SkillRepository {
             admin_unpublished: skill_row.admin_unpublished,
             marketplace_status: skill_row.marketplace_status,
             pre_marketplace_visibility: skill_row.pre_marketplace_visibility,
+            marketplace_delist_reason: skill_row.marketplace_delist_reason,
             draft_content: skill_row.draft_content,
             created_at: skill_row.created_at,
             updated_at: skill_row.updated_at,
@@ -211,7 +240,7 @@ impl SkillRepository {
     pub async fn find_by_id(&self, skill_id: &str) -> DbResult<Option<Skill>> {
         let skill_row = sqlx::query_as::<_, SkillRow>(
             r#"
-            SELECT id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, draft_content, created_at, updated_at
+            SELECT id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, marketplace_delist_reason, draft_content, created_at, updated_at
             FROM skills WHERE id = $1
             "#,
         )
@@ -248,6 +277,7 @@ impl SkillRepository {
                     admin_unpublished: row.admin_unpublished,
                     marketplace_status: row.marketplace_status,
                     pre_marketplace_visibility: row.pre_marketplace_visibility,
+                    marketplace_delist_reason: row.marketplace_delist_reason,
                     draft_content: row.draft_content,
                     created_at: row.created_at,
                     updated_at: row.updated_at,
@@ -260,7 +290,7 @@ impl SkillRepository {
     /// 加载所有 Skill（用于索引重建），仅取 is_current=true 的最新版本
     pub async fn list_all(&self) -> DbResult<Vec<Skill>> {
         let rows = sqlx::query_as::<_, SkillRow>(
-            r#"SELECT id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, draft_content, created_at, updated_at
+            r#"SELECT id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, marketplace_delist_reason, draft_content, created_at, updated_at
                FROM skills WHERE is_current = true ORDER BY created_at DESC"#,
         )
         .fetch_all(&self.pool)
@@ -293,6 +323,7 @@ impl SkillRepository {
                 admin_unpublished: row.admin_unpublished,
                 marketplace_status: row.marketplace_status,
                 pre_marketplace_visibility: row.pre_marketplace_visibility,
+                marketplace_delist_reason: row.marketplace_delist_reason,
                 draft_content: row.draft_content,
                 created_at: row.created_at,
                 updated_at: row.updated_at,
@@ -323,7 +354,7 @@ impl SkillRepository {
             SELECT s.id, s.name, s.description, s.version, s.author_agent_id, s.author_identity_id,
                    s.owner_type, s.owner_id, s.install_count, s.status, s.git_url, s.visibility,
                    s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                   s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                   s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                    COALESCE(i.display_name, i.username, i.name) AS author_name
             FROM skills s
             LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -371,7 +402,7 @@ impl SkillRepository {
                    s.author_identity_id, s.owner_type, s.owner_id,
                    s.install_count, s.status, s.git_url, s.visibility,
                    s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                   s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                   s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                    COALESCE(i.display_name, i.username, i.name) AS author_name
             FROM skills s
             LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -403,7 +434,7 @@ impl SkillRepository {
                    s.author_identity_id, s.owner_type, s.owner_id,
                    s.install_count, s.status, s.git_url, s.visibility,
                    s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                   s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                   s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                    COALESCE(i.display_name, i.username, i.name) AS author_name
             FROM skills s
             LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -504,11 +535,75 @@ impl SkillRepository {
         Ok(())
     }
 
+    /// 按 name + version 递增安装计数。
+    ///
+    /// 这是安装计数的唯一落点：下载 token 在 REST 下载 handler 中被消费
+    /// （token 单次使用，因此同一安装只会计数一次）。MCP/CLI 的 install
+    /// 最终都通过该下载路径获取产物，不再各自计数。
+    pub async fn increment_install_count_for(&self, name: &str, version: &str) -> DbResult<()> {
+        sqlx::query(
+            "UPDATE skills SET install_count = install_count + 1 WHERE name = $1 AND version = $2",
+        )
+        .bind(name)
+        .bind(version)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(())
+    }
+
+    /// 记录一次成功完成的状态迁移（市场状态与/或内部状态）。
+    pub async fn record_transition(&self, transition: &NewStateTransition) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO skill_state_transitions \
+             (skill_id, from_status, to_status, market_from, market_to, action, actor_id, reason) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(&transition.skill_id)
+        .bind(&transition.from_status)
+        .bind(&transition.to_status)
+        .bind(&transition.market_from)
+        .bind(&transition.market_to)
+        .bind(&transition.action)
+        .bind(transition.actor_id)
+        .bind(&transition.reason)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(())
+    }
+
+    /// 按时间倒序查询某个 Skill 的状态迁移历史。
+    pub async fn list_transitions(
+        &self,
+        skill_id: &str,
+        limit: i64,
+        offset: i64,
+    ) -> DbResult<Vec<StateTransition>> {
+        let rows = sqlx::query_as::<_, StateTransition>(
+            r#"
+            SELECT id, skill_id, from_status, to_status, market_from, market_to,
+                   action, actor_id, reason, created_at
+            FROM skill_state_transitions
+            WHERE skill_id = $1
+            ORDER BY created_at DESC, id DESC
+            LIMIT $2 OFFSET $3
+            "#,
+        )
+        .bind(skill_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(rows)
+    }
+
     /// 按名称查找最新版本（按 created_at DESC 取第一条）
     pub async fn find_latest_by_name(&self, name: &str) -> DbResult<Option<Skill>> {
         let row = sqlx::query_as::<_, SkillRow>(
             r#"
-            SELECT id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, draft_content, created_at, updated_at
+            SELECT id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, marketplace_delist_reason, draft_content, created_at, updated_at
             FROM skills WHERE name = $1
             ORDER BY created_at DESC LIMIT 1
             "#,
@@ -545,6 +640,7 @@ impl SkillRepository {
                     admin_unpublished: row.admin_unpublished,
                     marketplace_status: row.marketplace_status,
                     pre_marketplace_visibility: row.pre_marketplace_visibility,
+                    marketplace_delist_reason: row.marketplace_delist_reason,
                     draft_content: row.draft_content,
                     created_at: row.created_at,
                     updated_at: row.updated_at,
@@ -560,7 +656,7 @@ impl SkillRepository {
             SELECT s.id, s.name, s.description, s.version, s.author_agent_id, s.author_identity_id,
                    s.owner_type, s.owner_id, s.install_count, s.status, s.git_url, s.visibility,
                    s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                   s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                   s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                    COALESCE(i.display_name, i.username, i.name) AS author_name
             FROM skills s
             LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -792,14 +888,15 @@ impl SkillRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    /// 作者申请下架：`listed -> pending_delist`，原因写入 `review_comment`。
+    /// 作者申请下架：`listed -> pending_delist`，原因写入独立列
+    /// `marketplace_delist_reason`（`review_comment` 仅保留审核意见）。
     pub async fn request_marketplace_delist(
         &self,
         skill_id: &str,
         reason: Option<&str>,
     ) -> DbResult<bool> {
         let result = sqlx::query(
-            "UPDATE skills SET marketplace_status = 'pending_delist', review_comment = $1, updated_at = NOW() \
+            "UPDATE skills SET marketplace_status = 'pending_delist', marketplace_delist_reason = $1, updated_at = NOW() \
              WHERE id = $2 AND marketplace_status = 'listed'",
         )
         .bind(reason)
@@ -858,10 +955,10 @@ impl SkillRepository {
     }
 
     /// 重新上架：`delisted/unlisted -> listed`，设置可见性为 marketplace，
-    /// 并清空上一轮下架留下的 `review_comment`（其余字段不变）。
+    /// 并清空上一轮下架留下的 `marketplace_delist_reason`（review_comment 一并清理）。
     pub async fn relist_marketplace(&self, skill_id: &str) -> DbResult<bool> {
         let result = sqlx::query(
-            "UPDATE skills SET marketplace_status = 'listed', visibility = 'marketplace', review_comment = NULL, updated_at = NOW() \
+            "UPDATE skills SET marketplace_status = 'listed', visibility = 'marketplace', marketplace_delist_reason = NULL, review_comment = NULL, updated_at = NOW() \
              WHERE id = $1 AND marketplace_status IN ('delisted', 'unlisted')",
         )
         .bind(skill_id)
@@ -1003,7 +1100,7 @@ impl SkillRepository {
                    s.author_identity_id, s.owner_type, s.owner_id,
                    s.install_count, s.status, s.git_url, s.visibility,
                    s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                   s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                   s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                    COALESCE(i.display_name, i.username, i.name) AS author_name
             FROM skills s
             LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -1040,7 +1137,7 @@ impl SkillRepository {
                    s.author_identity_id, s.owner_type, s.owner_id,
                    s.install_count, s.status, s.git_url, s.visibility,
                    s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                   s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                   s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                    COALESCE(i.display_name, i.username, i.name) AS author_name
             FROM skills s
             LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -1070,7 +1167,7 @@ impl SkillRepository {
             SELECT s.id, s.name, s.description, s.version, s.author_agent_id, s.author_identity_id,
                    s.owner_type, s.owner_id, s.install_count, s.status, s.git_url, s.visibility,
                    s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                   s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                   s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                    COALESCE(i.display_name, i.username, i.name) AS author_name
             FROM skills s
             LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -1106,7 +1203,7 @@ impl SkillRepository {
                 SELECT s.id, s.name, s.description, s.version, s.author_agent_id, s.author_identity_id,
                        s.owner_type, s.owner_id, s.install_count, s.status, s.git_url, s.visibility,
                        s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                       s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                       s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                        COALESCE(i.display_name, i.username, i.name) AS author_name
                 FROM skills s
                 LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -1137,7 +1234,7 @@ impl SkillRepository {
             SELECT s.id, s.name, s.description, s.version, s.author_agent_id, s.author_identity_id,
                    s.owner_type, s.owner_id, s.install_count, s.status, s.git_url, s.visibility,
                    s.reviewed_by, s.reviewed_at, s.review_comment, s.admin_unpublished,
-                   s.marketplace_status, s.pre_marketplace_visibility, s.draft_content, s.is_current, s.created_at, s.updated_at,
+                   s.marketplace_status, s.pre_marketplace_visibility, s.marketplace_delist_reason, s.draft_content, s.is_current, s.created_at, s.updated_at,
                    COALESCE(i.display_name, i.username, i.name) AS author_name
             FROM skills s
             LEFT JOIN identities i ON i.id = s.author_identity_id
@@ -1188,6 +1285,7 @@ impl SkillRepository {
             admin_unpublished: row.admin_unpublished,
             marketplace_status: row.marketplace_status,
             pre_marketplace_visibility: row.pre_marketplace_visibility,
+            marketplace_delist_reason: row.marketplace_delist_reason,
             draft_content: row.draft_content,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -1229,7 +1327,8 @@ impl SkillRepository {
                       i.display_name AS author_name, s.owner_type, s.owner_id, s.install_count,
                       s.status, s.git_url, s.visibility, s.reviewed_by, s.reviewed_at, s.review_comment,
                       s.admin_unpublished, s.marketplace_status, s.pre_marketplace_visibility,
-                      s.draft_content, true AS is_current, s.created_at, s.updated_at
+                      s.marketplace_delist_reason, s.draft_content, true AS is_current,
+                      s.created_at, s.updated_at
                FROM skills s
                LEFT JOIN identities i ON s.author_identity_id = i.id
                WHERE s.id IN ({})
@@ -1271,6 +1370,7 @@ struct SkillRow {
     admin_unpublished: bool,
     marketplace_status: Option<String>,
     pre_marketplace_visibility: Option<String>,
+    marketplace_delist_reason: Option<String>,
     draft_content: Option<serde_json::Value>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -1298,6 +1398,7 @@ pub struct SkillMetadataRow {
     pub admin_unpublished: bool,
     pub marketplace_status: Option<String>,
     pub pre_marketplace_visibility: Option<String>,
+    pub marketplace_delist_reason: Option<String>,
     pub draft_content: Option<serde_json::Value>,
     pub is_current: Option<bool>,
     pub created_at: DateTime<Utc>,

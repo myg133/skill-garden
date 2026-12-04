@@ -37,9 +37,33 @@ impl AuditService {
         resource_id: Option<Uuid>,
         details: Option<serde_json::Value>,
     ) {
+        self.write_entry_scoped(
+            identity_id,
+            None,
+            None,
+            action,
+            resource_type,
+            resource_id,
+            details,
+        )
+        .await;
+    }
+
+    /// 与 [`write_entry`](Self::write_entry) 相同，但显式记录 tenant/organization。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn write_entry_scoped(
+        &self,
+        identity_id: Uuid,
+        tenant_id: Option<Uuid>,
+        organization_id: Option<Uuid>,
+        action: &str,
+        resource_type: &str,
+        resource_id: Option<Uuid>,
+        details: Option<serde_json::Value>,
+    ) {
         let req = CreateAuditLogRequest {
-            tenant_id: None,
-            organization_id: None,
+            tenant_id,
+            organization_id,
             identity_id,
             action: action.to_string(),
             resource_type: Some(resource_type.to_string()),

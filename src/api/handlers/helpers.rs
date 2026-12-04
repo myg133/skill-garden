@@ -380,3 +380,39 @@ pub(crate) async fn resolve_org_id(
         slug_or_id
     )))
 }
+
+/// 从 Skill 的归属推导审计/统计所需的 `(tenant_id, organization_id)`。
+///
+/// 组织 Skill：organization_id = owner_id，tenant_id = organizations.tenant_id；
+/// 个人 Skill（或组织未绑定租户）：均为 None，审计行保持 NULL。
+pub(crate) async fn resolve_skill_scope(
+    state: &ApiState,
+    owner_type: &str,
+    owner_id: Option<uuid::Uuid>,
+) -> (Option<uuid::Uuid>, Option<uuid::Uuid>) {
+    if owner_type != "organization" {
+        return (None, None);
+    }
+    let Some(org_id) = owner_id else {
+        return (None, None);
+    };
+    match state.organization.get_org(org_id).await {
+        Ok(org) => (org.tenant_id, Some(org.id)),
+        Err(_) => (None, Some(org_id)),
+    }
+}
+
+/// 状态迁移成功后记录一条历史；写入失败只告警，不影响已经生效的状态。
+pub(crate) async fn record_transition(
+    state: &ApiState,
+    transition: crate::db::repositories::skill::NewStateTransition,
+) {
+    if let Err(e) = state.skill_repo.record_transition(&transition).await {
+        tracing::warn!(
+            "Failed to record skill state transition for {} ({}): {}",
+            transition.skill_id,
+            transition.action,
+            e
+        );
+    }
+}
