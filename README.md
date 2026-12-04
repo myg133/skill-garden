@@ -1,4 +1,4 @@
-# AionHive
+# SkillGarden
 
 > 企业级 AI Skills 共享平台
 

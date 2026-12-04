@@ -63,8 +63,8 @@
 
   <div class="max-w-[420px] w-full relative slide-up">
     <div class="text-center mb-8">
-      <img src="/images/logo.png" alt="AionHive" class="w-20 h-20 rounded-2xl mb-5 shadow-glow float-anim mx-auto block" />
-      <h1 class="text-[28px] font-extrabold text-surface-800 tracking-tight">AionHive</h1>
+      <img src="/images/logo.png?v=2" alt="SkillGarden" class="w-20 h-20 rounded-2xl mb-5 shadow-glow float-anim mx-auto block" />
+      <h1 class="text-[28px] font-extrabold text-surface-800 tracking-tight">SkillGarden</h1>
       <p class="text-surface-500 text-sm mt-2 font-medium">{$_('auth.signInToContinue')}</p>
     </div>
 

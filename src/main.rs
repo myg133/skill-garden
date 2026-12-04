@@ -1,4 +1,4 @@
-//! AionHive - 企业级 AI Skills 共享平台
+//! SkillGarden - 企业级 AI Skills 共享平台
 //!
 //! 核心功能：
 //! - Skills 注册与发现
@@ -444,7 +444,7 @@ async fn main() -> Result<()> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    info!("Starting AionHive v{}", env!("CARGO_PKG_VERSION"));
+    info!("Starting SkillGarden v{}", env!("CARGO_PKG_VERSION"));
 
     let data_dir = std::env::var("AION_HIVE_DATA_DIR")
         .map(PathBuf::from)
@@ -465,7 +465,7 @@ async fn main() -> Result<()> {
 
     let state = AppState::new(data_dir.clone()).await?;
 
-    info!("AionHive initialized successfully");
+    info!("SkillGarden initialized successfully");
     info!(
         "Registry: {} skills",
         state.registry.count().await.unwrap_or(0)

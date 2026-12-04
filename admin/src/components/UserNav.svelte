@@ -56,7 +56,7 @@
 <aside class="flex-shrink-0 flex flex-col bg-white border-r border-gray-200 w-[200px]">
   <!-- Header -->
   <div class="h-16 flex items-center gap-3 px-5 border-b border-gray-200">
-    <img src="/images/logo.png" alt="AionHive" class="w-9 h-9 rounded-lg flex-shrink-0" />
+    <img src="/images/logo.png?v=2" alt="SkillGarden" class="w-9 h-9 rounded-lg flex-shrink-0" />
     <p class="text-base font-bold tracking-tight text-gray-900">{$_('app.name')}</p>
   </div>
 
