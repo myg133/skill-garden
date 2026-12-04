@@ -19,7 +19,7 @@
 
 ## 当前状态
 
-- develop：`c51e6c1`，已推送 origin（`8060c44..c51e6c1`）。
+- develop：`e3677cf`，已推送 origin（`c51e6c1..e3677cf`）。
 - CI：`bash scripts/ci.sh --full` 本机全绿（130 lib tests / 6 integration / admin build / fmt）。
 - E2E：第一轮 23/23；第二轮 46/46 ×2；P1：回归 46/46 + 新增 26/26（REQ-013/014/015）。
 - 基线：3 个历史单测失败已修复；`cargo test --lib` 130/0。
@@ -43,3 +43,8 @@
 
 - 8080/5174 服务已停（按用户要求）；PostgreSQL 容器与 55432 隧道保留。
 - 重新启用：构建 `code/target/debug/server.exe` + `o2ctl services restart aion-hive-server`；前端 `o2ctl services restart aion-hive-admin`（或使用 `admin/dist` 由后端托管）。
+
+## 状态机
+
+- marketplace_status 全部写操作已收口到 11 个条件 UPDATE/事务；非法/并发迁移返回 409。
+- 真实 PG E2E：主链 30/30、补充 19/19 PASS。
