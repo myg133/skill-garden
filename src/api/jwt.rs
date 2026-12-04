@@ -12,9 +12,10 @@ use crate::api::http_state::AppRouterState;
 use crate::services::admin::{ApiKeyService, IdentityService};
 use crate::utils::RateLimiter;
 
-/// API Key scope：读取 Skill（search/list/info/versions/install/popular/stats）
+/// API Key scope：读取 Skill（list/info/stats/files/versions/tags/remote/my-skills/marketplace）
 pub const SCOPE_SKILLS_READ: &str = "skills:read";
-/// API Key scope：写入 Skill（create/update）
+/// API Key scope：写入 Skill（create/update/delete/upload/review/publish/rollback/
+/// marketplace 作者动作/分组关联/GitLab 同步及管理端 Skill、市场操作）
 pub const SCOPE_SKILLS_WRITE: &str = "skills:write";
 /// API Key scope：执行工具（tools.list/execute/platform.execute）
 pub const SCOPE_TOOLS_EXECUTE: &str = "tools:execute";
@@ -538,6 +539,19 @@ mod tests {
         ctx.api_key_id = None;
         ctx.api_key_scopes = vec![SCOPE_SKILLS_READ.to_string()];
         assert!(ctx.require_scope(SCOPE_SKILLS_WRITE).is_ok());
+    }
+
+    #[test]
+    fn test_api_key_scope_exact_match() {
+        let mut ctx = AgentContext::new("identity".to_string());
+        ctx.api_key_id = Some(Uuid::new_v4());
+        ctx.api_key_scopes = vec![SCOPE_SKILLS_WRITE.to_string()];
+
+        // 精确匹配：`skills:write` 不隐含 `skills:read`，也拒绝前缀/超集写法
+        assert!(ctx.require_scope(SCOPE_SKILLS_WRITE).is_ok());
+        assert!(ctx.require_scope(SCOPE_SKILLS_READ).is_err());
+        assert!(ctx.require_scope("skills:writ").is_err());
+        assert!(ctx.require_scope("skills:write:all").is_err());
     }
 
     #[test]

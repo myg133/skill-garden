@@ -10,13 +10,14 @@ use uuid::Uuid;
 
 use super::helpers::{require_org_member, ApiState};
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 
 pub async fn list_skill_groups_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Path(skill_id): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     use crate::db::repositories::group_skill::GroupSkillRepository;
     let pool = state.agent_repo.pool().clone();
     let repo = GroupSkillRepository::new(pool);
@@ -48,6 +49,7 @@ pub async fn add_skill_to_group_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::AddSkillToGroupBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     use crate::db::repositories::group::GroupRepository;
     use crate::db::repositories::group_skill::GroupSkillRepository;
     use crate::models::group_skill::NewGroupSkill;
@@ -98,6 +100,7 @@ pub async fn remove_skill_from_group_handler(
     Path((skill_id, group_id)): Path<(String, Uuid)>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     use crate::db::repositories::group::GroupRepository;
     use crate::db::repositories::group_skill::GroupSkillRepository;
     let pool = state.agent_repo.pool().clone();

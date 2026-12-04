@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::helpers::{require_org_member, resolve_org_id, ApiState};
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 
 /// 获取分组并校验其归属指定组织；跨组织访问一律按不存在处理，避免泄露。
 async fn get_group_in_org(
@@ -330,6 +330,7 @@ pub async fn list_org_group_skills_handler(
     agent_context: AgentContext,
     Path((slug_or_id, group_id)): Path<(String, Uuid)>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     use crate::db::repositories::group_skill::GroupSkillRepository;
     let pool = state.agent_repo.pool().clone();
     let (org_id, _slug) = resolve_org_id(&pool, &slug_or_id).await?;
@@ -352,6 +353,7 @@ pub async fn add_org_group_skill_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::AddSkillToGroupBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     use crate::db::repositories::group_skill::GroupSkillRepository;
     let pool = state.agent_repo.pool().clone();
     let (org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;
@@ -406,6 +408,7 @@ pub async fn remove_org_group_skill_handler(
     Path((slug_or_id, group_id, skill_id)): Path<(String, Uuid, String)>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     use crate::db::repositories::group_skill::GroupSkillRepository;
     let pool = state.agent_repo.pool().clone();
     let (org_id, slug) = resolve_org_id(&pool, &slug_or_id).await?;

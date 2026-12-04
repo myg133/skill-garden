@@ -9,15 +9,16 @@ use axum::{
 
 use super::helpers::{require_super_admin, ApiState};
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use tracing::{info, warn};
 
 /// GET /api/v1/skills/:name/tags - list git tags for a skill
 pub async fn list_skill_git_tags_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Path(skill_name): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let tags = state
         .skill_git
         .list_git_tags(&skill_name)
@@ -37,9 +38,10 @@ pub async fn list_skill_git_tags_handler(
 /// POST /api/v1/skills/:name/sync - sync skill from GitLab repository
 pub async fn sync_skill_from_gitlab_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Path(skill_name): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     state
         .skill_git
         .fetch_from_gitlab(&skill_name)
@@ -75,9 +77,10 @@ pub async fn sync_skill_from_gitlab_handler(
 /// POST /api/v1/skills/:name/clone - 从 GitLab 克隆 skill 仓库到本地
 pub async fn clone_skill_from_gitlab_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Path(skill_name): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     let repo_path = state
         .skill_git
         .clone_from_gitlab(&skill_name)
@@ -111,9 +114,10 @@ pub async fn clone_skill_from_gitlab_handler(
 /// GET /api/v1/skills/:name/remote - get remote info for a skill
 pub async fn get_skill_remote_info_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Path(skill_name): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let repo_name = format!("skill-{}", skill_name);
     let repo_path = state.skill_git.repo_path(&skill_name);
     let local_repo_exists = repo_path.join(".git").exists();
@@ -142,6 +146,7 @@ pub async fn sync_all_skills_from_gitlab_handler(
     agent_context: AgentContext,
     Query(body): Query<crate::api::models::SkillSyncBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_super_admin(&state, &agent_context).await?;
     let skill_names = if let Some(names) = body.skill_names {
         names

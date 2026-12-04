@@ -11,18 +11,20 @@ use super::helpers::{
     check_skill_perm, check_skill_perm_db, require_marketplace_admin_only, ApiState,
 };
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_WRITE};
 
 pub async fn submit_review_skill_handler(
     State(state): State<ApiState>,
     Path(skill_id): Path<String>,
-    AgentContext {
+    agent_context: AgentContext,
+    Json(body): Json<crate::api::models::SubmitSkillReviewBody>,
+) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+    let AgentContext {
         subject,
         identity_id,
         ..
-    }: AgentContext,
-    Json(body): Json<crate::api::models::SubmitSkillReviewBody>,
-) -> Result<impl IntoResponse, ApiError> {
+    } = agent_context;
     // RBAC 权限校验：需要 SubmitReview 权限
     let skill = state
         .registry
@@ -70,13 +72,15 @@ pub async fn submit_review_skill_handler(
 pub async fn publish_skill_handler(
     State(state): State<ApiState>,
     Path(skill_id): Path<String>,
-    AgentContext {
+    agent_context: AgentContext,
+    Json(body): Json<crate::api::models::PublishSkillBody>,
+) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+    let AgentContext {
         subject,
         identity_id,
         ..
-    }: AgentContext,
-    Json(body): Json<crate::api::models::PublishSkillBody>,
-) -> Result<impl IntoResponse, ApiError> {
+    } = agent_context;
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();
     let skill_repo = SkillRepository::new(pool);
@@ -184,6 +188,7 @@ pub async fn rollback_skill_handler(
     axum::extract::Path((skill_name,)): axum::extract::Path<(String,)>,
     Json(body): Json<crate::api::models::RollbackSkillBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     let identity_id = agent_context.require_identity()?;
 
     let pool = state.agent_repo.pool().clone();
@@ -320,6 +325,7 @@ pub async fn admin_unpublish_skill_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin_only(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -383,6 +389,7 @@ pub async fn admin_publish_skill_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin_only(&state, &agent_context).await?;
     let admin_identity = agent_context.require_identity()?;
 
@@ -521,12 +528,14 @@ pub async fn admin_publish_skill_handler(
 pub async fn approve_skill_handler(
     State(state): State<ApiState>,
     Path(skill_id): Path<String>,
-    AgentContext {
+    agent_context: AgentContext,
+) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+    let AgentContext {
         subject,
         identity_id,
         ..
-    }: AgentContext,
-) -> Result<impl IntoResponse, ApiError> {
+    } = agent_context;
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();
     let skill_repo = SkillRepository::new(pool);
@@ -704,13 +713,15 @@ pub async fn approve_skill_handler(
 pub async fn reject_skill_handler(
     State(state): State<ApiState>,
     Path(skill_id): Path<String>,
-    AgentContext {
+    agent_context: AgentContext,
+    Json(body): Json<crate::api::models::RejectSkillBody>,
+) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+    let AgentContext {
         subject,
         identity_id,
         ..
-    }: AgentContext,
-    Json(body): Json<crate::api::models::RejectSkillBody>,
-) -> Result<impl IntoResponse, ApiError> {
+    } = agent_context;
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();
     let skill_repo = SkillRepository::new(pool);

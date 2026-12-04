@@ -9,15 +9,16 @@ use axum::{
 
 use super::helpers::{check_skill_perm, require_marketplace_admin, require_org_member, ApiState};
 use crate::api::error::ApiError;
-use crate::api::jwt::{AgentContext, SCOPE_SKILLS_WRITE};
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use crate::models::{NewSkill, SkillUpdate};
 use crate::services::LicenseService;
 
 pub async fn list_skills_handler(
     State(state): State<ApiState>,
-    AgentContext { identity_id, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Query(query): Query<crate::api::models::ListSkillsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let page = query.page.unwrap_or(1).max(1);
     let page_size = query.page_size.unwrap_or(20).min(100);
 
@@ -221,9 +222,10 @@ pub async fn list_skills_handler(
 
 pub async fn get_skill_handler(
     State(state): State<ApiState>,
-    AgentContext { identity_id, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Path(skill_id): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let skill = state
         .registry
         .get_skill(&skill_id)
@@ -475,8 +477,9 @@ pub async fn update_skill_handler(
 pub async fn delete_skill_handler(
     State(state): State<ApiState>,
     Path(skill_id): Path<String>,
-    AgentContext { identity_id, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     // 权限校验：只有所有者和管理员可以删除
     let skill = state
         .registry
@@ -530,9 +533,10 @@ pub async fn delete_skill_handler(
 
 pub async fn get_skill_stats_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Path(skill_id): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     // 先确认 skill 存在
     state
         .registry
@@ -564,9 +568,10 @@ pub async fn get_skill_stats_handler(
 /// GET /api/v1/skills/:id/files - 列出 Skill 包中的所有文件
 pub async fn list_skill_files_handler(
     State(state): State<ApiState>,
-    AgentContext { identity_id, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Path(skill_id): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let skill = state
         .registry
         .get_skill(&skill_id)
@@ -592,9 +597,10 @@ pub async fn list_skill_files_handler(
 /// GET /api/v1/skills/:id/files/*path — 获取 Skill 包中某个文件的内容
 pub async fn get_skill_file_handler(
     State(state): State<ApiState>,
-    AgentContext { identity_id, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     axum::extract::Path((skill_id, file_path)): axum::extract::Path<(String, String)>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let skill = state
         .registry
         .get_skill(&skill_id)
