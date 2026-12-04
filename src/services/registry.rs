@@ -152,6 +152,7 @@ impl RegistryService {
             review_comment: db_skill.review_comment,
             marketplace_status: db_skill.marketplace_status,
             pre_marketplace_visibility: db_skill.pre_marketplace_visibility,
+            marketplace_delist_reason: db_skill.marketplace_delist_reason,
             draft_content: db_skill.draft_content,
         };
         // 只索引已发布的 skill（draft/pending_review 等不可被搜索）
@@ -407,6 +408,7 @@ impl RegistryService {
             review_comment: db_skill.review_comment,
             marketplace_status: db_skill.marketplace_status,
             pre_marketplace_visibility: db_skill.pre_marketplace_visibility,
+            marketplace_delist_reason: db_skill.marketplace_delist_reason,
             draft_content: db_skill.draft_content,
         };
         Ok(skill)
@@ -454,6 +456,7 @@ impl RegistryService {
                     review_comment: row.review_comment,
                     marketplace_status: row.marketplace_status,
                     pre_marketplace_visibility: row.pre_marketplace_visibility,
+                    marketplace_delist_reason: row.marketplace_delist_reason,
                     draft_content: row.draft_content,
                     tags,
                 }
@@ -648,6 +651,7 @@ impl RegistryService {
                 review_comment: m.review_comment,
                 marketplace_status: m.marketplace_status,
                 pre_marketplace_visibility: m.pre_marketplace_visibility,
+                marketplace_delist_reason: m.marketplace_delist_reason,
                 draft_content: m.draft_content,
             })
             .collect())
@@ -694,6 +698,7 @@ impl RegistryService {
                 review_comment: m.review_comment,
                 marketplace_status: m.marketplace_status,
                 pre_marketplace_visibility: m.pre_marketplace_visibility,
+                marketplace_delist_reason: m.marketplace_delist_reason,
                 draft_content: m.draft_content,
             })
             .collect())
@@ -908,6 +913,7 @@ dependencies: [{}]
             review_comment: meta.review_comment.clone(),
             marketplace_status: meta.marketplace_status.clone(),
             pre_marketplace_visibility: meta.pre_marketplace_visibility.clone(),
+            marketplace_delist_reason: meta.marketplace_delist_reason.clone(),
             draft_content: None,
         })
     }

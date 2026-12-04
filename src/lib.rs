@@ -277,6 +277,7 @@ impl AppState {
                     review_comment: s.review_comment,
                     marketplace_status: s.marketplace_status,
                     pre_marketplace_visibility: s.pre_marketplace_visibility,
+                    marketplace_delist_reason: s.marketplace_delist_reason,
                     draft_content: s.draft_content,
                 })
                 .collect();

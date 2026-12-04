@@ -41,6 +41,7 @@ async fn test_search_add_and_search() {
         review_comment: None,
         marketplace_status: None,
         pre_marketplace_visibility: None,
+        marketplace_delist_reason: None,
         draft_content: None,
     };
 
@@ -86,6 +87,7 @@ async fn test_search_delete() {
         review_comment: None,
         marketplace_status: None,
         pre_marketplace_visibility: None,
+        marketplace_delist_reason: None,
         draft_content: None,
     };
 

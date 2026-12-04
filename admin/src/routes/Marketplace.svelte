@@ -86,14 +86,14 @@
   }
 
   async function handleDelist(skill) {
-    if (!confirm(`确定要将 "${skill.name}" 从市场中下架吗？该 Skill 将不再对公众可见。`)) return;
+    if (!confirm($_('skills.delist.confirm', { values: { name: skill.name } }))) return;
     try {
       if (isMarketplaceAdmin || isMarketplaceReviewer) {
         await api.marketplaceDelist(skill.id);
       } else {
         await api.adminUnpublishSkill(skill.id);
       }
-      addToast(`${skill.name} 已下架`, 'success');
+      addToast($_('marketplace.delistSuccess', { values: { name: skill.name } }), 'success');
       skills = skills.filter(s => s.id !== skill.id);
     } catch (e) {
       addToast(e.message, 'error');
@@ -101,7 +101,7 @@
   }
 
   function fmtDate(d) {
-    if (!d) return 'N/A';
+    if (!d) return $_('skills.unknown');
     return new Date(d).toLocaleDateString();
   }
 
@@ -249,8 +249,8 @@
               <button
                 on:click={() => handleDelist(skill)}
                 class="px-2.5 py-1 text-[11px] font-semibold bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200 transition-colors"
-                title="Delist from marketplace"
-              >下架</button>
+                title={$_('marketplace.delistTitle')}
+              >{$_('skills.actions.delist')}</button>
             {/if}
           </div>
         </div>

@@ -1,5 +1,6 @@
-<script>
+﻿<script>
   import { createEventDispatcher } from 'svelte';
+  import { _ } from 'svelte-i18n';
   import { api } from "../lib/api.js";
   import { addToast } from "../stores/app.js";
   import { navigate } from "svelte-routing";
@@ -27,7 +28,7 @@
     loading = true;
     try {
       await api.approveSkill(skill.id);
-      addToast(`${skill.name} approved`, "success");
+      addToast($_('skills.toasts.reviewApproved', { values: { name: skill.name } }), "success");
       dispatch('action-complete', { action: 'approve' });
     } catch (e) {
       addToast(e.message, 'error');
@@ -41,7 +42,7 @@
     showRejectModal = false;
     try {
       await api.rejectSkill(skill.id, reason);
-      addToast(`${skill.name} rejected`, "success");
+      addToast($_('skills.toasts.reviewRejected', { values: { name: skill.name } }), "success");
       dispatch('action-complete', { action: 'reject' });
     } catch (e) {
       addToast(e.message, 'error');
@@ -59,7 +60,7 @@
       disabled={loading}
       class="px-4 py-2 text-sm font-semibold bg-emerald-500 rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]"
     >
-      Approve
+      {$_('skills.actions.approve')}
     </button>
     {/if}
     {#if canReject}
@@ -68,7 +69,7 @@
       disabled={loading}
       class="px-4 py-2 text-sm font-semibold text-rose-400 border border-rose-700 rounded-xl hover:bg-rose-900/30 hover:border-rose-600 disabled:opacity-50 transition-all duration-200 active:scale-[0.97]"
     >
-      Reject
+      {$_('skills.actions.reject')}
     </button>
     {/if}
   </div>

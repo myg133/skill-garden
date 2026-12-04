@@ -23,6 +23,9 @@
   let submitLoading = false;
   let marketplaceLoading = false;
   let requestDelistLoading = false;
+  let showDelistModal = false;
+  let delistReason = '';
+  let delistError = '';
 
   const location = useLocation();
 
@@ -303,13 +306,13 @@
       if ($isAdmin) {
         // Admin: force publish to marketplace (bypasses review)
         await api.adminPublishSkill(id);
-        addToast(`${skill.name} listed on marketplace`, 'success');
+        addToast($_('skills.toasts.marketApproved', { values: { name: skill.name } }), 'success');
         skill.marketplace_status = 'listed';
         skill.visibility = 'marketplace';
       } else {
         // User: internal publish only, doesn't affect marketplace
         await api.publishSkill(id);
-        addToast(`${skill.name} published`, 'success');
+        addToast($_('skills.toasts.published', { values: { name: skill.name } }), 'success');
         skill.status = 'published';
       }
     } catch (e) {
@@ -323,7 +326,7 @@
     unpublishLoading = true;
     try {
       await api.adminUnpublishSkill(id);
-      addToast(`${skill.name} delisted from marketplace`, 'success');
+      addToast($_('skills.toasts.delisted', { values: { name: skill.name } }), 'success');
       skill.marketplace_status = 'delisted';
     } catch (e) {
       addToast(e.message, 'error');
@@ -332,16 +335,28 @@
     }
   }
 
-  async function handleRequestDelist() {
-    const reason = prompt('Enter delist reason (optional):');
-    if (reason === null) return; // user cancelled
+  function handleRequestDelist() {
+    delistReason = '';
+    delistError = '';
+    showDelistModal = true;
+  }
+
+  async function submitDelistRequest() {
+    const reason = delistReason.trim();
+    if (!reason) {
+      delistError = $_('skills.delist.reasonRequired');
+      return;
+    }
     requestDelistLoading = true;
+    delistError = '';
     try {
-      await api.requestMarketplaceDelist(id, reason || undefined);
-      addToast(`${skill.name} delist request submitted, pending review`, 'success');
+      await api.requestMarketplaceDelist(id, reason);
+      addToast($_('skills.delist.requested', { values: { name: skill.name } }), 'success');
       skill.marketplace_status = 'pending_delist';
+      skill.marketplace_delist_reason = reason;
+      showDelistModal = false;
     } catch (e) {
-      addToast(e.message, 'error');
+      delistError = e.message;
     } finally {
       requestDelistLoading = false;
     }
@@ -351,7 +366,7 @@
     marketplaceLoading = true;
     try {
       await api.submitToMarketplace(id);
-      addToast(`${skill.name} submitted to marketplace review`, 'success');
+      addToast($_('skills.toasts.submittedToMarket', { values: { name: skill.name } }), 'success');
       skill.marketplace_status = 'pending_review';
     } catch (e) {
       addToast(e.message, 'error');
@@ -364,7 +379,7 @@
     marketplaceLoading = true;
     try {
       await api.marketplaceReviewApprove(id);
-      addToast(`${skill.name} approved for marketplace`, 'success');
+      addToast($_('skills.toasts.approvedMarket', { values: { name: skill.name } }), 'success');
       skill.marketplace_status = 'listed';
       skill.visibility = 'marketplace';
     } catch (e) {
@@ -378,7 +393,7 @@
     marketplaceLoading = true;
     try {
       await api.marketplaceReviewReject(id);
-      addToast(`${skill.name} rejected from marketplace`, 'success');
+      addToast($_('skills.toasts.rejectedMarket', { values: { name: skill.name } }), 'success');
       skill.marketplace_status = 'rejected';
     } catch (e) {
       addToast(e.message, 'error');
@@ -388,11 +403,11 @@
   }
 
   async function handleCancelUpdate() {
-    if (!confirm('Cancel this update? Draft content will be discarded.')) return;
+    if (!confirm($_('skills.confirmations.cancelUpdate'))) return;
     marketplaceLoading = true;
     try {
       await api.cancelUpdate(id);
-      addToast(`${skill.name} update cancelled`, 'success');
+      addToast($_('skills.toasts.updateCancelled'), 'success');
       skill.marketplace_status = 'listed';
     } catch (e) {
       addToast(e.message, 'error');
@@ -430,11 +445,11 @@
   }
 
   async function handleRollback(targetVersion) {
-    if (!confirm(`Rollback to v${targetVersion}?\n\nThis will create a new version (with content identical to v${targetVersion}) and submit for review.`)) return;
+    if (!confirm($_('skills.confirmations.rollback', { values: { version: targetVersion } }))) return;
     rollbackLoading = true;
     try {
       const res = await api.rollbackSkill(skill.name, targetVersion);
-      addToast(res.message || `Rollback submitted for review (new version: ${res.new_version})`, 'success');
+      addToast(res.message || $_('skills.toasts.rollbackSubmitted', { values: { version: res.new_version } }), 'success');
       // Reload to show new state
       window.location.reload();
     } catch (e) {
@@ -484,7 +499,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       if (!file.name.endsWith('.zip')) {
-        addToast('Please select a .zip file', 'error');
+        addToast($_('skills.toasts.selectZip'), 'error');
         return;
       }
       uploadedFileName = file.name;
@@ -557,7 +572,7 @@
         data.organization_id = skill.owner_id;
       }
       const res = await api.confirmSkillUpload(uploadPreviewId, data);
-      addToast(res.message || 'New version uploaded successfully, submitted for review', 'success');
+      addToast(res.message || $_('skills.toasts.newVersionUploaded'), 'success');
       showUploadModal = false;
       window.location.reload();
     } catch (e) {
@@ -595,7 +610,7 @@
     marketplaceLoading = true;
     try {
       await api.marketplaceRelist(id);
-      addToast(`${skill.name} relisted on marketplace`, 'success');
+      addToast($_('skills.toasts.relisted', { values: { name: skill.name } }), 'success');
       skill.marketplace_status = 'listed';
       skill.visibility = 'marketplace';
     } catch (e) {
@@ -609,7 +624,7 @@
     submitLoading = true;
     try {
       await api.submitSkillForReview(id);
-      addToast(`${skill.name} submitted for review`, 'success');
+      addToast($_('skills.toasts.submittedForReview', { values: { name: skill.name } }), 'success');
       skill.status = 'pending_review';
     } catch (e) {
       addToast(e.message, 'error');
@@ -667,13 +682,14 @@
 
   function marketplaceLabel(status) {
     const labels = {
-      pending_review: 'Market Review',
-      pending_delist: 'Delist Review',
-      listed: 'Listed',
-      rejected: 'Rejected',
-      delisted: 'Delisted',
+      pending_review: 'skills.status.pending_review',
+      pending_delist: 'skills.status.pending_delist',
+      pending_update: 'skills.status.pending_update',
+      listed: 'skills.status.listed',
+      rejected: 'skills.status.rejected',
+      delisted: 'skills.status.delisted',
     };
-    return labels[status] || status;
+    return labels[status] ? $_(labels[status]) : status;
   }
 
   function marketplaceColor(status) {
@@ -716,8 +732,14 @@
               {/if}
             </div>
             <p class="text-gray-400 text-sm font-medium">
-              v{skill.version || '1.0.0'} · {fileList.length} files · Skill details and statistics
+              v{skill.version || '1.0.0'} · {$_('skills.detail.subtitle', { values: { files: fileList.length } })}
             </p>
+            {#if skill.marketplace_delist_reason && (skill.marketplace_status === 'pending_delist' || skill.marketplace_status === 'delisted')}
+              <p class="mt-2 inline-flex items-start gap-1.5 text-xs font-medium text-orange-700 bg-orange-50 ring-1 ring-orange-200 rounded-lg px-2.5 py-1.5 max-w-xl">
+                <span class="font-semibold flex-shrink-0">{$_('skills.detail.delistReason')}:</span>
+                <span class="break-words">{skill.marketplace_delist_reason}</span>
+              </p>
+            {/if}
           </div>
         </div>
         {#if canEdit && skill.status === 'pending_review'}
@@ -733,14 +755,14 @@
             <button on:click={handleSubmitReview} disabled={submitLoading}
               class="px-4 py-2 text-sm font-semibold bg-amber-500 text-white rounded-xl hover:bg-amber-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-amber-500/20 hover:shadow-md hover:shadow-amber-500/30 active:scale-[0.97]">
               {#if submitLoading}<svg class="w-4 h-4 animate-spin mr-1 inline" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{/if}
-              Submit for Review
+              {$_('skills.actions.submitReview')}
             </button>
           {/if}
           {#if skill.status === 'published' && (!skill.marketplace_status || skill.marketplace_status === 'rejected' || skill.marketplace_status === 'delisted')}
             <button on:click={handleSubmitToMarketplace} disabled={marketplaceLoading}
               class="px-4 py-2 text-sm font-semibold bg-blue-500 text-white rounded-xl hover:bg-blue-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-blue-500/20 hover:shadow-md hover:shadow-blue-500/30 active:scale-[0.97]">
               {#if marketplaceLoading}<svg class="w-4 h-4 animate-spin mr-1 inline" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{/if}
-              Submit to Marketplace
+              {$_('skills.actions.submitToMarket')}
             </button>
           {/if}
           {#if skill.marketplace_status === 'pending_review'}
@@ -748,37 +770,37 @@
               <button on:click={handleMarketplaceApprove} disabled={marketplaceLoading}
                 class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">
                 {#if marketplaceLoading}<svg class="w-4 h-4 animate-spin mr-1 inline" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{/if}
-                Approve
+                {$_('skills.actions.approve')}
               </button>
               <button on:click={handleMarketplaceReject} disabled={marketplaceLoading}
                 class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">
-                Reject
+                {$_('skills.actions.reject')}
               </button>
             {:else}
-              <span class="px-4 py-2 text-sm font-semibold bg-amber-50 text-amber-600 rounded-xl ring-1 ring-amber-600/20">Awaiting Market Review</span>
+              <span class="px-4 py-2 text-sm font-semibold bg-amber-50 text-amber-600 rounded-xl ring-1 ring-amber-600/20">{$_('skills.status.pending_review')}</span>
             {/if}
           {/if}
           {#if skill.marketplace_status === 'listed'}
             <button on:click={handleRequestDelist} disabled={requestDelistLoading}
               class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">
               {#if requestDelistLoading}<svg class="w-4 h-4 animate-spin mr-1 inline" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{/if}
-              Request Delist
+              {$_('skills.actions.requestDelist')}
             </button>
           {/if}
           {#if skill.status !== 'draft'}
             <button on:click={handleUploadVersion} disabled={uploadVersionLoading}
               class="px-4 py-2 text-sm font-semibold bg-indigo-500 text-white rounded-xl hover:bg-indigo-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-indigo-500/20 hover:shadow-md hover:shadow-indigo-500/30 active:scale-[0.97]">
               {#if uploadVersionLoading}<svg class="w-4 h-4 animate-spin mr-1 inline" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{/if}
-              Upload Version
+              {$_('skills.actions.uploadVersion')}
             </button>
           {/if}
           {#if skill.marketplace_status === 'pending_update'}
-            <span class="px-4 py-2 text-sm font-semibold bg-purple-50 text-purple-600 rounded-xl ring-1 ring-purple-600/20">Update Pending Review</span>
+            <span class="px-4 py-2 text-sm font-semibold bg-purple-50 text-purple-600 rounded-xl ring-1 ring-purple-600/20">{$_('skills.status.pending_update')}</span>
             <button on:click={handleCancelUpdate} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold text-gray-500 border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50 transition-all duration-200 active:scale-[0.97]">Cancel Update</button>
+              class="px-4 py-2 text-sm font-semibold text-gray-500 border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50 transition-all duration-200 active:scale-[0.97]">{$_('skills.actions.cancelUpdate')}</button>
           {/if}
           {#if skill.marketplace_status === 'pending_delist'}
-            <span class="px-4 py-2 text-sm font-semibold bg-orange-50 text-orange-600 rounded-xl ring-1 ring-orange-600/20">Delist Request Pending</span>
+            <span class="px-4 py-2 text-sm font-semibold bg-orange-50 text-orange-600 rounded-xl ring-1 ring-orange-600/20">{$_('skills.status.pending_delist')}</span>
           {/if}
         {/if}
 
@@ -787,7 +809,7 @@
           <button on:click={handlePublish} disabled={publishLoading}
             class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">
             {#if publishLoading}<svg class="w-4 h-4 animate-spin mr-1 inline" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{/if}
-            Publish
+            {$_('skills.actions.publish')}
           </button>
         {/if}
 
@@ -795,25 +817,25 @@
         {#if isMarketAdmin && !isSuperAdmin}
           {#if skill.marketplace_status === 'pending_review'}
             <button on:click={handleMarketplaceApprove} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">Approve</button>
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.approve')}</button>
             <button on:click={handleMarketplaceReject} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">Reject</button>
+              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">{$_('skills.actions.reject')}</button>
           {/if}
           {#if skill.marketplace_status === 'pending_update'}
-            <button on:click={() => { api.marketplaceApproveUpdate(id).then(() => { addToast('Update approved', 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">Approve Update</button>
-            <button on:click={() => { api.marketplaceRejectUpdate(id).then(() => { addToast('Update rejected', 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">Reject</button>
+            <button on:click={() => { api.marketplaceApproveUpdate(id).then(() => { addToast($_('skills.toasts.updateApproved'), 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.approveUpdate')}</button>
+            <button on:click={() => { api.marketplaceRejectUpdate(id).then(() => { addToast($_('skills.toasts.updateRejected'), 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
+              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">{$_('skills.actions.reject')}</button>
           {/if}
           {#if skill.marketplace_status === 'pending_delist'}
-            <button on:click={() => { api.marketplaceApproveDelist(id).then(() => { addToast('Delist approved', 'success'); skill.marketplace_status = 'delisted'; }); }} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">Approve Delist</button>
-            <button on:click={() => { api.marketplaceRejectDelist(id).then(() => { addToast('Delist rejected', 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">Reject</button>
+            <button on:click={() => { api.marketplaceApproveDelist(id).then(() => { addToast($_('skills.toasts.delistApproved'), 'success'); skill.marketplace_status = 'delisted'; }); }} disabled={marketplaceLoading}
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.approveDelist')}</button>
+            <button on:click={() => { api.marketplaceRejectDelist(id).then(() => { addToast($_('skills.toasts.delistRejected'), 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
+              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">{$_('skills.actions.reject')}</button>
           {/if}
           {#if skill.marketplace_status === 'listed'}
             <button on:click={handleUnpublish} disabled={unpublishLoading}
-              class="px-4 py-2 text-sm font-semibold bg-amber-500 text-white rounded-xl hover:bg-amber-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-amber-500/20 hover:shadow-md hover:shadow-amber-500/30 active:scale-[0.97]">Delist</button>
+              class="px-4 py-2 text-sm font-semibold bg-amber-500 text-white rounded-xl hover:bg-amber-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-amber-500/20 hover:shadow-md hover:shadow-amber-500/30 active:scale-[0.97]">{$_('skills.actions.delist')}</button>
           {/if}
         {/if}
 
@@ -822,33 +844,33 @@
         {#if isSuperAdmin || ($isAdmin && skill && skill.owner_type === 'organization')}
           {#if skill.marketplace_status === 'pending_review'}
             <button on:click={handleMarketplaceApprove} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">Approve</button>
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.approve')}</button>
             <button on:click={handleMarketplaceReject} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">Reject</button>
+              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">{$_('skills.actions.reject')}</button>
           {/if}
           {#if skill.marketplace_status === 'listed'}
             <button on:click={handleUnpublish} disabled={unpublishLoading}
-              class="px-4 py-2 text-sm font-semibold bg-amber-500 text-white rounded-xl hover:bg-amber-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-amber-500/20 hover:shadow-md hover:shadow-amber-500/30 active:scale-[0.97]">Delist</button>
+              class="px-4 py-2 text-sm font-semibold bg-amber-500 text-white rounded-xl hover:bg-amber-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-amber-500/20 hover:shadow-md hover:shadow-amber-500/30 active:scale-[0.97]">{$_('skills.actions.delist')}</button>
           {/if}
           {#if skill.marketplace_status === 'delisted'}
             <button on:click={handleRelist} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">Relist</button>
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.relist')}</button>
           {/if}
           {#if (!skill.marketplace_status || skill.marketplace_status === 'rejected') && skill.status !== 'pending_review'}
             <button on:click={handlePublish} disabled={publishLoading}
-              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">List</button>
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.listOnMarket')}</button>
           {/if}
           {#if skill.marketplace_status === 'pending_update'}
-            <button on:click={() => { api.marketplaceApproveUpdate(id).then(() => { addToast('Update approved', 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">Approve Update</button>
-            <button on:click={() => { api.marketplaceRejectUpdate(id).then(() => { addToast('Update rejected', 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">Reject</button>
+            <button on:click={() => { api.marketplaceApproveUpdate(id).then(() => { addToast($_('skills.toasts.updateApproved'), 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.approveUpdate')}</button>
+            <button on:click={() => { api.marketplaceRejectUpdate(id).then(() => { addToast($_('skills.toasts.updateRejected'), 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
+              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">{$_('skills.actions.reject')}</button>
           {/if}
           {#if skill.marketplace_status === 'pending_delist'}
-            <button on:click={() => { api.marketplaceApproveDelist(id).then(() => { addToast('Delist approved', 'success'); skill.marketplace_status = 'delisted'; }); }} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">Approve Delist</button>
-            <button on:click={() => { api.marketplaceRejectDelist(id).then(() => { addToast('Delist rejected', 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
-              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">Reject</button>
+            <button on:click={() => { api.marketplaceApproveDelist(id).then(() => { addToast($_('skills.toasts.delistApproved'), 'success'); skill.marketplace_status = 'delisted'; }); }} disabled={marketplaceLoading}
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.approveDelist')}</button>
+            <button on:click={() => { api.marketplaceRejectDelist(id).then(() => { addToast($_('skills.toasts.delistRejected'), 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
+              class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">{$_('skills.actions.reject')}</button>
           {/if}
         {/if}
 
@@ -864,7 +886,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
             </svg>
           </div>
-          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">Installs</span>
+          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">{$_('skills.detail.installs')}</span>
         </div>
         <p class="text-[28px] font-extrabold text-blue-600 stat-number">{skill?.install_count || 0}</p>
       </div>
@@ -876,7 +898,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
             </svg>
           </div>
-          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">Evaluations</span>
+          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">{$_('skills.detail.evaluations')}</span>
         </div>
         <p class="text-[28px] font-extrabold text-purple-600 stat-number">{stats?.total_evaluations || 0}</p>
       </div>
@@ -888,7 +910,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
           </div>
-          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">Success Rate</span>
+          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">{$_('skills.detail.successRate')}</span>
         </div>
         <p class="text-[28px] font-extrabold text-emerald-600 stat-number">{((stats?.success_rate || 0) * 100).toFixed(1)}%</p>
       </div>
@@ -900,7 +922,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
             </svg>
           </div>
-          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">Confidence</span>
+          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">{$_('skills.detail.confidence')}</span>
         </div>
         <p class="text-[28px] font-extrabold text-amber-600 stat-number">{(stats?.confidence || 0).toFixed(2)}</p>
       </div>
@@ -909,22 +931,22 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
       <div class="bg-white rounded-2xl border border-gray-200 shadow-card">
         <div class="px-6 py-4 border-b border-gray-200">
-          <h2 class="font-semibold text-gray-800 text-sm">Description</h2>
+          <h2 class="font-semibold text-gray-800 text-sm">{$_('skills.detail.description')}</h2>
         </div>
         <div class="p-6">
-          <p class="text-gray-600 text-sm leading-relaxed">{skill.description || 'No description'}</p>
+          <p class="text-gray-600 text-sm leading-relaxed">{skill.description || $_('skills.unknown')}</p>
         </div>
       </div>
 
       <div class="bg-white rounded-2xl border border-gray-200 shadow-card">
         <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-          <h2 class="font-semibold text-gray-800 text-sm">Tags</h2>
+          <h2 class="font-semibold text-gray-800 text-sm">{$_('skills.detail.tags')}</h2>
           {#if !editingTags && canEdit}
             <button
               on:click={startEditTags}
               class="text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
             >
-              Edit
+              {$_('common.edit')}
             </button>
           {/if}
         </div>
@@ -948,7 +970,7 @@
                   type="text"
                   bind:value={tagInput}
                   on:keydown={handleTagKeydown}
-                  placeholder="Type tag and press Enter..."
+                  placeholder={$_('skills.detail.typeTag')}
                   maxlength="50"
                   class="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-700 placeholder-gray-400 input-focus outline-none"
                 />
@@ -957,7 +979,7 @@
                   disabled={!tagInput.trim()}
                   class="px-3 py-2 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   type="button"
-                >Add</button>
+                >{$_('common.add')}</button>
               </div>
               {#if tagSaveError}
                 <p class="text-rose-500 text-xs">{tagSaveError}</p>
@@ -968,13 +990,13 @@
                   disabled={tagSaveLoading}
                   class="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50"
                   type="button"
-                >{tagSaveLoading ? 'Saving...' : 'Save'}</button>
+                >{tagSaveLoading ? $_('skills.detail.saving') : $_('common.save')}</button>
                 <button
                   on:click={cancelEditTags}
                   disabled={tagSaveLoading}
                   class="px-4 py-2 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
                   type="button"
-                >Cancel</button>
+                >{$_('common.cancel')}</button>
               </div>
             </div>
           {:else if (skill.tags || []).length > 0}
@@ -987,13 +1009,13 @@
             </div>
           {:else}
             <div class="text-center">
-              <p class="text-gray-400 text-sm mb-3">No tags</p>
+              <p class="text-gray-400 text-sm mb-3">{$_('skills.detail.noTags')}</p>
               {#if canEdit}
               <button
                 on:click={startEditTags}
                 class="text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
               >
-                + Add tags
+                + {$_('skills.detail.addTags')}
               </button>
               {/if}
             </div>
@@ -1005,13 +1027,13 @@
     <!-- File Browser -->
     <div class="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
       <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-        <h2 class="font-semibold text-gray-800 text-sm">Files</h2>
-        <span class="text-xs text-gray-400">{fileList.length} files</span>
+        <h2 class="font-semibold text-gray-800 text-sm">{$_('skills.detail.files')}</h2>
+        <span class="text-xs text-gray-400">{$_('skills.detail.filesCount', { values: { count: fileList.length } })}</span>
       </div>
       <div class="flex" style="height: 480px;">
         <!-- File tree sidebar -->
         <div class="w-56 flex-shrink-0 border-r border-gray-200 overflow-y-auto bg-gray-50">
-          <div class="px-3 py-2 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Files</div>
+          <div class="px-3 py-2 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{$_('skills.detail.files')}</div>
           <div class="px-1 pb-2">
             {#each fileTreeNodes as node (node.path || node.name)}
               <FileTreeNode
@@ -1029,24 +1051,24 @@
         <!-- Content viewer -->
         <div class="flex-1 overflow-hidden flex flex-col min-w-0">
           <div class="flex-shrink-0 px-4 py-2 border-b border-gray-100 bg-white flex items-center gap-2">
-            <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Preview</span>
+            <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{$_('skills.detail.preview')}</span>
             {#if selectedFilePath}
               <span class="text-xs text-gray-600 font-mono truncate flex-1">{selectedFilePath}</span>
             {/if}
             {#if selectedFileLoading}
-              <span class="text-xs text-gray-400">Loading...</span>
+              <span class="text-xs text-gray-400">{$_('common.loading')}</span>
             {/if}
           </div>
           <div class="flex-1 overflow-y-auto p-4">
             {#if selectedFileLoading}
               <div class="flex items-center justify-center h-full">
-                <LoadingSpinner text="Loading file..." />
+                <LoadingSpinner text={$_('skills.detail.loadingFile')} />
               </div>
             {:else if selectedFilePath}
               <pre class="whitespace-pre-wrap text-sm text-gray-700 bg-gray-50 p-5 rounded-xl font-mono text-[13px] leading-relaxed border border-gray-200">{selectedFileContent}</pre>
             {:else}
               <div class="flex items-center justify-center h-full text-gray-400 text-sm">
-                Select a file from the sidebar to preview
+                {$_('skills.selectFileToPreview')}
               </div>
             {/if}
           </div>
@@ -1057,7 +1079,7 @@
     <!-- Version History Panel -->
     <div class="bg-white rounded-2xl border border-gray-200 shadow-card mt-5 overflow-hidden">
       <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-        <h2 class="font-semibold text-gray-800 text-sm">Version History</h2>
+        <h2 class="font-semibold text-gray-800 text-sm">{$_('skills.detail.versionHistory')}</h2>
         <button
           on:click={loadVersions}
           disabled={versionsLoading}
@@ -1066,9 +1088,9 @@
           {#if versionsLoading}
             <svg class="w-3.5 h-3.5 animate-spin inline mr-1" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>Loading...
           {:else if versionsLoaded}
-            Refresh
+            {$_('common.refresh')}
           {:else}
-            Load Versions
+            {$_('skills.actions.loadVersions')}
           {/if}
         </button>
       </div>
@@ -1077,12 +1099,12 @@
           <table class="w-full text-sm">
             <thead>
               <tr class="border-b border-gray-100 bg-gray-50">
-                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Version</th>
-                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Git Tag</th>
-                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Files</th>
-                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Size</th>
-                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Created</th>
-                <th class="text-right px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Actions</th>
+                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{$_('skills.detail.version')}</th>
+                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{$_('skills.detail.gitTag')}</th>
+                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{$_('skills.detail.files')}</th>
+                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{$_('skills.detail.size')}</th>
+                <th class="text-left px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{$_('skills.detail.created')}</th>
+                <th class="text-right px-6 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{$_('skills.detail.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -1092,7 +1114,7 @@
                     <div class="flex items-center gap-2">
                       <span class="font-mono font-semibold text-gray-800">v{v.version}</span>
                       {#if v.version === currentVersion}
-                        <span class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-100 text-blue-700">Current</span>
+                        <span class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-100 text-blue-700">{$_('skills.detail.current')}</span>
                       {/if}
                     </div>
                   </td>
@@ -1114,9 +1136,9 @@
                         on:click={() => handleRollback(v.version)}
                         disabled={rollbackLoading}
                         class="px-3 py-1.5 text-xs font-semibold text-amber-600 bg-amber-50 hover:bg-amber-100 rounded-lg transition-colors disabled:opacity-50"
-                        title="Rollback to this version (creates new version and submits for review)"
+                        title={$_('skills.detail.rollbackTitle')}
                       >
-                        Rollback
+                        {$_('skills.actions.rollback')}
                       </button>
                     {:else if v.version === currentVersion}
                       <span class="text-xs text-gray-400">-</span>
@@ -1129,11 +1151,11 @@
         </div>
       {:else if versionsLoaded && versions.length === 0}
         <div class="px-6 py-8 text-center text-gray-400 text-sm">
-          No version history
+          {$_('skills.detail.noVersionHistory')}
         </div>
       {:else}
         <div class="px-6 py-8 text-center text-gray-400 text-sm">
-          Click "Load Versions" to view all versions
+          {$_('skills.detail.noVersions')}
         </div>
       {/if}
     </div>
@@ -1151,8 +1173,8 @@
         <!-- Header -->
         <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between flex-shrink-0">
           <div>
-            <h3 class="font-semibold text-gray-800">Upload New Version</h3>
-            <p class="text-xs text-gray-400 mt-0.5">Preview ZIP contents and confirm to submit for review</p>
+            <h3 class="font-semibold text-gray-800">{$_('skills.detail.uploadNewVersion')}</h3>
+            <p class="text-xs text-gray-400 mt-0.5">{$_('skills.detail.uploadHint')}</p>
           </div>
           <button on:click={closeUploadModal} class="text-gray-400 hover:text-gray-600 transition-colors">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -1162,11 +1184,11 @@
         <!-- Uploading state -->
         {#if uploadStep === 'upload'}
           <div class="flex-1 flex items-center justify-center py-16">
-            <LoadingSpinner text="Analyzing ZIP package..." />
+            <LoadingSpinner text={$_('skills.detail.analyzing')} />
           </div>
         {:else if uploadStep === 'confirming'}
           <div class="flex-1 flex items-center justify-center py-16">
-            <LoadingSpinner text="Submitting..." />
+            <LoadingSpinner text={$_('skills.detail.submitting')} />
           </div>
         {:else if uploadStep === 'preview' && uploadPreviewMeta}
           <!-- Preview body -->
@@ -1192,12 +1214,12 @@
             <!-- File content viewer -->
             <div class="flex-1 overflow-y-auto p-4">
               {#if uploadSelectedFileLoading}
-                <LoadingSpinner text="Loading file..." />
+                <LoadingSpinner text={$_('skills.detail.loadingFile')} />
               {:else if uploadSelectedFilePath}
                 <pre class="whitespace-pre-wrap text-sm text-gray-700 bg-gray-50 p-5 rounded-xl font-mono text-[13px] leading-relaxed border border-gray-200">{uploadSelectedFileContent}</pre>
               {:else}
                 <div class="flex items-center justify-center h-full text-gray-400 text-sm">
-                  Select a file from the sidebar to preview
+                  {$_('skills.selectFileToPreview')}
                 </div>
               {/if}
             </div>
@@ -1217,14 +1239,52 @@
             <div class="flex items-center gap-2">
               <button on:click={closeUploadModal}
                 class="px-4 py-2 text-sm font-semibold text-gray-600 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 transition-colors"
-              >取消</button>
+              >{$_('common.cancel')}</button>
               <button on:click={handleConfirmUploadVersion}
                 class="px-4 py-2 text-sm font-semibold text-white bg-emerald-500 rounded-xl hover:bg-emerald-600 transition-colors shadow-sm shadow-emerald-500/20"
-              >确认上传</button>
+              >{$_('skills.actions.confirmUpload')}</button>
             </div>
           </div>
         {/if}
       </div>
     </button>
+  {/if}
+
+  {#if showDelistModal}
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="delist-modal-title">
+      <button class="absolute inset-0 bg-gray-900/50 backdrop-blur-sm" aria-label={$_('common.close')} on:click={() => showDelistModal = false}></button>
+      <div class="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+          <div>
+            <h3 id="delist-modal-title" class="font-semibold text-gray-800">{$_('skills.delist.requestTitle')}</h3>
+            <p class="text-xs text-gray-500 mt-1">{$_('skills.delist.requestDescription')}</p>
+          </div>
+          <button on:click={() => showDelistModal = false} class="text-gray-400 hover:text-gray-600 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="px-6 py-5">
+          <label for="delist-reason" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{$_('skills.delist.reasonLabel')} *</label>
+          <textarea
+            id="delist-reason"
+            bind:value={delistReason}
+            rows="4"
+            maxlength="500"
+            placeholder={$_('skills.delist.reasonPlaceholder')}
+            class="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+          ></textarea>
+          {#if delistError}
+            <p class="mt-2 text-xs font-medium text-rose-600">{delistError}</p>
+          {/if}
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-2">
+          <button on:click={() => showDelistModal = false} class="px-4 py-2 text-sm font-semibold text-gray-600 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 transition-colors">{$_('common.cancel')}</button>
+          <button on:click={submitDelistRequest} disabled={requestDelistLoading} class="px-4 py-2 text-sm font-semibold text-white bg-rose-500 rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-colors">
+            {#if requestDelistLoading}<svg class="w-4 h-4 animate-spin mr-1 inline" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{/if}
+            {$_('skills.actions.requestDelist')}
+          </button>
+        </div>
+      </div>
+    </div>
   {/if}
 </div>

@@ -1,4 +1,6 @@
-﻿<script>
+﻿﻿<script>
+  import { _ } from 'svelte-i18n';
+
   export let status = 'draft';
 
   const colors = {
@@ -13,14 +15,14 @@
   };
 
   const labels = {
-    pending_review: 'Pending Review',
-    published: 'Published',
-    approved: 'Approved',
-    rejected: 'Rejected',
-    active: 'Active',
-    ended: 'Ended',
-    draft: 'Draft',
-    pending: 'Pending',
+    pending_review: 'skills.status.pending_review',
+    published: 'skills.status.published',
+    approved: 'skills.status.approved',
+    rejected: 'skills.status.rejected',
+    active: 'skills.status.active',
+    ended: 'skills.status.ended',
+    draft: 'skills.status.draft',
+    pending: 'skills.status.pending',
   };
 </script>
 
@@ -30,5 +32,5 @@
   {:else if status === 'pending_review' || status === 'pending'}
     <span class="w-1.5 h-1.5 rounded-full bg-amber-500 pulse-dot"></span>
   {/if}
-  {labels[status] || status}
+  {labels[status] ? $_(labels[status]) : status}
 </span>

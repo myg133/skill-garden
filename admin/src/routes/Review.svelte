@@ -45,6 +45,13 @@
 
   onMount(loadData);
 
+  function skillDate(skill) {
+    const raw = skill.created || skill.created_at;
+    if (!raw) return $_('skills.unknown');
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? $_('skills.unknown') : d.toLocaleDateString();
+  }
+
   async function handleMarketplaceApprove(skillId, skillName) {
     try {
       await api.marketplaceReviewApprove(skillId);
@@ -194,7 +201,7 @@
                   <div class="flex items-center gap-3 mt-3 text-xs text-gray-400">
                     <span>{$_('review.version')} {skill.version || '1.0.0'}</span>
                     <span>{$_('review.by')} {skill.author_name || skill.author_agent_id || $_('skills.unknown')}</span>
-                    <span>{(skill.created || skill.created_at) ? new Date(skill.created || skill.created_at).toLocaleDateString() : $_('skills.unknown')}</span>
+                    <span>{skillDate(skill)}</span>
                   </div>
                   {#if skill.tags && skill.tags.length > 0}
                     <div class="flex gap-1.5 mt-2 flex-wrap">
@@ -229,11 +236,11 @@
               <div class="flex items-center justify-between">
                 <div>
                   <h3 class="text-lg font-bold text-gray-800">{skill.name}</h3>
-                  <p class="text-sm text-gray-500 mt-1">{skill.description || 'No description'}</p>
+                  <p class="text-sm text-gray-500 mt-1">{skill.description || $_('review.noDescription')}</p>
                   <div class="flex items-center gap-3 mt-3 text-xs text-gray-400">
                     <span>v{skill.version || '1.0.0'}</span>
-                    <span>by {skill.author_name || 'Unknown'}</span>
-                    <span>{new Date(skill.created_at).toLocaleDateString()}</span>
+                    <span>{$_('review.by')} {skill.author_name || $_('review.unknown')}</span>
+                    <span>{skillDate(skill)}</span>
                   </div>
                   {#if skill.tags && skill.tags.length > 0}
                     <div class="flex gap-1.5 mt-2 flex-wrap">
@@ -285,20 +292,20 @@
               <div class="flex items-center justify-between">
                 <div>
                   <h3 class="text-lg font-bold text-gray-800">{skill.name}</h3>
-                  <p class="text-sm text-gray-500 mt-1">{skill.description || 'No description'}</p>
+                  <p class="text-sm text-gray-500 mt-1">{skill.description || $_('review.noDescription')}</p>
                   <div class="flex items-center gap-3 mt-3 text-xs text-gray-400">
                     <span>v{skill.version || '1.0.0'}</span>
-                    <span>by {skill.author_name || 'Unknown'}</span>
-                    <span>{new Date(skill.created_at).toLocaleDateString()}</span>
+                    <span>{$_('review.by')} {skill.author_name || $_('review.unknown')}</span>
+                    <span>{skillDate(skill)}</span>
                   </div>
                   <div class="mt-2">
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full bg-orange-50 text-orange-600 ring-1 ring-orange-600/20">
                       <span class="w-1.5 h-1.5 rounded-full bg-orange-500 pulse-dot"></span>
-                      Delist Request
+                      {$_('review.delistRequestLabel')}
                     </span>
                   </div>
-                  {#if skill.review_comment}
-                    <p class="text-sm text-orange-600 mt-2 bg-orange-50 px-3 py-1.5 rounded-lg">{$_('review.reason')}：{skill.review_comment}</p>
+                  {#if skill.marketplace_delist_reason}
+                    <p class="text-sm text-orange-600 mt-2 bg-orange-50 px-3 py-1.5 rounded-lg">{$_('review.delistReason')}：{skill.marketplace_delist_reason}</p>
                   {/if}
                   {#if skill.tags && skill.tags.length > 0}
                     <div class="flex gap-1.5 mt-2 flex-wrap">
@@ -350,11 +357,11 @@
               <div class="flex items-start justify-between">
                 <div class="flex-1">
                   <h3 class="text-lg font-bold text-gray-800">{skill.name}</h3>
-                  <p class="text-sm text-gray-500 mt-1">{skill.description || 'No description'}</p>
+                  <p class="text-sm text-gray-500 mt-1">{skill.description || $_('review.noDescription')}</p>
                   <div class="flex items-center gap-3 mt-3 text-xs text-gray-400">
                     <span>v{skill.version || '1.0.0'}</span>
-                    <span>by {skill.author_name || 'Unknown'}</span>
-                    <span>{new Date(skill.created_at).toLocaleDateString()}</span>
+                    <span>{$_('review.by')} {skill.author_name || $_('review.unknown')}</span>
+                    <span>{skillDate(skill)}</span>
                   </div>
                   <div class="mt-2">
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full bg-purple-50 text-purple-600 ring-1 ring-purple-600/20">

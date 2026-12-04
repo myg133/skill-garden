@@ -1,4 +1,5 @@
-<script>
+﻿<script>
+  import { _ } from 'svelte-i18n';
   import { permissionStore } from '../stores/permission.js';
 
   export let className = '';
@@ -28,15 +29,15 @@
   function roleLabel(role) {
     if (role.startsWith('org:')) {
       const r = role.slice(4);
-      const labels = { owner: 'Org Owner', admin: 'Org Admin', reviewer: 'Org Reviewer', developer: 'Org Developer', member: 'Org Member' };
-      return labels[r] || r;
+      const labels = { owner: 'roles.orgOwner', admin: 'roles.orgAdmin', reviewer: 'roles.orgReviewer', developer: 'roles.orgDeveloper', member: 'roles.orgMember' };
+      return labels[r] ? $_(labels[r]) : r;
     }
     const baseRole = role.startsWith('tenant_admin:') ? 'tenant_admin' : role;
     switch (baseRole) {
-      case 'super_admin': return 'Super Admin';
-      case 'marketplace_admin': return 'Mkt Admin';
-      case 'marketplace_reviewer': return 'Reviewer';
-      case 'tenant_admin': return 'Tenant Admin';
+      case 'super_admin': return $_('roles.superAdmin');
+      case 'marketplace_admin': return $_('roles.mktAdmin');
+      case 'marketplace_reviewer': return $_('roles.reviewer');
+      case 'tenant_admin': return $_('roles.tenantAdmin');
       default: return baseRole;
     }
   }
@@ -66,9 +67,9 @@
       </span>
     {/each}
     {#if !displayRoles.length}
-      <span class="text-xs text-gray-400">No roles</span>
+      <span class="text-xs text-gray-400">{$_('roles.noRoles')}</span>
     {/if}
   {:else}
-    <span class="text-xs text-gray-400">Loading roles…</span>
+    <span class="text-xs text-gray-400">{$_('roles.loadingRoles')}</span>
   {/if}
 </div>

@@ -57,18 +57,18 @@
   let selectedSkillForVisibility = null;
   let selectedVisibility = 'org_visible';
 
-  const visibilityOptions = [
-    { value: 'private', label: 'Private - Only you can see this' },
-    { value: 'group_visible', label: 'Group - Visible to group members only' },
-    { value: 'org_visible', label: 'Organization - Visible to all org members' },
-    { value: 'tenant_visible', label: 'Tenant - Visible to all tenant members' },
+  $: visibilityOptions = [
+    { value: 'private', title: $_('skills.scopeOptions.privateLabel'), label: $_('skills.scopeOptions.private') },
+    { value: 'group_visible', title: $_('skills.scopeOptions.groupLabel'), label: $_('skills.scopeOptions.group') },
+    { value: 'org_visible', title: $_('skills.scopeOptions.orgLabel'), label: $_('skills.scopeOptions.organization') },
+    { value: 'tenant_visible', title: $_('skills.scopeOptions.tenantLabel'), label: $_('skills.scopeOptions.tenant') },
   ];
 
-  const scopeOptions = [
-    { value: 'private', label: 'Private - Only you can see this' },
-    { value: 'group', label: 'Group - Visible to group members only' },
-    { value: 'organization', label: 'Organization - Visible to all org members' },
-    { value: 'tenant', label: 'Tenant - Visible to all tenant members' },
+  $: scopeOptions = [
+    { value: 'private', title: $_('skills.scopeOptions.privateLabel'), label: $_('skills.scopeOptions.private') },
+    { value: 'group', title: $_('skills.scopeOptions.groupLabel'), label: $_('skills.scopeOptions.group') },
+    { value: 'organization', title: $_('skills.scopeOptions.orgLabel'), label: $_('skills.scopeOptions.organization') },
+    { value: 'tenant', title: $_('skills.scopeOptions.tenantLabel'), label: $_('skills.scopeOptions.tenant') },
   ];
 
   // Marketplace stats
@@ -249,36 +249,36 @@
     // Listed marketplace skills must request delist before deletion
     if (skill.marketplace_status === 'listed' || skill.marketplace_status === 'pending_delist') {
       if (skill.marketplace_status === 'listed') {
-        const reason = prompt(`"${skill.name}" is listed on marketplace. Request delist first.\nEnter delist reason (optional):`);
+        const reason = prompt(`${$_('skills.confirmations.delistFirst', { values: { name: skill.name } })}\n${$_('skills.delist.reasonPlaceholder')}`);
         if (reason === null) return;
         const skillId = skill.id;
         const skillName = skill.name;
         try {
           await api.requestMarketplaceDelist(skillId, reason || undefined);
-          addToast(`${skillName} delist request submitted, can delete after approval`, 'success');
+          addToast($_('skills.toasts.delistRequested', { values: { name: skillName } }), 'success');
           skills = skills.map(s => s.id === skillId ? { ...s, marketplace_status: 'pending_delist' } : s);
         } catch (e) {
-          addToast(`Delist request failed: ${e.message}`, 'error');
+          addToast(e.message, 'error');
         }
       } else {
-        addToast(`"${skill.name}" delist request pending, can delete after approval`, 'warning');
+        addToast($_('skills.toasts.delistPending', { values: { name: skill.name } }), 'warning');
       }
       return;
     }
 
     let confirmMsg = '';
     if (skill.marketplace_status === 'pending_review') {
-      confirmMsg = `"${skill.name}" is under marketplace review. Deleting will also cancel the review. Confirm?`;
+      confirmMsg = $_('skills.confirmations.deleteReview', { values: { name: skill.name } });
     } else if (skill.marketplace_status === 'delisted') {
-      confirmMsg = `"${skill.name}" has been delisted from marketplace. Delete permanently?`;
+      confirmMsg = $_('skills.confirmations.deleteDelisted', { values: { name: skill.name } });
     } else {
-      confirmMsg = `Permanently delete "${skill.name}"? This action cannot be undone.`;
+      confirmMsg = $_('skills.confirmations.delete', { values: { name: skill.name } });
     }
     if (!confirm(confirmMsg)) return;
 
     try {
       await api.deleteSkill(skill.id);
-      addToast(`${skill.name} deleted`, 'success');
+      addToast($_('skills.toasts.deleted', { values: { name: skill.name } }), 'success');
       loadSkills();
     } catch (e) {
       addToast(e.message, 'error');
@@ -290,7 +290,7 @@
     const skillName = skill.name;
     try {
       await api.adminPublishSkill(skillId);
-      addToast(`${skillName} listed`, 'success');
+      addToast($_('skills.toasts.marketApproved', { values: { name: skillName } }), 'success');
       skills = skills.map(s => s.id === skillId ? { ...s, status: 'published', visibility: 'marketplace' } : s);
     } catch (e) {
       addToast(e.message, 'error');
@@ -302,7 +302,7 @@
     const skillName = skill.name;
     try {
       await api.submitSkillForReview(skillId);
-      addToast(`${skillName} submitted for review`, 'success');
+      addToast($_('skills.toasts.submittedForReview', { values: { name: skillName } }), 'success');
       skills = skills.map(s => s.id === skillId ? { ...s, status: 'pending_review' } : s);
     } catch (e) {
       addToast(e.message, 'error');
@@ -324,7 +324,7 @@
     selectedSkillForPublish = null;
     try {
       await api.publishSkill(skillId, selectedScope);
-      addToast(`${skillName} published`, 'success');
+      addToast($_('skills.toasts.published', { values: { name: skillName } }), 'success');
       // 更新 skills 数组中的状态
       skills = skills.map(s => s.id === skillId ? { ...s, status: 'published' } : s);
     } catch (e) {
@@ -347,7 +347,7 @@
     selectedSkillForVisibility = null;
     try {
       await api.updateSkillVisibility(skillId, selectedVisibility);
-      addToast(`${skillName} visibility changed`, 'success');
+      addToast($_('skills.toasts.visibilityUpdated'), 'success');
       skills = skills.map(s => s.id === skillId ? { ...s, visibility: selectedVisibility } : s);
     } catch (e) {
       addToast(e.message, 'error');
@@ -356,12 +356,12 @@
 
   // --- Marketplace dual-track operations ---
   async function handleSubmitToMarketplace(skill) {
-    if (!confirm(`Submit "${skill.name}" for marketplace review?`)) return;
+    if (!confirm($_('skills.confirmations.submitMarket', { values: { name: skill.name } }))) return;
     const skillId = skill.id;
     const skillName = skill.name;
     try {
       await api.submitToMarketplace(skillId);
-      addToast(`${skillName} submitted for marketplace review`, 'success');
+      addToast($_('skills.toasts.submittedToMarket', { values: { name: skillName } }), 'success');
       skills = skills.map(s => s.id === skillId ? { ...s, marketplace_status: 'pending_review' } : s);
     } catch (e) {
       addToast(e.message, 'error');
@@ -369,10 +369,10 @@
   }
 
   async function handleApproveMarket(skill) {
-    if (!confirm(`Approve "${skill.name}" for marketplace listing?`)) return;
+    if (!confirm($_('skills.confirmations.approveMarket', { values: { name: skill.name } }))) return;
     try {
       await api.marketplaceReviewApprove(skill.id);
-      addToast(`${skill.name} approved and listed on marketplace`, 'success');
+      addToast($_('skills.toasts.marketApproved', { values: { name: skill.name } }), 'success');
       skills = skills.map(s => s.id === skill.id ? { ...s, marketplace_status: 'listed' } : s);
     } catch (e) {
       addToast(e.message, 'error');
@@ -380,10 +380,10 @@
   }
 
   async function handleRejectMarket(skill) {
-    if (!confirm(`Reject "${skill.name}" from marketplace?`)) return;
+    if (!confirm($_('skills.confirmations.rejectMarket', { values: { name: skill.name } }))) return;
     try {
       await api.marketplaceReviewReject(skill.id);
-      addToast(`${skill.name} rejected from marketplace`, 'success');
+      addToast($_('skills.toasts.marketRejected', { values: { name: skill.name } }), 'success');
       skills = skills.map(s => s.id === skill.id ? { ...s, marketplace_status: 'rejected' } : s);
     } catch (e) {
       addToast(e.message, 'error');
@@ -391,12 +391,12 @@
   }
 
   async function handleMarketplaceDelist(skill) {
-    if (!confirm(`Delist "${skill.name}" from marketplace? The skill will not be deleted.`)) return;
+    if (!confirm($_('skills.confirmations.delistMarket', { values: { name: skill.name } }))) return;
     const skillId = skill.id;
     const skillName = skill.name;
     try {
       await api.marketplaceDelist(skillId);
-      addToast(`${skillName} delisted from marketplace`, 'success');
+      addToast($_('skills.toasts.delisted', { values: { name: skillName } }), 'success');
       skills = skills.map(s => s.id === skillId ? { ...s, marketplace_status: 'delisted' } : s);
     } catch (e) {
       addToast(e.message, 'error');
@@ -404,12 +404,12 @@
   }
 
   async function handleMarketplaceRelist(skill) {
-    if (!confirm(`Relist "${skill.name}" on marketplace?`)) return;
+    if (!confirm($_('skills.confirmations.relistMarket', { values: { name: skill.name } }))) return;
     const skillId = skill.id;
     const skillName = skill.name;
     try {
       await api.marketplaceRelist(skillId);
-      addToast(`${skillName} relisted`, 'success');
+      addToast($_('skills.toasts.relisted', { values: { name: skillName } }), 'success');
       skills = skills.map(s => s.id === skillId ? { ...s, marketplace_status: 'listed' } : s);
     } catch (e) {
       addToast(e.message, 'error');
@@ -524,7 +524,7 @@
 
   async function processZipFile(file) {
     if (!file.name.endsWith('.zip') && !file.name.endsWith('.ZIP')) {
-      addToast('Only .zip files are supported', 'warning');
+      addToast($_('skills.toasts.zipOnly'), 'warning');
       return;
     }
     uploadedFileName = file.name;
@@ -594,7 +594,7 @@
         ? { owner_type: 'organization', organization_id: selectedOrgId }
         : { owner_type: 'user' };
       const res = await api.confirmSkillUpload(previewId, data);
-      addToast(res.message || 'Skill uploaded successfully', 'success');
+      addToast(res.message || $_('skills.toasts.uploadSuccess'), 'success');
       closeCreateModal();
       await loadSkills();
     } catch (e) {
@@ -843,13 +843,13 @@
                 {#if isMarketplaceRole}
                 <td class="px-6 py-4">
                   {#if skill.marketplace_status === 'listed'}
-                    <span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[11px] font-medium rounded">listed</span>
+                    <span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[11px] font-medium rounded">{$_('skills.status.listed')}</span>
                   {:else if skill.marketplace_status === 'pending_review'}
-                    <span class="px-2 py-0.5 bg-amber-100 text-amber-700 text-[11px] font-medium rounded">pending</span>
+                    <span class="px-2 py-0.5 bg-amber-100 text-amber-700 text-[11px] font-medium rounded">{$_('skills.status.pending_review')}</span>
                   {:else if skill.marketplace_status === 'rejected'}
-                    <span class="px-2 py-0.5 bg-red-100 text-red-700 text-[11px] font-medium rounded">rejected</span>
+                    <span class="px-2 py-0.5 bg-red-100 text-red-700 text-[11px] font-medium rounded">{$_('skills.status.rejected')}</span>
                   {:else if skill.marketplace_status === 'delisted'}
-                    <span class="px-2 py-0.5 bg-gray-100 text-gray-500 text-[11px] font-medium rounded">delisted</span>
+                    <span class="px-2 py-0.5 bg-gray-100 text-gray-500 text-[11px] font-medium rounded">{$_('skills.status.delisted')}</span>
                   {:else}
                     <span class="text-xs text-gray-400">—</span>
                   {/if}
@@ -892,7 +892,7 @@
                         <button
                           on:click={() => handleSubmitReview(skill)}
                           class="px-2.5 py-1 text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
-                        >Submit Review</button>
+                        >{$_('skills.actions.submitReview')}</button>
                       {/if}
 
                       <!-- Publish (approved -> published) -->
@@ -900,7 +900,7 @@
                         <button
                           on:click={() => handlePublishSkill(skill)}
                           class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
-                        >Publish</button>
+                        >{$_('skills.actions.publish')}</button>
                       {/if}
 
                       <!-- Marketplace operations (marketplace_admin / marketplace_reviewer) -->
@@ -910,19 +910,19 @@
                             <button
                               on:click={() => handleAdminPublishSkill(skill)}
                               class="px-2.5 py-1 text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
-                            >Feature</button>
+                            >{$_('skills.actions.feature')}</button>
                           {/if}
                           {#if hasPermission(ACT.marketDelist)}
                             <button
                               on:click={() => handleMarketplaceDelist(skill)}
                               class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors"
-                            >Delist</button>
+                            >{$_('skills.actions.delist')}</button>
                           {/if}
                         {:else if skill.marketplace_status === 'delisted' && hasPermission(ACT.marketRelist)}
                           <button
                             on:click={() => handleMarketplaceRelist(skill)}
                             class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
-                          >Relist</button>
+                          >{$_('skills.actions.relist')}</button>
                         {/if}
                       {:else if skill.status === 'published'}
                         <!-- Submit to marketplace (org owner/admin) -->
@@ -930,22 +930,22 @@
                           <button
                             on:click={() => handleSubmitToMarketplace(skill)}
                             class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
-                          >List on Market</button>
+                          >{$_('skills.actions.listOnMarket')}</button>
                         {:else if skill.marketplace_status === 'pending_review'}
                           {#if hasPermission(ACT.marketApprove)}
                             <button
                               on:click={() => handleApproveMarket(skill)}
                               class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
-                            >Approve</button>
+                            >{$_('skills.actions.approve')}</button>
                             <button
                               on:click={() => handleRejectMarket(skill)}
                               class="px-2.5 py-1 text-[11px] font-semibold bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
-                            >Reject</button>
+                            >{$_('skills.actions.reject')}</button>
                           {:else}
-                            <span class="text-[11px] text-amber-500 font-medium">Market Review</span>
+                            <span class="text-[11px] text-amber-500 font-medium">{$_('skills.status.pending_review')}</span>
                           {/if}
                         {:else if skill.marketplace_status === 'listed'}
-                          <span class="text-[11px] text-emerald-500 font-medium">Listed</span>
+                          <span class="text-[11px] text-emerald-500 font-medium">{$_('skills.status.listed')}</span>
                         {/if}
                       {/if}
 
@@ -954,7 +954,7 @@
                       <button
                         on:click={() => handleDeleteSkill(skill)}
                         class="px-2.5 py-1 text-[11px] font-semibold bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
-                      >Delete</button>
+                      >{$_('skills.actions.delete')}</button>
                       {/if}
 
                       <!-- Change Visibility (for published skills) -->
@@ -962,7 +962,7 @@
                       <button
                         on:click={() => handleChangeVisibility(skill)}
                         class="px-2.5 py-1 text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors"
-                      >Visibility</button>
+                      >{$_('skills.actions.visibility')}</button>
                       {/if}
                     </div>
                   </td>
@@ -1196,8 +1196,8 @@
   <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" on:click={() => showScopeModal = false}>
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full mx-4 overflow-hidden" on:click|stopPropagation>
       <div class="px-6 py-4 border-b border-gray-100">
-        <h3 class="text-lg font-semibold text-gray-900">Select Publish Scope</h3>
-        <p class="text-sm text-gray-500 mt-1">Choose who can see this skill</p>
+        <h3 class="text-lg font-semibold text-gray-900">{$_('skills.scopeOptions.title')}</h3>
+        <p class="text-sm text-gray-500 mt-1">{$_('skills.scopeOptions.description')}</p>
       </div>
       <div class="p-6">
         <div class="space-y-3">
@@ -1211,7 +1211,7 @@
                 class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 focus:ring-indigo-500"
               />
               <div class="flex-1">
-                <span class="text-sm font-medium text-gray-900 capitalize">{option.value}</span>
+                <span class="text-sm font-medium text-gray-900">{option.title}</span>
                 <p class="text-xs text-gray-500 mt-0.5">{option.label}</p>
               </div>
             </label>
@@ -1223,13 +1223,13 @@
           on:click={() => showScopeModal = false}
           class="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-800 transition-colors"
         >
-          Cancel
+          {$_('common.cancel')}
         </button>
         <button
           on:click={confirmPublishSkill}
           class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
         >
-          Publish
+          {$_('skills.actions.publish')}
         </button>
       </div>
     </div>
@@ -1241,8 +1241,8 @@
   <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" on:click={() => showVisibilityModal = false}>
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full mx-4 overflow-hidden" on:click|stopPropagation>
       <div class="px-6 py-4 border-b border-gray-100">
-        <h3 class="text-lg font-semibold text-gray-900">Change Visibility</h3>
-        <p class="text-sm text-gray-500 mt-1">Choose who can see this skill</p>
+        <h3 class="text-lg font-semibold text-gray-900">{$_('skills.scopeOptions.visibilityTitle')}</h3>
+        <p class="text-sm text-gray-500 mt-1">{$_('skills.scopeOptions.description')}</p>
       </div>
       <div class="p-6">
         <div class="space-y-3">
@@ -1256,7 +1256,7 @@
                 class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 focus:ring-indigo-500"
               />
               <div class="flex-1">
-                <span class="text-sm font-medium text-gray-900 capitalize">{option.value.replace('_', ' ')}</span>
+                <span class="text-sm font-medium text-gray-900">{option.title}</span>
                 <p class="text-xs text-gray-500 mt-0.5">{option.label}</p>
               </div>
             </label>
@@ -1268,13 +1268,13 @@
           on:click={() => showVisibilityModal = false}
           class="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-800 transition-colors"
         >
-          Cancel
+          {$_('common.cancel')}
         </button>
         <button
           on:click={confirmChangeVisibility}
           class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
         >
-          Save
+          {$_('common.save')}
         </button>
       </div>
     </div>

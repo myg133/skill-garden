@@ -1,5 +1,6 @@
 ﻿<script>
   import { createEventDispatcher } from 'svelte';
+  import { _ } from 'svelte-i18n';
 
   export let show = false;
   export let skillName = '';
@@ -16,7 +17,7 @@
 
   function handleSubmit() {
     if (reason.length < 10) {
-      error = 'Reason must be at least 10 characters';
+      error = $_('skills.rejectModal.minError');
       return;
     }
     dispatch('submit', reason);
@@ -35,22 +36,22 @@
         </svg>
       </div>
       <div>
-        <h3 class="font-semibold text-gray-800 text-[15px]">Reject Skill</h3>
+        <h3 class="font-semibold text-gray-800 text-[15px]">{$_('skills.rejectModal.title')}</h3>
         <p class="text-gray-400 text-xs font-medium">&ldquo;{skillName}&rdquo;</p>
       </div>
     </div>
 
     <div class="mb-4">
-      <label for="reject-reason" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Rejection Reason</label>
+      <label for="reject-reason" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{$_('skills.rejectModal.reasonLabel')}</label>
       <textarea
         id="reject-reason"
         bind:value={reason}
-        placeholder="Explain why this skill is being rejected (min 10 characters)..."
+        placeholder={$_('skills.rejectModal.placeholder')}
         rows="4"
         class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm input-focus outline-none transition-all resize-none font-medium bg-white text-gray-700 placeholder:text-gray-400"
       ></textarea>
       <div class="flex justify-between mt-1.5">
-        <span class="text-gray-400 text-[11px]">{reason.length} / 10 min</span>
+        <span class="text-gray-400 text-[11px]">{$_('skills.rejectModal.counter', { values: { count: reason.length } })}</span>
         {#if error}
           <span class="text-rose-500 text-[11px] font-medium">{error}</span>
         {/if}
@@ -62,7 +63,7 @@
         on:click={() => dispatch('cancel')}
         class="px-4 py-2.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-xl font-semibold text-sm transition-all"
       >
-        Cancel
+        {$_('common.cancel')}
       </button>
       <button
         on:click={handleSubmit}
