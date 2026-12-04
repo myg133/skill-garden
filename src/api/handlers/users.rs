@@ -147,15 +147,25 @@ pub async fn user_register_handler(
         }
     }
 
-    // 检查 License 用户配额（仅当配置了 License 文件时生效，创建 identity 前）
+    // 检查 License 配额（仅当配置了 License 文件时生效，创建 identity 前）
     let license = LicenseService::new();
     if license.is_configured() {
         let current = state
             .identity
-            .count()
+            .count_users()
             .await
             .map_err(|e| ApiError::InternalError(e.to_string()))?;
         license.can_create_user(current)?;
+
+        // SaaS 模式注册会同时创建租户
+        if is_saas {
+            let current_tenants = state
+                .tenant
+                .count()
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?;
+            license.can_create_tenant(current_tenants)?;
+        }
     }
 
     let password_hash = bcrypt::hash(&body.password, bcrypt::DEFAULT_COST)

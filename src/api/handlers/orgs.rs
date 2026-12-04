@@ -434,6 +434,17 @@ pub async fn create_org_skill_handler(
         author_identity_id: Some(identity_id),
     };
 
+    // 检查 License 技能配额（仅当配置了 License 文件时生效）
+    let license = LicenseService::new();
+    if license.is_configured() {
+        let current = state
+            .skill_repo
+            .count()
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        license.can_create_skill(current)?;
+    }
+
     let skill = state
         .registry
         .create_skill(new_skill, &subject, &state.search)

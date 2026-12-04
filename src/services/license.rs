@@ -11,7 +11,11 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// License file structure for enterprise deployments
+///
+/// Unknown fields are rejected so a typo in a quota name fails closed instead of
+/// silently leaving that quota unlimited.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LicenseFile {
     /// Maximum number of tenants allowed (None = unlimited)
     #[serde(default)]
@@ -69,8 +73,9 @@ impl std::fmt::Display for QuotaKind {
 #[derive(Debug, Clone)]
 pub enum LicenseDenied {
     /// The license file was configured but could not be loaded or parsed.
-    /// Callers should surface this as HTTP 503.
-    InvalidConfig(String),
+    /// Callers should surface this as HTTP 503. The detailed reason is only
+    /// logged (see [`LicenseService::new`]); it never reaches API responses.
+    InvalidConfig,
     /// The configured quota for `kind` has been reached. HTTP 400.
     Quota {
         kind: QuotaKind,
@@ -82,9 +87,7 @@ pub enum LicenseDenied {
 impl std::fmt::Display for LicenseDenied {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            LicenseDenied::InvalidConfig(msg) => {
-                write!(f, "Invalid license configuration: {}", msg)
-            }
+            LicenseDenied::InvalidConfig => write!(f, "license configuration is invalid"),
             LicenseDenied::Quota { kind, max, current } => write!(
                 f,
                 "License quota exceeded: {} allows at most {}, current count is {}",
@@ -238,12 +241,10 @@ impl LicenseService {
         if !self.configured {
             return Ok(());
         }
-        if let Some(err) = &self.error {
-            return Err(LicenseDenied::InvalidConfig(err.clone()));
+        if self.error.is_some() {
+            return Err(LicenseDenied::InvalidConfig);
         }
-        let license = self.license.as_ref().ok_or_else(|| {
-            LicenseDenied::InvalidConfig("license file was not loaded".to_string())
-        })?;
+        let license = self.license.as_ref().ok_or(LicenseDenied::InvalidConfig)?;
 
         if let Some(max) = kind.limit(license) {
             if current >= max as i64 {
@@ -377,11 +378,11 @@ mod tests {
         assert!(service.config_error().is_some());
         assert!(matches!(
             service.can_create_tenant(0),
-            Err(LicenseDenied::InvalidConfig(_))
+            Err(LicenseDenied::InvalidConfig)
         ));
         assert!(matches!(
             service.can_create_skill(0),
-            Err(LicenseDenied::InvalidConfig(_))
+            Err(LicenseDenied::InvalidConfig)
         ));
     }
 
@@ -395,11 +396,42 @@ mod tests {
         assert!(service.config_error().is_some());
         assert!(matches!(
             service.can_create_user(0),
-            Err(LicenseDenied::InvalidConfig(_))
+            Err(LicenseDenied::InvalidConfig)
         ));
         assert!(matches!(
             service.can_create_organization(0),
-            Err(LicenseDenied::InvalidConfig(_))
+            Err(LicenseDenied::InvalidConfig)
+        ));
+    }
+
+    #[test]
+    fn test_unknown_license_field_is_fail_closed() {
+        // Typo in a quota name must not silently leave that quota unlimited.
+        let (_dir, license_path) = write_license(r#"{"max_user": 5}"#);
+
+        let service = LicenseService::from_path(&license_path);
+
+        assert!(service.is_configured());
+        assert!(service.config_error().is_some());
+        assert!(matches!(
+            service.can_create_user(0),
+            Err(LicenseDenied::InvalidConfig)
+        ));
+    }
+
+    #[test]
+    fn test_invalid_config_message_does_not_leak_details() {
+        let (_dir, license_path) = write_license(r#"{"max_users": "not-a-number"}"#);
+
+        let service = LicenseService::from_path(&license_path);
+        let err = service.can_create_user(0).unwrap_err();
+
+        assert_eq!(err.to_string(), "license configuration is invalid");
+        let api_err: crate::api::error::ApiError = err.into();
+        assert!(matches!(
+            api_err,
+            crate::api::error::ApiError::ServiceUnavailable(msg)
+                if msg == "license configuration is invalid"
         ));
     }
 

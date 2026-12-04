@@ -78,8 +78,8 @@ impl From<crate::models::error::AppError> for ApiError {
 impl From<crate::services::license::LicenseDenied> for ApiError {
     fn from(e: crate::services::license::LicenseDenied) -> Self {
         match e {
-            crate::services::license::LicenseDenied::InvalidConfig(msg) => {
-                ApiError::ServiceUnavailable(format!("Invalid license configuration: {}", msg))
+            crate::services::license::LicenseDenied::InvalidConfig => {
+                ApiError::ServiceUnavailable("license configuration is invalid".to_string())
             }
             crate::services::license::LicenseDenied::Quota { kind, max, current } => {
                 ApiError::BadRequest(format!(

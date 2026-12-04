@@ -449,6 +449,25 @@ pub async fn review_tenant_request_handler(
     }
 
     let action = body.action.to_lowercase();
+    if action != "approve" && action != "reject" {
+        return Err(ApiError::BadRequest(
+            "Invalid action. Use 'approve' or 'reject'".to_string(),
+        ));
+    }
+
+    if action == "approve" {
+        // 检查 License 租户配额（仅当配置了 License 文件时生效，创建租户前）
+        let license = LicenseService::new();
+        if license.is_configured() {
+            let current = state
+                .tenant
+                .count()
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?;
+            license.can_create_tenant(current)?;
+        }
+    }
+
     let mut created_tenant_id: Option<Uuid> = None;
 
     if action == "approve" {
@@ -487,10 +506,6 @@ pub async fn review_tenant_request_handler(
             request.applicant_name,
             request.applicant_id
         );
-    } else if action != "reject" {
-        return Err(ApiError::BadRequest(
-            "Invalid action. Use 'approve' or 'reject'".to_string(),
-        ));
     }
 
     // Update request status

@@ -215,7 +215,17 @@ pub async fn rollback_skill_handler(
         }
     }
 
-    // 2. 执行 Git 回退：从 tag 恢复文件 + commit only（不打 tag） + 写入 skill_versions
+    // 2. 检查 License 技能配额（仅当配置了 License 文件时生效，写入新版本行前）
+    let license = crate::services::LicenseService::new();
+    if license.is_configured() {
+        let current = skill_repo
+            .count()
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        license.can_create_skill(current)?;
+    }
+
+    // 3. 执行 Git 回退：从 tag 恢复文件 + commit only（不打 tag） + 写入 skill_versions
     let result = state
         .skill_git
         .rollback_version_commit_only(&skill_name, &body.version, identity_id, &version_repo)
@@ -228,14 +238,14 @@ pub async fn rollback_skill_handler(
             other => ApiError::BadRequest(format!("Rollback failed: {}", other)),
         })?;
 
-    // 3. 读取恢复后的 SKILL.md 获取元数据
+    // 4. 读取恢复后的 SKILL.md 获取元数据
     let repo_dir = state.skill_git.repo_path(&skill_name);
     let skill_md_content = std::fs::read_to_string(repo_dir.join("SKILL.md"))
         .map_err(|e| ApiError::InternalError(format!("Failed to read restored SKILL.md: {}", e)))?;
     let meta = crate::services::skill_git::parse_skill_md_frontmatter(&skill_md_content)
         .map_err(|e| ApiError::BadRequest(format!("Failed to parse restored SKILL.md: {}", e)))?;
 
-    // 4. 通过 RegistryService 创建新版本的 skill 记录（状态为 pending_review）
+    // 5. 通过 RegistryService 创建新版本的 skill 记录（状态为 pending_review）
     let new_skill = crate::models::skill::NewSkill {
         name: skill_name.clone(),
         description: meta.description,
@@ -266,7 +276,7 @@ pub async fn rollback_skill_handler(
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to create rolled-back skill: {}", e)))?;
 
-    // 5. 审计日志
+    // 6. 审计日志
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
