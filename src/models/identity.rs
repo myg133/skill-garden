@@ -17,6 +17,8 @@ pub struct Identity {
     pub name: String,
     pub email: Option<String>,
     pub avatar_url: Option<String>,
+    /// 永不出现在 API 响应中；仅供登录/鉴权代码读取结构体字段
+    #[serde(skip_serializing)]
     pub password_hash: Option<String>,
     pub is_system_admin: bool,
     pub status: IdentityStatus,

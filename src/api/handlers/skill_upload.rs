@@ -54,6 +54,17 @@ pub async fn upload_skill_handler(
     let zip_data = zip_data
         .ok_or_else(|| ApiError::BadRequest("ZIP file is required in 'file' field".to_string()))?;
 
+    // 检查 License 技能配额（仅当配置了 License 文件时生效，写库前）
+    let license = LicenseService::new();
+    if license.is_configured() {
+        let current = state
+            .skill_repo
+            .count()
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        license.can_create_skill(current)?;
+    }
+
     let upload_result = state
         .skill_git
         .process_upload(

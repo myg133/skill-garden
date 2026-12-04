@@ -723,6 +723,33 @@ impl McpServer {
                             owner_id,
                             author_identity_id,
                         };
+
+                        // 检查 License 技能配额（仅当配置了 License 文件时生效）
+                        let license = crate::services::LicenseService::new();
+                        if license.is_configured() {
+                            let current = match self.skill_repo.count().await {
+                                Ok(c) => c,
+                                Err(e) => {
+                                    return serde_json::to_value(&Self::json_error(format!(
+                                        "Failed to check skill quota: {}",
+                                        e
+                                    )))
+                                    .unwrap_or_default();
+                                }
+                            };
+                            if let Err(denied) = license.can_create_skill(current) {
+                                let msg = match denied {
+                                    crate::services::LicenseDenied::InvalidConfig => {
+                                        "License configuration is invalid; skill creation is disabled"
+                                            .to_string()
+                                    }
+                                    other => other.to_string(),
+                                };
+                                return serde_json::to_value(&Self::json_error(msg))
+                                    .unwrap_or_default();
+                            }
+                        }
+
                         match self
                             .registry
                             .create_skill(new_skill, &agent_id, &self.search)
