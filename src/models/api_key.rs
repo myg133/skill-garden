@@ -80,6 +80,7 @@ impl From<&str> for ApiKeyStatus {
 pub struct CreateApiKeyRequest {
     pub identity_id: Uuid,
     pub organization_id: Option<Uuid>,
+    pub tenant_id: Option<Uuid>,
     pub name: Option<String>,
     /// 权限范围：`skills:read` / `skills:write` / `tools:execute`；空数组 = 全部允许（兼容旧 Key）
     #[serde(default)]
@@ -100,6 +101,8 @@ fn default_rate_limit() -> i32 {
 pub struct UserCreateApiKeyRequest {
     /// 组织 ID，可为空（个人用户不选组织时）
     pub organization_id: Option<Uuid>,
+    /// 租户 ID；留空时按组织推断
+    pub tenant_id: Option<Uuid>,
     pub name: Option<String>,
     /// 权限范围：`skills:read` / `skills:write` / `tools:execute`；空数组 = 全部允许（兼容旧 Key）
     #[serde(default)]

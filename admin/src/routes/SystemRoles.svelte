@@ -7,6 +7,7 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import { selectedTenant, onTenantChange } from '../stores/tenant.js';
 
   const ROLE_LABELS = {
     super_admin: 'Super Admin',
@@ -34,23 +35,30 @@
   // role -> identity_name lookup
   let identityMap = {}; // identity_id -> { name, email }
 
-  onMount(() => loadAll());
+  onMount(() => {
+    void loadAll();
+    return onTenantChange(() => {
+      void loadAll();
+    });
+  });
 
   async function loadAll() {
     loading = true;
     error = '';
     try {
+      const identParams = { limit: 200 };
+      if ($selectedTenant?.id) identParams.tenant_id = $selectedTenant.id;
       const [assignRes, identRes, tenantRes] = await Promise.all([
         api.listSystemRoleAssignments().catch(() => ({ data: [] })),
-        api.listIdentities({ limit: 200 }).catch(() => ({ data: [] })),
+        api.listIdentities(identParams).catch(() => ({ data: [] })),
         api.listTenants({ limit: 100 }).catch(() => ({ data: [] })),
       ]);
 
       const raw = assignRes.data || assignRes || [];
-      assignments = Array.isArray(raw) ? raw : [];
-
       const identList = identRes.data || [];
       identities = Array.isArray(identList) ? identList : [];
+      const visibleIds = new Set(identities.map(i => i.id));
+      assignments = (Array.isArray(raw) ? raw : []).filter(a => !$selectedTenant?.id || visibleIds.has(a.identity_id));
       identityMap = {};
       for (const i of identities) {
         identityMap[i.id] = { name: i.name, email: i.email || '' };
@@ -83,7 +91,7 @@
   }
 
   function openAddModal() {
-    addForm = { email: '', role: 'marketplace_admin', tenant_id: '' };
+    addForm = { email: '', role: 'marketplace_admin', tenant_id: $selectedTenant?.id || '' };
     showAddModal = true;
   }
 
@@ -156,7 +164,8 @@
     ['super_admin', 'marketplace_admin'].includes(a.role_name) || !a.tenant_id
   );
   $: tenantAssignments = assignments.filter(a =>
-    a.role_name === 'tenant_admin' && a.tenant_id
+    a.role_name === 'tenant_admin' && a.tenant_id &&
+    (!$selectedTenant?.id || a.tenant_id === $selectedTenant.id)
   );
 </script>
 

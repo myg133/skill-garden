@@ -27,8 +27,9 @@ impl ApiKeyRepository {
 
         let api_key = sqlx::query_as::<_, ApiKeyRow>(
             r#"
-            INSERT INTO api_keys (identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, expires_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            INSERT INTO api_keys (identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, expires_at, tenant_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+                    COALESCE($9, (SELECT tenant_id FROM organizations WHERE id = $2)))
             RETURNING id, identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
             "#,
         )
@@ -40,6 +41,7 @@ impl ApiKeyRepository {
         .bind(&scopes_json)
         .bind(request.rate_limit)
         .bind(&request.expires_at)
+        .bind(request.tenant_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| DbError::QueryError(e.to_string()))?;
@@ -163,20 +165,7 @@ impl ApiKeyRepository {
             FROM api_keys ak
             LEFT JOIN identities i ON i.id = ak.identity_id
             LEFT JOIN organizations o ON o.id = ak.organization_id
-            WHERE
-                EXISTS (
-                    SELECT 1 FROM organizations org
-                    WHERE org.id = ak.organization_id AND org.tenant_id = $1
-                )
-                OR EXISTS (
-                    SELECT 1 FROM org_memberships om
-                    JOIN organizations org ON org.id = om.organization_id
-                    WHERE om.identity_id = ak.identity_id AND org.tenant_id = $1
-                )
-                OR EXISTS (
-                    SELECT 1 FROM tenant_role_assignments tra
-                    WHERE tra.identity_id = ak.identity_id AND tra.tenant_id = $1
-                )
+            WHERE ak.tenant_id = $1
             ORDER BY ak.created_at DESC
             "#,
         )

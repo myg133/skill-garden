@@ -57,6 +57,7 @@ pub async fn create_api_key_handler(
         crate::models::api_key::CreateApiKeyRequest {
             identity_id: body.identity_id,
             organization_id: body.organization_id,
+            tenant_id: body.tenant_id,
             name: body.name,
             scopes: body.scopes.unwrap_or_default(),
             rate_limit: body.rate_limit.unwrap_or(1000),
@@ -163,6 +164,7 @@ pub async fn create_my_api_key_handler(
     let expires_at = body.effective_expires_at();
     let user_req = crate::models::api_key::UserCreateApiKeyRequest {
         organization_id: body.organization_id,
+        tenant_id: body.tenant_id,
         name: body.name,
         scopes: body.scopes.unwrap_or_default(),
         rate_limit: body.rate_limit.unwrap_or(1000),

@@ -49,6 +49,7 @@ impl ApiKeyService {
         let request = CreateApiKeyRequest {
             identity_id,
             organization_id: req.organization_id,
+            tenant_id: req.tenant_id,
             name: req.name,
             scopes: req.scopes,
             rate_limit: req.rate_limit,

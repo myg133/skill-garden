@@ -206,6 +206,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "050_plugin_package_hash",
         include_str!("migrations/050_plugin_package_hash.sql"),
     ),
+    (
+        "051_add_api_key_tenant",
+        include_str!("migrations/051_add_api_key_tenant.sql"),
+    ),
 ];
 
 /// Split SQL statements by semicolons, filtering out empty statements and comments.

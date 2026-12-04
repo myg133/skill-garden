@@ -72,7 +72,8 @@
     try {
       const payload = {
         ...newApiKey,
-        organization_id: newApiKey.organization_id || null
+        organization_id: newApiKey.organization_id || null,
+        tenant_id: newApiKey.organization_id ? null : ($selectedTenant?.id || null)
       };
       const res = await api.createApiKey(payload);
       createdKey = res;

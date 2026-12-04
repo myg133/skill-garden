@@ -3,6 +3,7 @@
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
+  import { selectedTenant } from '../stores/tenant.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
 
   let apiKeys = [];
@@ -51,6 +52,8 @@
       const payload = { name: newKeyForm.name };
       if (newKeyForm.organization_id) {
         payload.organization_id = newKeyForm.organization_id;
+      } else if ($selectedTenant?.id) {
+        payload.tenant_id = $selectedTenant.id;
       }
       if (newKeyForm.expires_in_days) {
         payload.expires_in_days = parseInt(newKeyForm.expires_in_days);

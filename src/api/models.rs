@@ -811,6 +811,7 @@ pub struct ListGroupsQuery {
 pub struct CreateApiKeyBody {
     pub identity_id: Uuid,
     pub organization_id: Option<Uuid>,
+    pub tenant_id: Option<Uuid>,
     pub name: Option<String>,
     pub scopes: Option<Vec<String>>,
     pub rate_limit: Option<i32>,
@@ -835,6 +836,7 @@ impl CreateApiKeyBody {
 #[derive(Debug, Deserialize)]
 pub struct CreateMyApiKeyBody {
     pub organization_id: Option<Uuid>,
+    pub tenant_id: Option<Uuid>,
     pub name: Option<String>,
     pub scopes: Option<Vec<String>>,
     pub rate_limit: Option<i32>,
@@ -862,6 +864,7 @@ impl From<CreateApiKeyBody> for crate::models::api_key::CreateApiKeyRequest {
         crate::models::api_key::CreateApiKeyRequest {
             identity_id: body.identity_id,
             organization_id: body.organization_id,
+            tenant_id: body.tenant_id,
             name: body.name,
             scopes: body.scopes.unwrap_or_default(),
             rate_limit: body.rate_limit.unwrap_or(1000),
@@ -875,6 +878,7 @@ impl From<CreateMyApiKeyBody> for crate::models::api_key::UserCreateApiKeyReques
         let expires_at = body.effective_expires_at();
         crate::models::api_key::UserCreateApiKeyRequest {
             organization_id: body.organization_id,
+            tenant_id: body.tenant_id,
             name: body.name,
             scopes: body.scopes.unwrap_or_default(),
             rate_limit: body.rate_limit.unwrap_or(1000),

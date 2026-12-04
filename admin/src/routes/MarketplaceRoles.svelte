@@ -6,6 +6,7 @@
   import { hasPermission } from '../stores/permission.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import { selectedTenant, onTenantChange } from '../stores/tenant.js';
 
   const ROLE_LABEL = $_('marketplace.marketplaceReviewer');
 
@@ -21,22 +22,29 @@
 
   let identityMap = {};
 
-  onMount(() => loadAll());
+  onMount(() => {
+    void loadAll();
+    return onTenantChange(() => {
+      void loadAll();
+    });
+  });
 
   async function loadAll() {
     loading = true;
     error = '';
     try {
+      const identParams = { limit: 200 };
+      if ($selectedTenant?.id) identParams.tenant_id = $selectedTenant.id;
       const [revRes, identRes] = await Promise.all([
         api.listMarketplaceReviewers().catch(() => ({ data: [] })),
-        api.listIdentities({ limit: 200 }).catch(() => ({ data: [] })),
+        api.listIdentities(identParams).catch(() => ({ data: [] })),
       ]);
 
       const raw = revRes.data || revRes || [];
-      reviewers = Array.isArray(raw) ? raw : [];
-
       const identList = identRes.data || [];
       identities = Array.isArray(identList) ? identList : [];
+      const visibleIds = new Set(identities.map(i => i.id));
+      reviewers = (Array.isArray(raw) ? raw : []).filter(r => !$selectedTenant?.id || visibleIds.has(r.identity_id));
       identityMap = {};
       for (const i of identities) {
         identityMap[i.id] = { name: i.name, email: i.email || '' };
