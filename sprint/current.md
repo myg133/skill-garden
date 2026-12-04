@@ -19,7 +19,7 @@
 
 ## 当前状态
 
-- develop：`e3677cf`，已推送 origin（`c51e6c1..e3677cf`）。
+- develop：`f56324e`，已推送 origin（`e3677cf..f56324e`）。
 - CI：`bash scripts/ci.sh --full` 本机全绿（130 lib tests / 6 integration / admin build / fmt）。
 - E2E：第一轮 23/23；第二轮 46/46 ×2；P1：回归 46/46 + 新增 26/26（REQ-013/014/015）。
 - 基线：3 个历史单测失败已修复；`cargo test --lib` 130/0。
