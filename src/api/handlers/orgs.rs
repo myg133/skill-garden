@@ -14,6 +14,7 @@ use super::helpers::{
 };
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
+use crate::services::LicenseService;
 
 /// Organization handlers
 
@@ -33,6 +34,18 @@ pub async fn create_org_handler(
             require_super_admin(&state, &agent_context).await?;
         }
     }
+
+    // 检查 License 组织配额（仅当配置了 License 文件时生效）
+    let license = LicenseService::new();
+    if license.is_configured() {
+        let current = state
+            .organization
+            .count_all()
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        license.can_create_organization(current)?;
+    }
+
     let org = state
         .organization
         .create_org(

@@ -78,6 +78,13 @@ impl IdentityService {
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
 
+    pub async fn count(&self) -> Result<i64, AppError> {
+        self.repo
+            .count()
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
+
     pub async fn get_by_username(&self, username: &str) -> Result<Option<Identity>, AppError> {
         self.repo
             .find_by_username(username)

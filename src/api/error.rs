@@ -17,6 +17,7 @@ pub enum ApiError {
     InternalError(String),
     Conflict(String),
     TooManyRequests(String),
+    ServiceUnavailable(String),
 }
 
 impl fmt::Display for ApiError {
@@ -29,6 +30,7 @@ impl fmt::Display for ApiError {
             ApiError::InternalError(msg) => write!(f, "InternalError: {}", msg),
             ApiError::Conflict(msg) => write!(f, "Conflict: {}", msg),
             ApiError::TooManyRequests(msg) => write!(f, "TooManyRequests: {}", msg),
+            ApiError::ServiceUnavailable(msg) => write!(f, "ServiceUnavailable: {}", msg),
         }
     }
 }
@@ -43,6 +45,7 @@ impl IntoResponse for ApiError {
             ApiError::InternalError(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg.clone()),
             ApiError::Conflict(msg) => (StatusCode::CONFLICT, msg.clone()),
             ApiError::TooManyRequests(msg) => (StatusCode::TOO_MANY_REQUESTS, msg.clone()),
+            ApiError::ServiceUnavailable(msg) => (StatusCode::SERVICE_UNAVAILABLE, msg.clone()),
         };
 
         let body = Json(json!({
@@ -69,6 +72,22 @@ impl From<serde_json::Error> for ApiError {
 impl From<crate::models::error::AppError> for ApiError {
     fn from(e: crate::models::error::AppError) -> Self {
         ApiError::InternalError(e.to_string())
+    }
+}
+
+impl From<crate::services::license::LicenseDenied> for ApiError {
+    fn from(e: crate::services::license::LicenseDenied) -> Self {
+        match e {
+            crate::services::license::LicenseDenied::InvalidConfig(msg) => {
+                ApiError::ServiceUnavailable(format!("Invalid license configuration: {}", msg))
+            }
+            crate::services::license::LicenseDenied::Quota { kind, max, current } => {
+                ApiError::BadRequest(format!(
+                    "License quota exceeded: {} allows at most {}, current count is {}",
+                    kind, max, current
+                ))
+            }
+        }
     }
 }
 

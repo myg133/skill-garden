@@ -215,6 +215,15 @@ impl IdentityRepository {
         Ok(result)
     }
 
+    /// Total number of identities (used for license quota checks)
+    pub async fn count(&self) -> DbResult<i64> {
+        let row: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM identities")
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(row.0)
+    }
+
     /// 检查指定身份是否是系统管理员
     pub async fn is_system_admin(&self, id: Uuid) -> DbResult<bool> {
         let result: bool =

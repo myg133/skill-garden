@@ -10,6 +10,7 @@ use axum::{
 use super::helpers::{require_admin, require_org_member, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
+use crate::services::LicenseService;
 
 pub async fn upload_skill_handler(
     State(state): State<ApiState>,
@@ -253,6 +254,17 @@ pub async fn confirm_skill_upload_handler(
     };
 
     let author_identity_id = body.author_identity_id.or(Some(actor_identity_id));
+
+    // 检查 License 技能配额（仅当配置了 License 文件时生效，写库前）
+    let license = LicenseService::new();
+    if license.is_configured() {
+        let current = state
+            .skill_repo
+            .count()
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        license.can_create_skill(current)?;
+    }
 
     let upload_result = state
         .skill_git

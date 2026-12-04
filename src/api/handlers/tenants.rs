@@ -84,10 +84,7 @@ pub async fn create_tenant_handler(
             .await
             .map_err(|e| ApiError::InternalError(e.to_string()))?;
         if let Err(q) = license.can_create_tenant(current) {
-            return Err(ApiError::BadRequest(format!(
-                "Tenant quota exceeded: license allows {} tenants, {} already exist",
-                q.max_tenants, q.current_count
-            )));
+            return Err(q.into());
         }
     }
 
