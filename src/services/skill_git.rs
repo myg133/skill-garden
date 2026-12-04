@@ -1265,26 +1265,41 @@ impl SkillGitService {
 
 /// 防止 Zip Slip 攻击：规范化路径，拒绝 `..` 和绝对路径
 fn sanitize_path(entry_name: &str) -> Result<String, AppError> {
-    let path = Path::new(entry_name);
-
-    // 拒绝绝对路径
-    if path.is_absolute() {
-        return Err(AppError::ValidationError(format!(
-            "Invalid ZIP entry (absolute path): {}",
-            entry_name
-        )));
+    fn invalid(reason: &str, entry_name: &str) -> AppError {
+        AppError::ValidationError(format!("Invalid ZIP entry ({}): {}", reason, entry_name))
     }
 
-    // 检查是否包含 ..
-    for component in path.components() {
+    if entry_name.is_empty() {
+        return Err(invalid("empty path", entry_name));
+    }
+
+    // 同时按 `/` 与 `\` 判断绝对路径/UNC，保证 Linux 上也能拦截
+    // Windows 风格条目（如 `/etc/passwd`、`\\server\share\x`）。
+    if entry_name.starts_with('/') || entry_name.starts_with('\\') {
+        return Err(invalid("absolute path", entry_name));
+    }
+
+    // Windows 盘符（`C:\x`、`C:/x`、`C:relative`）在任何平台一律拒绝。
+    let bytes = entry_name.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return Err(invalid("Windows drive prefix", entry_name));
+    }
+
+    // 按两种分隔符拆分识别 `..` 段，避免平台差异导致漏检。
+    if entry_name.split(['/', '\\']).any(|segment| segment == "..") {
+        return Err(invalid("path traversal", entry_name));
+    }
+
+    // 平台原生组件检查：根目录、前缀（盘符/UNC）与父目录。
+    for component in Path::new(entry_name).components() {
         match component {
             std::path::Component::ParentDir => {
-                return Err(AppError::ValidationError(format!(
-                    "Invalid ZIP entry (path traversal): {}",
-                    entry_name
-                )));
+                return Err(invalid("path traversal", entry_name));
             }
-            _ => {}
+            std::path::Component::RootDir | std::path::Component::Prefix(_) => {
+                return Err(invalid("absolute path", entry_name));
+            }
+            std::path::Component::CurDir | std::path::Component::Normal(_) => {}
         }
     }
 
@@ -1913,14 +1928,47 @@ version: 2.0.0
     }
 
     #[test]
+    fn test_sanitize_path_nested_normal() {
+        let result = sanitize_path("skills/demo/SKILL.md").unwrap();
+        assert_eq!(result, "skills/demo/SKILL.md");
+    }
+
+    #[test]
     fn test_sanitize_path_traversal_blocked() {
-        let result = sanitize_path("../etc/passwd");
-        assert!(result.is_err());
+        for path in ["../etc/passwd", "a/../../b", "..\\etc\\passwd", "a\\..\\b"] {
+            assert!(sanitize_path(path).is_err(), "should reject {path}");
+        }
     }
 
     #[test]
     fn test_sanitize_path_absolute_blocked() {
-        let result = sanitize_path("/etc/passwd");
-        assert!(result.is_err());
+        // 跨平台：Windows 上 `/etc/passwd` 不是 `Path::is_absolute()`，仍须拒绝。
+        for path in ["/etc/passwd", "\\etc\\passwd"] {
+            assert!(sanitize_path(path).is_err(), "should reject {path}");
+        }
+    }
+
+    #[test]
+    fn test_sanitize_path_windows_drive_blocked() {
+        for path in [
+            "C:\\Windows\\win.ini",
+            "C:/Windows/win.ini",
+            "C:relative",
+            "c:relative",
+        ] {
+            assert!(sanitize_path(path).is_err(), "should reject {path}");
+        }
+    }
+
+    #[test]
+    fn test_sanitize_path_unc_blocked() {
+        for path in ["\\\\server\\share\\evil.md", "//server/share/evil.md"] {
+            assert!(sanitize_path(path).is_err(), "should reject {path}");
+        }
+    }
+
+    #[test]
+    fn test_sanitize_path_empty_blocked() {
+        assert!(sanitize_path("").is_err());
     }
 }
