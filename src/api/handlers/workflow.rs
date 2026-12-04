@@ -219,6 +219,7 @@ pub async fn rollback_skill_handler(
     let result = state
         .skill_git
         .rollback_version_commit_only(&skill_name, &body.version, identity_id, &version_repo)
+        .await
         .map_err(|e| match e {
             crate::models::error::AppError::SkillNotFound(_) => ApiError::NotFound(format!(
                 "Version {} not found for skill {}",
@@ -557,49 +558,130 @@ pub async fn approve_skill_handler(
 
     let reviewer_id = identity_id;
 
-    skill_repo
-        .update_status(&skill_id, "approved", reviewer_id, None)
+    // 一致性顺序：先 Git tag，再 skill_versions，最后置 approved。
+    // 任一步失败都回滚之前的副作用，避免状态已 approved 但 Git/版本记录缺失。
+    let repo_dir = state.skill_git.repo_path(&skill.name);
+    let tag_name = format!("v{}", skill.version);
+    let tag_msg = format!("v{}: Approved version", skill.version);
+
+    use crate::db::repositories::version::{NewSkillVersion, VersionRepository};
+    let version_repo = VersionRepository::new(state.agent_repo.pool().clone());
+
+    // 记录操作前状态：tag 旧指向 + 版本记录。失败时只回滚本次副作用。
+    // 回退流程会先写入 git_tag = NULL 的版本行，这里不能假定版本不存在。
+    let previous_tag_commit = state.skill_git.tag_commit(&repo_dir, &tag_name);
+    let previous_version = version_repo
+        .find_by_name_and_version(&skill.name, &skill.version)
         .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to approve skill: {}", e)))?;
+        .map_err(|e| ApiError::InternalError(format!("Failed to inspect version record: {}", e)))?;
 
-    // Git tag + version_repo 写入 + tarball 生成
+    state
+        .skill_git
+        .git_tag_approved(&repo_dir, &tag_name, &tag_msg)
+        .map_err(|e| ApiError::InternalError(format!("Failed to tag version: {}", e)))?;
+
+    // 统计文件数和总大小（从 git repo 统计）
+    let (file_count, total_size_bytes) = state
+        .registry
+        .count_skill_files(&repo_dir)
+        .unwrap_or((0, 0));
+
+    // 版本记录幂等：已有行（如回退版本）只补 tag，不存在才创建
+    let (_, version_created) = match version_repo
+        .upsert_approved_version(NewSkillVersion {
+            skill_name: skill.name.clone(),
+            version: skill.version.clone(),
+            git_commit_hash: None,
+            git_tag: Some(tag_name.clone()),
+            changelog: Some(tag_msg),
+            file_count: file_count as i32,
+            total_size_bytes: total_size_bytes as i64,
+            uploaded_by: reviewer_id,
+            git_remote_url: None,
+        })
+        .await
     {
-        let repo_dir = state.skill_git.repo_path(&skill.name);
-        let tag_name = format!("v{}", skill.version);
-        let tag_msg = format!("v{}: Approved version", skill.version);
+        Ok(result) => result,
+        Err(e) => {
+            // 回滚 tag 到操作前状态，状态保持 pending_review
+            state
+                .skill_git
+                .restore_tag(&repo_dir, &tag_name, previous_tag_commit.as_deref());
+            return Err(ApiError::InternalError(format!(
+                "Failed to record version: {}",
+                e
+            )));
+        }
+    };
 
-        state
-            .skill_git
-            .git_tag_approved(&repo_dir, &tag_name, &tag_msg)
-            .map_err(|e| ApiError::InternalError(format!("Failed to tag version: {}", e)))?;
+    // 生成 tarball（尽力而为，缺少 tarball 不影响审批结果）
+    let _ = state
+        .skill_git
+        .generate_release_tarball(&skill.name, &skill.version);
 
-        // 统计文件数和总大小（从 git repo 统计）
-        let (file_count, total_size_bytes) = state
-            .registry
-            .count_skill_files(&repo_dir)
-            .unwrap_or((0, 0));
-
-        use crate::db::repositories::version::{NewSkillVersion, VersionRepository};
-        let version_repo = VersionRepository::new(state.agent_repo.pool().clone());
-        version_repo
-            .create(NewSkillVersion {
-                skill_name: skill.name.clone(),
-                version: skill.version.clone(),
-                git_commit_hash: None,
-                git_tag: Some(tag_name),
-                changelog: Some(tag_msg),
-                file_count: file_count as i32,
-                total_size_bytes: total_size_bytes as i64,
-                uploaded_by: reviewer_id,
-                git_remote_url: None,
-            })
-            .await
-            .map_err(|e| ApiError::InternalError(format!("Failed to record version: {}", e)))?;
-
-        // 生成 tarball
-        let _ = state
-            .skill_git
-            .generate_release_tarball(&skill.name, &skill.version);
+    // 最后置 approved：条件更新保证只有一个请求能完成状态迁移。
+    match skill_repo
+        .transition_status(&skill_id, "pending_review", "approved", reviewer_id, None)
+        .await
+    {
+        Ok(true) => {}
+        Ok(false) => {
+            // 状态已被其他请求改变：tag/版本记录视为共享资源，不做清理。
+            // 若已是 approved（并发重复审批），按幂等成功返回。
+            let current_status = skill_repo
+                .find_by_id(&skill_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|s| s.status);
+            if current_status.as_deref() == Some("approved") {
+                return Ok((
+                    StatusCode::OK,
+                    Json(crate::api::models::SkillReviewResponse {
+                        message: "Skill already approved".to_string(),
+                        skill_id,
+                    }),
+                ));
+            }
+            return Err(ApiError::Conflict(
+                "Skill status changed concurrently; approval aborted".to_string(),
+            ));
+        }
+        Err(e) => {
+            // 回滚：tag 恢复到旧状态；版本行按“本次新建 vs 已有”分别处理
+            state
+                .skill_git
+                .restore_tag(&repo_dir, &tag_name, previous_tag_commit.as_deref());
+            if version_created {
+                if let Err(delete_err) = version_repo
+                    .delete_by_name_and_version(&skill.name, &skill.version)
+                    .await
+                {
+                    tracing::warn!(
+                        "Failed to delete version record {}/{}: {}",
+                        skill.name,
+                        skill.version,
+                        delete_err
+                    );
+                }
+            } else if let Some(previous) = previous_version.as_ref() {
+                if let Err(restore_err) = version_repo
+                    .update_git_tag(&skill.name, &skill.version, previous.git_tag.as_deref())
+                    .await
+                {
+                    tracing::warn!(
+                        "Failed to restore version record {}/{}: {}",
+                        skill.name,
+                        skill.version,
+                        restore_err
+                    );
+                }
+            }
+            return Err(ApiError::BadRequest(format!(
+                "Failed to approve skill: {}",
+                e
+            )));
+        }
     }
 
     state

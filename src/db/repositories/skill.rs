@@ -614,6 +614,37 @@ impl SkillRepository {
         Ok(())
     }
 
+    /// 条件状态更新：仅当当前状态为 `from` 时才迁移到 `to`。
+    ///
+    /// 返回 `Ok(false)` 表示状态已被其他请求改变（未更新任何行），
+    /// 调用方应把并发产生的 tag/版本记录视为共享资源，不要清理。
+    pub async fn transition_status(
+        &self,
+        skill_id: &str,
+        from: &str,
+        to: &str,
+        reviewed_by: Option<Uuid>,
+        review_comment: Option<&str>,
+    ) -> DbResult<bool> {
+        if !VALID_STATUSES.contains(&to) {
+            return Err(DbError::ValidationError(format!("Invalid status: {}", to)));
+        }
+
+        let result = sqlx::query(
+            "UPDATE skills SET status = $1, reviewed_by = COALESCE($2, reviewed_by), reviewed_at = CASE WHEN $2 IS NOT NULL THEN NOW() ELSE reviewed_at END, review_comment = COALESCE($3, review_comment), updated_at = NOW() WHERE id = $4 AND status = $5",
+        )
+        .bind(to)
+        .bind(reviewed_by)
+        .bind(review_comment)
+        .bind(skill_id)
+        .bind(from)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
     /// 设置 admin 下架标记（DEPRECATED: 使用 update_marketplace_status 替代）
     pub async fn set_admin_unpublished(&self, skill_id: &str, value: bool) -> DbResult<()> {
         let result = sqlx::query(

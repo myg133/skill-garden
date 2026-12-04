@@ -204,7 +204,7 @@ impl SkillGitService {
     // ==================== 完整上传：ZIP → 解压验证 → 本地 Git 提交 → DB 记录 ====================
 
     /// 完整的上传流程：ZIP → 解压验证 → 拷贝到 Git 仓库 → commit + tag → DB 记录
-    pub fn process_upload(
+    pub async fn process_upload(
         &self,
         zip_data: &[u8],
         author_agent_id: &str,
@@ -221,18 +221,16 @@ impl SkillGitService {
         let metadata = unpacked.metadata;
 
         // 2. 确定版本号
-        let latest_version = tokio::runtime::Handle::current()
-            .block_on(async { version_repo.get_latest_version(&metadata.name).await })
+        let latest_version = version_repo
+            .get_latest_version(&metadata.name)
+            .await
             .map_err(|e| AppError::InternalError(e.to_string()))?;
         let version = resolve_version(&metadata.name, &latest_version, &metadata.version)?;
 
         // 3. 检查版本是否已存在
-        let existing_skill = tokio::runtime::Handle::current()
-            .block_on(async {
-                skill_repo
-                    .find_by_id(&format!("skill-{}-{}", metadata.name, version))
-                    .await
-            })
+        let existing_skill = skill_repo
+            .find_by_id(&format!("skill-{}-{}", metadata.name, version))
+            .await
             .map_err(|e| AppError::InternalError(e.to_string()))?;
         if existing_skill.is_some() {
             return Err(AppError::SkillAlreadyExists(format!(
@@ -268,8 +266,9 @@ impl SkillGitService {
         let (desc, tgs) = if latest_version.is_none() {
             (metadata.description.clone(), metadata.tags.clone())
         } else {
-            let current = tokio::runtime::Handle::current()
-                .block_on(async { skill_repo.find_latest_by_name(&metadata.name).await })
+            let current = skill_repo
+                .find_latest_by_name(&metadata.name)
+                .await
                 .unwrap_or(None);
             (
                 current
@@ -294,21 +293,16 @@ impl SkillGitService {
             author_identity_id: None,
         };
 
-        let skill = tokio::runtime::Handle::current().block_on(async {
-            registry
-                .create_skill(new_skill, author_agent_id, search)
-                .await
-        })?;
+        let skill = registry
+            .create_skill(new_skill, author_agent_id, search)
+            .await?;
 
         // 不 sync_skill_files_from、不写 skill_versions、不打 tag
         // 这些操作在审核通过后由 approve_org_skill_handler 完成
 
-        tokio::runtime::Handle::current()
-            .block_on(async {
-                skill_repo
-                    .update_status(&skill.id, "pending_review", None, None)
-                    .await
-            })
+        skill_repo
+            .update_status(&skill.id, "pending_review", None, None)
+            .await
             .map_err(|e| AppError::InternalError(format!("Failed to update status: {}", e)))?;
 
         // 8. 清理临时解压目录
@@ -870,6 +864,100 @@ impl SkillGitService {
         Ok(())
     }
 
+    /// 读取 tag 当前指向的 commit；tag 不存在返回 None。
+    ///
+    /// 审批前记录该值，失败清理时据此恢复：原本不存在的 tag 才删除，
+    /// 原本存在的 tag 只恢复指向，避免误删合法 tag。
+    pub fn tag_commit(&self, repo_dir: &Path, tag_name: &str) -> Option<String> {
+        let output = Command::new("git")
+            .current_dir(repo_dir)
+            .args(["rev-parse", "--verify", &format!("{}^0", tag_name)])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let commit = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if commit.is_empty() {
+            None
+        } else {
+            Some(commit)
+        }
+    }
+
+    /// 将 tag 恢复到操作前的状态（尽力而为，失败只记录 warn）
+    ///
+    /// - 原本不存在（`previous_commit == None`）→ 删除本次创建的 tag
+    /// - 原本存在 → 强制指回旧 commit，不删除 tag
+    pub fn restore_tag(&self, repo_dir: &Path, tag_name: &str, previous_commit: Option<&str>) {
+        let Some(previous_commit) = previous_commit else {
+            self.delete_tag(repo_dir, tag_name);
+            return;
+        };
+
+        match Command::new("git")
+            .current_dir(repo_dir)
+            .args(["tag", "-f", tag_name, previous_commit])
+            .output()
+        {
+            Ok(output) if output.status.success() => {
+                info!(
+                    "Restored tag {} to {} in {}",
+                    tag_name,
+                    previous_commit,
+                    repo_dir.display()
+                );
+            }
+            Ok(output) => {
+                warn!(
+                    "Failed to restore tag {} in {}: {}",
+                    tag_name,
+                    repo_dir.display(),
+                    String::from_utf8_lossy(&output.stderr).trim()
+                );
+            }
+            Err(e) => {
+                warn!(
+                    "Failed to restore tag {} in {}: {}",
+                    tag_name,
+                    repo_dir.display(),
+                    e
+                );
+            }
+        }
+    }
+
+    /// 尽力删除本地 tag（审批失败回滚清理用）
+    ///
+    /// 删除失败只记录 warn，不影响主流程返回的错误。
+    pub fn delete_tag(&self, repo_dir: &Path, tag_name: &str) {
+        match Command::new("git")
+            .current_dir(repo_dir)
+            .args(["tag", "-d", tag_name])
+            .output()
+        {
+            Ok(output) if output.status.success() => {
+                info!("Deleted tag {} in {}", tag_name, repo_dir.display());
+            }
+            Ok(output) => {
+                warn!(
+                    "Failed to delete tag {} in {}: {}",
+                    tag_name,
+                    repo_dir.display(),
+                    String::from_utf8_lossy(&output.stderr).trim()
+                );
+            }
+            Err(e) => {
+                warn!(
+                    "Failed to delete tag {} in {}: {}",
+                    tag_name,
+                    repo_dir.display(),
+                    e
+                );
+            }
+        }
+    }
+
     /// 审核驳回后撤销最后一次 commit
     pub fn git_reset_soft_head(&self, repo_dir: &Path) -> Result<(), AppError> {
         let reset = Command::new("git")
@@ -1391,7 +1479,7 @@ impl SkillGitService {
     /// 4. 计算新版本号（当前最新版本 patch+1）
     /// 5. Git commit + tag 新版本
     /// 6. 记录 skill_versions 表
-    pub fn rollback_version(
+    pub async fn rollback_version(
         &self,
         skill_name: &str,
         target_version: &str,
@@ -1427,8 +1515,9 @@ impl SkillGitService {
         }
 
         // 2. 获取最新版本号，计算新版本号
-        let latest = tokio::runtime::Handle::current()
-            .block_on(async { version_repo.get_latest_version(skill_name).await })
+        let latest = version_repo
+            .get_latest_version(skill_name)
+            .await
             .map_err(|e| AppError::InternalError(e.to_string()))?;
 
         let current_version = latest.unwrap_or_else(|| "1.0.0".to_string());
@@ -1488,22 +1577,19 @@ impl SkillGitService {
         let commit_hash = self.git_commit_and_tag(&repo_dir, &commit_msg, &new_tag)?;
 
         // 7. 写入 skill_versions 表
-        tokio::runtime::Handle::current()
-            .block_on(async {
-                version_repo
-                    .create(NewSkillVersion {
-                        skill_name: skill_name.to_string(),
-                        version: new_version.clone(),
-                        git_commit_hash: Some(commit_hash.clone()),
-                        git_tag: Some(new_tag.clone()),
-                        changelog: Some(commit_msg.clone()),
-                        file_count,
-                        total_size_bytes: total_size as i64,
-                        uploaded_by: Some(admin_identity_id),
-                        git_remote_url: None,
-                    })
-                    .await
+        version_repo
+            .create(NewSkillVersion {
+                skill_name: skill_name.to_string(),
+                version: new_version.clone(),
+                git_commit_hash: Some(commit_hash.clone()),
+                git_tag: Some(new_tag.clone()),
+                changelog: Some(commit_msg.clone()),
+                file_count,
+                total_size_bytes: total_size as i64,
+                uploaded_by: Some(admin_identity_id),
+                git_remote_url: None,
             })
+            .await
             .map_err(|e| {
                 AppError::InternalError(format!("Failed to record rollback version: {}", e))
             })?;
@@ -1531,7 +1617,7 @@ impl SkillGitService {
     /// - 只做 git commit，不打 git tag
     /// - skill_versions 记录中 git_tag 为 None
     /// - 审核通过后由 approve_org_skill_handler 打 tag + 生成 tarball
-    pub fn rollback_version_commit_only(
+    pub async fn rollback_version_commit_only(
         &self,
         skill_name: &str,
         target_version: &str,
@@ -1567,8 +1653,9 @@ impl SkillGitService {
         }
 
         // 2. 获取最新版本号，计算新版本号
-        let latest = tokio::runtime::Handle::current()
-            .block_on(async { version_repo.get_latest_version(skill_name).await })
+        let latest = version_repo
+            .get_latest_version(skill_name)
+            .await
             .map_err(|e| AppError::InternalError(e.to_string()))?;
 
         let current_version = latest.unwrap_or_else(|| "1.0.0".to_string());
@@ -1624,22 +1711,19 @@ impl SkillGitService {
         let commit_hash = self.git_commit_only(&repo_dir, &commit_msg)?;
 
         // 7. 写入 skill_versions 表（git_tag 为 None，审核通过后再补充）
-        tokio::runtime::Handle::current()
-            .block_on(async {
-                version_repo
-                    .create(NewSkillVersion {
-                        skill_name: skill_name.to_string(),
-                        version: new_version.clone(),
-                        git_commit_hash: Some(commit_hash.clone()),
-                        git_tag: None, // 审核通过后补充
-                        changelog: Some(commit_msg.clone()),
-                        file_count,
-                        total_size_bytes: total_size as i64,
-                        uploaded_by: Some(author_identity_id),
-                        git_remote_url: None,
-                    })
-                    .await
+        version_repo
+            .create(NewSkillVersion {
+                skill_name: skill_name.to_string(),
+                version: new_version.clone(),
+                git_commit_hash: Some(commit_hash.clone()),
+                git_tag: None, // 审核通过后补充
+                changelog: Some(commit_msg.clone()),
+                file_count,
+                total_size_bytes: total_size as i64,
+                uploaded_by: Some(author_identity_id),
+                git_remote_url: None,
             })
+            .await
             .map_err(|e| {
                 AppError::InternalError(format!("Failed to record rollback version: {}", e))
             })?;
