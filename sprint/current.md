@@ -19,7 +19,7 @@
 
 ## 当前状态
 
-- develop：`8060c44`，已推送 origin（`344db73..8060c44`）。
+- develop：`c51e6c1`，已推送 origin（`8060c44..c51e6c1`）。
 - CI：`bash scripts/ci.sh --full` 本机全绿（130 lib tests / 6 integration / admin build / fmt）。
 - E2E：第一轮 23/23；第二轮 46/46 ×2；P1：回归 46/46 + 新增 26/26（REQ-013/014/015）。
 - 基线：3 个历史单测失败已修复；`cargo test --lib` 130/0。
@@ -38,3 +38,8 @@
 
 - Windows 下本地 `server.exe` 运行时无法覆盖二进制，跑 `scripts/ci.sh --full` 前先停服务。
 - GitHub Actions 未启用，工作流文件已就绪。
+
+## 当前环境
+
+- 8080/5174 服务已停（按用户要求）；PostgreSQL 容器与 55432 隧道保留。
+- 重新启用：构建 `code/target/debug/server.exe` + `o2ctl services restart aion-hive-server`；前端 `o2ctl services restart aion-hive-admin`（或使用 `admin/dist` 由后端托管）。
