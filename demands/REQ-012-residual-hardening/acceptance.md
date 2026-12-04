@@ -35,3 +35,10 @@
 - **测试步骤**: `cargo check --all-targets`；`cargo test --lib`；`cargo test --test integration`；`scripts/ci.sh --full`（服务停止时）
 - **预期结果**: 全部通过
 - **类型**: 回归
+
+### AC-007: 回退版本可审批 / 重复审批幂等
+- **前置条件**: 回退产生的 `pending_review` Skill（`skill_versions` 已有 tag=NULL 行）；已存在合法 tag 的版本重复 submit/approve
+- **测试步骤**: 1. approve 回退版本 2. 同一版本再次 approve 3. 两个 approve 并发（可选）
+- **预期结果**: 回退版本可成功 approved 并补写 tag；重复 approve 不删除/覆盖既有合法 tag；并发时仅一个状态迁移成功且不误删共享 tag/version
+- **类型**: 一致性
+

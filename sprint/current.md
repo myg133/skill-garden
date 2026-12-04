@@ -15,20 +15,21 @@
 | REQ-008 | 残余无授权/跨租户端点收口 | P0 | 已完成 | 9fbdf8c |
 | REQ-010 | Skill 文件/取消更新/MCP 更新授权对齐 | P0 | 已完成 | 2757d5c |
 | REQ-011 | CI 骨架与绿色基线 | P1 | 已完成 | 0cae95f + c38f8dd |
-| REQ-012 | 残余硬化（评价/上传崩溃/审批/License） | P0/P1 | 已就绪 | — |
+| REQ-012 | 残余硬化 P0（上传 panic + 审批一致性） | P0 | 已完成 | 344db73 |
 
 ## 当前状态
 
-- develop：`6681454`，已推送 origin（`25b6336..6681454`）。
+- develop：`344db73`，已推送 origin（`6681454..344db73`）。
 - CI：`bash scripts/ci.sh --full` 本机全绿（130 lib tests / 6 integration / admin build / fmt）。
 - E2E：第一轮 23/23；第二轮 46/46 ×2（REQ-005/006/007/008/010）。
 - 基线：3 个历史单测失败已修复；`cargo test --lib` 130/0。
+- REQ-012 P0 QA 实测：上传 201、重复 400、approve/rollback/并发/失败重试全 PASS；CI full 绿。
 - 第二轮 worktree 已回收（~10.9G）；本地 8080/5174 环境已用新二进制恢复。
 
 ## 已知缺陷（REQ-012）
 
-- **上传接口 panic**：`skill_git.rs:225` async 内 `block_on`（`Cannot start a runtime from within a runtime`）。
-- 审批接口在 git 失败时返回 500 但状态已置 approved。
+- 上传 panic 与审批半提交已修复（REQ-012 P0，含回退版本审批/并发）。
+- 仍待处理：publish 两处顺序问题、annotated tag 降级、audit 失败不回滚。
 - evaluations 读取越权；`GET /orgs/:slug` 仅登录。
 - License 解析失败 fail-open；admin dist 无部署托管。
 - MCP 更新与 REST 审计/绕过面仍不完全对称。
