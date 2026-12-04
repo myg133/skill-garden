@@ -606,6 +606,16 @@ impl SkillRepository {
     }
 
     /// 按名称查找最新版本（按 created_at DESC 取第一条）
+    pub async fn get_tenant_id(&self, skill_id: &str) -> DbResult<Option<Uuid>> {
+        let row: Option<(Option<Uuid>,)> =
+            sqlx::query_as("SELECT tenant_id FROM skills WHERE id = $1")
+                .bind(skill_id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(row.and_then(|r| r.0))
+    }
+
     pub async fn find_latest_by_name(&self, name: &str) -> DbResult<Option<Skill>> {
         let row = sqlx::query_as::<_, SkillRow>(
             r#"

@@ -86,6 +86,7 @@ pub struct SkillReadFields<'a> {
     pub id: &'a str,
     pub owner_type: &'a str,
     pub owner_id: Option<Uuid>,
+    pub tenant_id: Option<Uuid>,
     pub author_identity_id: Option<Uuid>,
     pub status: &'a str,
     pub visibility: &'a str,
@@ -98,6 +99,7 @@ impl<'a> From<&'a crate::models::Skill> for SkillReadFields<'a> {
             id: &skill.id,
             owner_type: &skill.owner_type,
             owner_id: skill.owner_id,
+            tenant_id: None,
             author_identity_id: skill.author_identity_id,
             status: &skill.status,
             visibility: skill.visibility.as_str(),
@@ -112,6 +114,7 @@ impl<'a> From<&'a crate::models::skill::SkillMetadata> for SkillReadFields<'a> {
             id: &skill.id,
             owner_type: &skill.owner_type,
             owner_id: skill.owner_id,
+            tenant_id: None,
             author_identity_id: skill.author_identity_id,
             status: &skill.status,
             visibility: skill.visibility.as_str(),
@@ -158,7 +161,11 @@ pub(crate) fn evaluate_skill_read(
         }
     }
     if let Some(tenant_id) = skill_tenant_id {
-        if access.tenant_admin_ids.contains(&tenant_id) {
+        // Tenant admins have oversight of tenant-shared/org resources, but not
+        // personal private skills belonging to individual users.
+        if access.tenant_admin_ids.contains(&tenant_id)
+            && (skill.visibility != "private" || skill.owner_type == "organization")
+        {
             return true;
         }
     }
@@ -435,11 +442,9 @@ impl PermissionService {
             Vec::new()
         };
 
-        let needs_tenant = skill.owner_type == "organization"
-            && ((skill.visibility == "tenant_visible" && !access.tenant_ids.is_empty())
-                || !access.tenant_admin_ids.is_empty());
-        let skill_tenant_id = if needs_tenant {
-            match skill.owner_id {
+        let skill_tenant_id = match skill.tenant_id {
+            Some(tenant_id) => Some(tenant_id),
+            None if skill.owner_type == "organization" => match skill.owner_id {
                 Some(org_id) => match self.org_membership_repo.get_org_tenant_id(org_id).await {
                     Ok(tenant_id) => tenant_id,
                     Err(e) => {
@@ -453,9 +458,8 @@ impl PermissionService {
                     }
                 },
                 None => None,
-            }
-        } else {
-            None
+            },
+            None => None,
         };
 
         evaluate_skill_read(access, skill, &skill_group_ids, skill_tenant_id)
@@ -543,6 +547,7 @@ impl PermissionService {
                     id: skill_id.unwrap_or_default(),
                     owner_type: skill_owner_type,
                     owner_id: skill_owner_id,
+                    tenant_id: None,
                     author_identity_id: skill_author_identity_id,
                     status: skill_status,
                     visibility: skill_visibility,
@@ -1098,6 +1103,7 @@ mod tests {
             id: "skill-test-1.0.0",
             owner_type,
             owner_id,
+            tenant_id: None,
             author_identity_id: None,
             status,
             visibility,
@@ -1230,7 +1236,21 @@ mod tests {
         assert!(evaluate_skill_read(&ctx, &org_skill, &[], Some(tenant_id)));
 
         let user_skill = skill("user", Some(Uuid::new_v4()), "private", "draft");
-        assert!(!evaluate_skill_read(&ctx, &user_skill, &[], None));
+        assert!(!evaluate_skill_read(
+            &ctx,
+            &user_skill,
+            &[],
+            Some(tenant_id)
+        ));
+
+        let mut tenant_shared = skill("user", Some(Uuid::new_v4()), "tenant_visible", "published");
+        tenant_shared.tenant_id = Some(tenant_id);
+        assert!(evaluate_skill_read(
+            &ctx,
+            &tenant_shared,
+            &[],
+            Some(tenant_id)
+        ));
     }
 
     #[test]

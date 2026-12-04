@@ -7,7 +7,7 @@ use axum::{
     Json,
 };
 
-use super::helpers::{require_super_admin, ApiState};
+use super::helpers::{require_skill_read_by_name, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use tracing::{info, warn};
@@ -15,10 +15,13 @@ use tracing::{info, warn};
 /// GET /api/v1/skills/:name/tags - list git tags for a skill
 pub async fn list_skill_git_tags_handler(
     State(state): State<ApiState>,
-    agent_context @ AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Path(skill_name): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_READ)?;
+    let identity_id =
+        identity_id.ok_or_else(|| ApiError::Unauthorized("identity_id required".to_string()))?;
+    require_skill_read_by_name(&state, identity_id, &skill_name).await?;
     let tags = state
         .skill_git
         .list_git_tags(&skill_name)
@@ -114,10 +117,13 @@ pub async fn clone_skill_from_gitlab_handler(
 /// GET /api/v1/skills/:name/remote - get remote info for a skill
 pub async fn get_skill_remote_info_handler(
     State(state): State<ApiState>,
-    agent_context @ AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Path(skill_name): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_READ)?;
+    let identity_id =
+        identity_id.ok_or_else(|| ApiError::Unauthorized("identity_id required".to_string()))?;
+    require_skill_read_by_name(&state, identity_id, &skill_name).await?;
     let repo_name = format!("skill-{}", skill_name);
     let repo_path = state.skill_git.repo_path(&skill_name);
     let local_repo_exists = repo_path.join(".git").exists();

@@ -7,7 +7,9 @@ use axum::{
     Json,
 };
 
-use super::helpers::{require_admin, require_org_member, resolve_skill_tenant, ApiState};
+use super::helpers::{
+    require_admin, require_org_member, require_skill_read_by_name, resolve_skill_tenant, ApiState,
+};
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use crate::services::LicenseService;
@@ -61,6 +63,14 @@ pub async fn upload_skill_handler(
         .ok_or_else(|| ApiError::Unauthorized("identity_id required".to_string()))?;
     let author_identity_id = author_identity_id.or(Some(identity_id));
     let effective_owner_id = owner_id.or(Some(identity_id));
+    if owner_type == "organization" {
+        let org_id = effective_owner_id.ok_or_else(|| {
+            ApiError::BadRequest(
+                "organization_id is required when owner_type is organization".to_string(),
+            )
+        })?;
+        require_org_member(&state, &agent_context, org_id, None).await?;
+    }
     let tenant_id =
         resolve_skill_tenant(&state, identity_id, &owner_type, effective_owner_id).await?;
 
@@ -82,7 +92,7 @@ pub async fn upload_skill_handler(
             &subject,
             author_identity_id,
             &owner_type,
-            owner_id,
+            effective_owner_id,
             tenant_id,
             &state.registry,
             &state.search,
@@ -354,11 +364,14 @@ pub async fn confirm_skill_upload_handler(
 /// GET /api/v1/skills/:name/versions - list versions for a skill by name
 pub async fn list_skill_versions_handler(
     State(state): State<ApiState>,
-    agent_context @ AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Path(skill_name): Path<String>,
     Query(query): Query<crate::api::models::ListVersionsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_READ)?;
+    let identity_id =
+        identity_id.ok_or_else(|| ApiError::Unauthorized("identity_id required".to_string()))?;
+    require_skill_read_by_name(&state, identity_id, &skill_name).await?;
     let limit = query.limit.unwrap_or(20).min(100);
     let offset = query.offset.unwrap_or(0);
 
@@ -397,11 +410,14 @@ pub async fn list_skill_versions_handler(
 /// GET /api/v1/skills/:name/versions/diff - diff between two versions
 pub async fn get_skill_version_diff_handler(
     State(state): State<ApiState>,
-    agent_context @ AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Path(skill_name): Path<String>,
     Query(query): Query<crate::api::models::VersionDiffQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_READ)?;
+    let identity_id =
+        identity_id.ok_or_else(|| ApiError::Unauthorized("identity_id required".to_string()))?;
+    require_skill_read_by_name(&state, identity_id, &skill_name).await?;
     let diff = state
         .skill_git
         .get_version_diff(&skill_name, &query.from, &query.to)

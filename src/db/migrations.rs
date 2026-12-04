@@ -210,6 +210,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "051_add_api_key_tenant",
         include_str!("migrations/051_add_api_key_tenant.sql"),
     ),
+    (
+        "052_backfill_user_skill_owner",
+        include_str!("migrations/052_backfill_user_skill_owner.sql"),
+    ),
 ];
 
 /// Split SQL statements by semicolons, filtering out empty statements and comments.

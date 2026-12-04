@@ -152,6 +152,8 @@ pub struct SkillMetadata {
     pub owner_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tenant_id: Option<Uuid>,
     pub created: DateTime<Utc>,
     pub updated: DateTime<Utc>,
     pub install_count: u32,
@@ -192,6 +194,7 @@ impl From<&Skill> for SkillMetadata {
             author_name: None,
             owner_type: skill.owner_type.clone(),
             owner_id: skill.owner_id,
+            tenant_id: None,
             created: skill.created,
             updated: skill.updated,
             install_count: skill.install_count,

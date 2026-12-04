@@ -465,6 +465,7 @@ pub async fn marketplace_handler(
                 id: &skill.id,
                 owner_type: &skill.owner_type,
                 owner_id: skill.owner_id,
+                tenant_id: None,
                 author_identity_id: skill.author_identity_id,
                 status: &skill.status,
                 visibility: &skill.visibility,
@@ -1098,6 +1099,25 @@ pub async fn list_skill_transitions_handler(
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_READ)?;
     require_marketplace_admin_only(&state, &agent_context).await?;
+
+    let skill = state
+        .registry
+        .get_skill(&skill_id)
+        .await
+        .map_err(|_| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    if skill.marketplace_status.is_none() {
+        let identity_id = agent_context.require_identity()?;
+        let is_super = state
+            .permission
+            .is_super_admin(identity_id)
+            .await
+            .unwrap_or(false);
+        if !is_super {
+            return Err(ApiError::Forbidden(
+                "Transitions are only available for marketplace skills".to_string(),
+            ));
+        }
+    }
 
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let offset = query.offset.unwrap_or(0).max(0);

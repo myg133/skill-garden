@@ -91,7 +91,13 @@ pub async fn list_skills_handler(
             .map_err(|e| ApiError::InternalError(e.to_string()))?;
         let mut visible = Vec::with_capacity(scoped.len());
         for skill in scoped {
-            let fields = crate::services::SkillReadFields::from(&skill);
+            let mut fields = crate::services::SkillReadFields::from(&skill);
+            fields.tenant_id = state
+                .skill_repo
+                .get_tenant_id(&skill.id)
+                .await
+                .ok()
+                .flatten();
             if state
                 .permission
                 .can_read_skill_with_access(&access, &fields)
@@ -456,16 +462,22 @@ pub async fn delete_skill_handler(
 
 pub async fn get_skill_stats_handler(
     State(state): State<ApiState>,
-    agent_context @ AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Path(skill_id): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_READ)?;
-    // 先确认 skill 存在
-    state
+    let skill = state
         .registry
         .get_skill(&skill_id)
         .await
         .map_err(|_| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    check_skill_perm(
+        &state,
+        identity_id,
+        &skill,
+        crate::services::SkillAction::Read,
+    )
+    .await?;
 
     // 获取统计；如果没有评价数据则返回默认值
     let stats = state

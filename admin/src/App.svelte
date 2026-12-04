@@ -56,8 +56,8 @@
 
   // 权限未加载时不急着决定布局，避免 user/admin 布局切换的闪烁
   // loaded 后：管理员或组织角色用户进入 admin 布局
-  $: hasOrgRole = ($permissionStore.orgRoles || []).length > 0;
-  $: showAdminLayout = $permissionStore.loaded && ($isAdmin || isAnyAdmin() || hasOrgRole);
+  $: hasAdminOrgRole = ($permissionStore.orgRoles || []).some(r => r.role !== 'member');
+  $: showAdminLayout = $permissionStore.loaded && ($isAdmin || isAnyAdmin() || hasAdminOrgRole);
 
   // 已登录但权限还在加载中 → 展示加载状态
   $: permissionsLoading = $isAuthenticated && !$permissionStore.loaded;
@@ -181,6 +181,11 @@
             <Route path="/profile" component={Profile} />
             <Route path="/my-api-keys" component={MyApiKeys} />
             <Route path="/sandboxes" component={Sandbox} />
+            <Route path="/user" component={UserDashboard} />
+            <Route path="/user/marketplace" component={Marketplace} />
+            <Route path="/user/plugins" component={Plugins} />
+            <Route path="/user/skills" component={Skills} />
+            <Route path="/user/submissions" component={MySubmissions} />
           </main>
         </div>
       </div>

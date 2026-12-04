@@ -648,7 +648,13 @@ impl McpServer {
                             }
                             match self.registry.get_skill(&result.skill_id).await {
                                 Ok(skill) => {
-                                    let fields = crate::services::SkillReadFields::from(&skill);
+                                    let mut fields = crate::services::SkillReadFields::from(&skill);
+                                    fields.tenant_id = self
+                                        .skill_repo
+                                        .get_tenant_id(&skill.id)
+                                        .await
+                                        .ok()
+                                        .flatten();
                                     if self
                                         .mcp_skill_visible(identity_id, access.as_ref(), &fields)
                                         .await
@@ -710,7 +716,7 @@ impl McpServer {
                         Ok(skill) => {
                             let identity_id = agent_ctx.and_then(|c| c.identity_id);
                             let visible = match identity_id {
-                                Some(id_id) => self.permission.can_read_skill(id_id, &skill).await,
+                                Some(id_id) => self.can_read_skill_for(id_id, &skill).await,
                                 None => {
                                     skill.status == "published"
                                         && matches!(
@@ -1401,11 +1407,33 @@ impl McpServer {
                 let skill_id = args.get("skill_id").and_then(|v| v.as_str());
 
                 match skill_id {
-                    Some(id) => match self.evaluator.get_stats(id).await {
-                        Ok(stats) => {
-                            Self::json_success(serde_json::to_value(stats).unwrap_or_default())
+                    Some(id) => match self.registry.get_skill(id).await {
+                        Ok(skill) => {
+                            let identity_id = match agent_ctx.and_then(|c| c.identity_id) {
+                                Some(identity_id) => identity_id,
+                                None => {
+                                    return serde_json::to_value(&Self::json_error(
+                                        "Authentication required: valid API key with identity"
+                                            .to_string(),
+                                    ))
+                                    .unwrap_or_default();
+                                }
+                            };
+                            if !self.can_read_skill_for(identity_id, &skill).await {
+                                return serde_json::to_value(&Self::json_error(format!(
+                                    "Skill {} not found or access denied",
+                                    id
+                                )))
+                                .unwrap_or_default();
+                            }
+                            match self.evaluator.get_stats(id).await {
+                                Ok(stats) => Self::json_success(
+                                    serde_json::to_value(stats).unwrap_or_default(),
+                                ),
+                                Err(e) => Self::json_error(format!("Get stats failed: {}", e)),
+                            }
                         }
-                        Err(e) => Self::json_error(format!("Get stats failed: {}", e)),
+                        Err(_) => Self::json_error(format!("Skill {} not found", id)),
                     },
                     None => Self::json_error("skill_id is required".to_string()),
                 }
@@ -1937,6 +1965,30 @@ token = "{token}"
             .unwrap_or(serde_json::json!({"error": "serialization failed"}))
     }
 
+    async fn can_read_skill_for(&self, identity_id: Uuid, skill: &crate::models::Skill) -> bool {
+        let access = match self.permission.build_skill_read_access(identity_id).await {
+            Ok(access) => access,
+            Err(e) => {
+                tracing::error!(
+                    identity_id = %identity_id,
+                    error = %e,
+                    "Failed to build skill read access; denying"
+                );
+                return false;
+            }
+        };
+        let mut fields = crate::services::SkillReadFields::from(skill);
+        fields.tenant_id = self
+            .skill_repo
+            .get_tenant_id(&skill.id)
+            .await
+            .ok()
+            .flatten();
+        self.permission
+            .can_read_skill_with_access(&access, &fields)
+            .await
+    }
+
     /// MCP 可见性：统一走 `PermissionService::can_read_skill`。
     async fn mcp_skill_visible(
         &self,
@@ -1977,7 +2029,14 @@ token = "{token}"
 
         let mut visible = Vec::with_capacity(skills.len());
         for skill in skills {
-            let fields = crate::services::SkillReadFields::from(&skill);
+            let tenant_id = self
+                .skill_repo
+                .get_tenant_id(&skill.id)
+                .await
+                .ok()
+                .flatten();
+            let mut fields = crate::services::SkillReadFields::from(&skill);
+            fields.tenant_id = tenant_id;
             if self
                 .mcp_skill_visible(identity_id, access.as_ref(), &fields)
                 .await

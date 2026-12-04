@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_super_admin, ApiState};
+use super::helpers::{require_org_member, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -48,13 +48,20 @@ pub async fn list_group_default_permissions_handler(
 
 pub async fn list_group_permissions_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(group_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::api::models::GroupPermissionInfo;
+    use crate::db::repositories::group::GroupRepository;
     use crate::db::repositories::role_permission::RolePermissionRepository;
 
     let pool = state.group_perm_override_repo.pool().clone();
+    let group = GroupRepository::new(pool.clone())
+        .find_by_id(group_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", group_id)))?;
+    require_org_member(&state, &agent_context, group.organization_id, None).await?;
 
     let role_perm_repo = RolePermissionRepository::new(pool.clone());
 

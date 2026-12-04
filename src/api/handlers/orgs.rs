@@ -342,15 +342,16 @@ pub async fn get_org_stats_handler(
 
     let pool = state.agent_repo.pool();
 
-    let members_count =
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM agents WHERE org_id = $1")
-            .bind(org_id)
-            .fetch_one(pool)
-            .await
-            .unwrap_or(0);
+    let members_count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM org_memberships WHERE organization_id = $1",
+    )
+    .bind(org_id)
+    .fetch_one(pool)
+    .await
+    .unwrap_or(0);
 
     let skills_count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM skills WHERE author_subject IN (SELECT subject FROM agents WHERE org_id = $1)"
+        "SELECT COUNT(*) FROM skills WHERE owner_type = 'organization' AND owner_id = $1 AND is_current = true"
     )
     .bind(org_id)
     .fetch_one(pool)

@@ -75,23 +75,26 @@ pub(crate) async fn check_skill_perm_raw(
         ApiError::Forbidden("身份信息缺失，请使用新版 API Key 重新认证".to_string())
     })?;
 
-    let skill_tenant_id = if owner_type == "organization" {
-        match owner_id {
+    let skill_tenant_id = match skill_id {
+        Some(id) => match state.skill_repo.get_tenant_id(id).await {
+            Ok(tenant_id) => tenant_id,
+            Err(e) => {
+                tracing::warn!(
+                    skill_id = %id,
+                    error = %e,
+                    "Failed to resolve skill tenant for permission; treating as no tenant"
+                );
+                None
+            }
+        },
+        None if owner_type == "organization" => match owner_id {
             Some(org_id) => match state.organization.get_org(org_id).await {
                 Ok(org) => org.tenant_id,
-                Err(e) => {
-                    tracing::warn!(
-                        org_id = %org_id,
-                        error = %e,
-                        "Failed to resolve organization tenant for skill permission; treating as no tenant"
-                    );
-                    None
-                }
+                Err(_) => None,
             },
             None => None,
-        }
-    } else {
-        None
+        },
+        None => None,
     };
 
     state
@@ -111,6 +114,28 @@ pub(crate) async fn check_skill_perm_raw(
         .await
         .map_err(|e| ApiError::Forbidden(e))?;
     Ok(())
+}
+
+/// 按名称解析最新 Skill 并校验当前身份的可读权限。
+pub(crate) async fn require_skill_read_by_name(
+    state: &ApiState,
+    identity_id: uuid::Uuid,
+    skill_name: &str,
+) -> Result<crate::db::repositories::skill::Skill, ApiError> {
+    let skill = state
+        .skill_repo
+        .find_latest_by_name(skill_name)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_name)))?;
+    check_skill_perm_db(
+        state,
+        Some(identity_id),
+        &skill,
+        crate::services::SkillAction::Read,
+    )
+    .await?;
+    Ok(skill)
 }
 
 /// 状态/可见性变更成功后，把最新 Skill 文档同步到搜索索引。
