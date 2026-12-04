@@ -864,6 +864,69 @@ impl SkillGitService {
         Ok(())
     }
 
+    /// 读取 tag 当前指向的 commit；tag 不存在返回 None。
+    ///
+    /// 审批前记录该值，失败清理时据此恢复：原本不存在的 tag 才删除，
+    /// 原本存在的 tag 只恢复指向，避免误删合法 tag。
+    pub fn tag_commit(&self, repo_dir: &Path, tag_name: &str) -> Option<String> {
+        let output = Command::new("git")
+            .current_dir(repo_dir)
+            .args(["rev-parse", "--verify", &format!("{}^0", tag_name)])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let commit = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if commit.is_empty() {
+            None
+        } else {
+            Some(commit)
+        }
+    }
+
+    /// 将 tag 恢复到操作前的状态（尽力而为，失败只记录 warn）
+    ///
+    /// - 原本不存在（`previous_commit == None`）→ 删除本次创建的 tag
+    /// - 原本存在 → 强制指回旧 commit，不删除 tag
+    pub fn restore_tag(&self, repo_dir: &Path, tag_name: &str, previous_commit: Option<&str>) {
+        let Some(previous_commit) = previous_commit else {
+            self.delete_tag(repo_dir, tag_name);
+            return;
+        };
+
+        match Command::new("git")
+            .current_dir(repo_dir)
+            .args(["tag", "-f", tag_name, previous_commit])
+            .output()
+        {
+            Ok(output) if output.status.success() => {
+                info!(
+                    "Restored tag {} to {} in {}",
+                    tag_name,
+                    previous_commit,
+                    repo_dir.display()
+                );
+            }
+            Ok(output) => {
+                warn!(
+                    "Failed to restore tag {} in {}: {}",
+                    tag_name,
+                    repo_dir.display(),
+                    String::from_utf8_lossy(&output.stderr).trim()
+                );
+            }
+            Err(e) => {
+                warn!(
+                    "Failed to restore tag {} in {}: {}",
+                    tag_name,
+                    repo_dir.display(),
+                    e
+                );
+            }
+        }
+    }
+
     /// 尽力删除本地 tag（审批失败回滚清理用）
     ///
     /// 删除失败只记录 warn，不影响主流程返回的错误。
