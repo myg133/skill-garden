@@ -67,7 +67,7 @@ export const adminNavRoutes = [
     allowedRoles: [ROLE_ORG_ADMIN],
     tabs: [
       // 成员管理入口 - 跳转到第一个组织的成员页面
-      { href: '/org-members',  labelKey: 'nav.members',       icon: 'users',         need: 'org:member:read' },
+      { href: '/org-members',  labelKey: 'nav.members',       icon: 'users',         need: 'org:member_read' },
     ]
   },
   {
@@ -116,39 +116,35 @@ export const adminNavRoutes = [
 ];
 
 /**
- * 根据角色过滤导航菜单组
- * @param {string} userRole - 用户角色: 'super_admin' | 'tenant_admin' | 'org_admin'
+ * 根据角色列表过滤导航菜单组（多角色并集）
+ * @param {string|string[]} roles - 用户角色，可传单个角色或数组
  * @returns {Array} 过滤后的导航组
  */
-export function filterNavRoutesByRole(userRole) {
-  if (!userRole) return [];
-  
+export function filterNavRoutesByRole(roles) {
+  const roleList = Array.isArray(roles) ? roles : roles ? [roles] : [];
+  if (roleList.length === 0) return [];
+  if (roleList.includes(ROLE_SUPER_ADMIN)) return adminNavRoutes;
+
   return adminNavRoutes.filter(group => {
     // 如果没有 allowedRoles，默认允许所有角色
     if (!group.allowedRoles || group.allowedRoles.length === 0) {
       return true;
     }
-    return group.allowedRoles.includes(userRole);
+    return group.allowedRoles.some(role => roleList.includes(role));
   });
 }
 
 
 
-/** 用户侧导航（非管理员布局） */
-export const userNavRoutes = [
-  {
-    key: 'dashboard',
-    labelKey: 'nav.dashboard',
-    icon: 'dashboard',
-    tabs: [
-      { href: '/user',              labelKey: 'nav.dashboard',    icon: 'dashboard',    need: null },
-      { href: '/user/marketplace',  labelKey: 'nav.marketplace',  icon: 'marketplace',  need: null },
-      { href: '/user/skills',       labelKey: 'nav.mySkills',     icon: 'skills',       need: null },
-      { href: '/user/submissions',  labelKey: 'nav.submissions',  icon: 'submissions',  need: null },
-      { href: '/profile',           labelKey: 'nav.myProfile',    icon: 'profile',      need: null },
-      { href: '/my-api-keys',       labelKey: 'nav.myApiKeys',   icon: 'my-api-keys',  need: null },
-    ]
-  },
+/** 用户侧导航（非管理员布局，扁平列表） */
+export const userNavItems = [
+  { href: '/user',             labelKey: 'nav.dashboard',   icon: 'dashboard' },
+  { href: '/user/marketplace', labelKey: 'nav.marketplace', icon: 'marketplace' },
+  { href: '/user/skills',      labelKey: 'nav.mySkills',    icon: 'skills' },
+  { href: '/user/submissions', labelKey: 'nav.submissions', icon: 'review' },
+  { href: '/profile',          labelKey: 'nav.myProfile',   icon: 'profile' },
+  { href: '/my-api-keys',      labelKey: 'nav.myApiKeys',   icon: 'my-api-keys' },
+  { href: '/organizations',    labelKey: 'nav.organizations', icon: 'organizations', requiresOrg: true },
 ];
 
 /**
