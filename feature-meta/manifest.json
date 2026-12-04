@@ -1,0 +1,10 @@
+{
+  "req": "REQ-012",
+  "branch": "feature/REQ-012",
+  "agent_id": "michael-homepc-ba-1",
+  "session_id": "01a23c9f-ac37-7115-8899-d693bf6b85fd",
+  "owner": "michael-homepc-ba-1",
+  "base_branch": "develop",
+  "created_at": "2026-12-04T10:57:16+08:00",
+  "demand_dir": "BA/demands/REQ-012-residual-hardening"
+}
