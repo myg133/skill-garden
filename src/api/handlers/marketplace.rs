@@ -159,9 +159,9 @@ pub async fn marketplace_review_reject_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    // 条件迁移: pending_review -> rejected，同一条 SQL 恢复提交前可见性
+    // 条件迁移: pending_review -> rejected，同一条 SQL 从 pre_marketplace_visibility 恢复可见性
     let rejected = skill_repo
-        .reject_marketplace(&skill_id, skill.pre_marketplace_visibility.as_deref())
+        .reject_marketplace(&skill_id)
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to reject: {}", e)))?;
     if !rejected {
@@ -273,9 +273,9 @@ pub async fn marketplace_delist_handler(
         .as_deref()
         .unwrap_or("private");
 
-    // 条件迁移: listed -> delisted，同一条 SQL 恢复 pre_marketplace_visibility
+    // 条件迁移: listed -> delisted，同一条 SQL 从 pre_marketplace_visibility 恢复可见性
     let delisted = skill_repo
-        .delist_marketplace(&skill_id, skill.pre_marketplace_visibility.as_deref())
+        .delist_marketplace(&skill_id)
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to delist: {}", e)))?;
     if !delisted {
@@ -443,9 +443,9 @@ pub async fn marketplace_approve_delist_handler(
         .as_deref()
         .unwrap_or("private");
 
-    // 条件迁移: pending_delist -> delisted，同一条 SQL 恢复 pre_marketplace_visibility
+    // 条件迁移: pending_delist -> delisted，同一条 SQL 从 pre_marketplace_visibility 恢复可见性
     let delisted = skill_repo
-        .approve_marketplace_delist(&skill_id, skill.pre_marketplace_visibility.as_deref())
+        .approve_marketplace_delist(&skill_id)
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to approve delist: {}", e)))?;
     if !delisted {

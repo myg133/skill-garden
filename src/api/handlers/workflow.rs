@@ -333,10 +333,10 @@ pub async fn admin_unpublish_skill_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    // 条件迁移: listed -> delisted，同一条 SQL 恢复 pre_marketplace_visibility。
+    // 条件迁移: listed -> delisted，同一条 SQL 从 pre_marketplace_visibility 恢复可见性。
     // 与作者直接下架共用 delist_marketplace；admin_unpublished 不再写入（保留列与读兼容）。
     let delisted = skill_repo
-        .delist_marketplace(&skill_id, skill.pre_marketplace_visibility.as_deref())
+        .delist_marketplace(&skill_id)
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to delist skill: {}", e)))?;
     if !delisted {

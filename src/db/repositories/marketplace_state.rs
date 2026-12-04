@@ -49,6 +49,34 @@ impl MarketplaceState {
     ];
 }
 
+/// 从 `draft_content` JSON 中提取需要应用到技能主字段的更新。
+///
+/// 缺失或类型不符的键表示「不修改该字段」；空字符串是合法内容。
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct DraftPatch<'a> {
+    pub description: Option<&'a str>,
+    pub content: Option<&'a str>,
+    pub tags: Option<&'a [serde_json::Value]>,
+}
+
+impl<'a> DraftPatch<'a> {
+    pub fn from_json(draft: &'a serde_json::Value) -> Self {
+        Self {
+            description: draft.get("description").and_then(|v| v.as_str()),
+            content: draft.get("content").and_then(|v| v.as_str()),
+            tags: draft
+                .get("tags")
+                .and_then(|v| v.as_array())
+                .map(Vec::as_slice),
+        }
+    }
+
+    /// 草稿中的标签名，忽略非字符串元素。
+    pub fn tag_names(&self) -> impl Iterator<Item = &str> {
+        self.tags.into_iter().flatten().filter_map(|v| v.as_str())
+    }
+}
+
 /// 市场状态机动作（与 repository 的迁移方法一一对应）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarketplaceAction {
@@ -157,6 +185,39 @@ mod tests {
         // 并发下重复动作必须被拒绝。
         assert!(!A::Approve.allows(S::Listed));
         assert!(!A::Submit.allows(S::PendingReview));
+    }
+
+    #[test]
+    fn draft_patch_applies_content_and_ignores_missing_fields() {
+        let draft = serde_json::json!({
+            "description": "new desc",
+            "content": "# new body",
+            "tags": ["a", 1, "b"],
+        });
+        let patch = DraftPatch::from_json(&draft);
+        assert_eq!(patch.description, Some("new desc"));
+        assert_eq!(patch.content, Some("# new body"));
+        assert_eq!(patch.tag_names().collect::<Vec<_>>(), vec!["a", "b"]);
+
+        let desc_only = serde_json::json!({ "description": "x" });
+        let patch = DraftPatch::from_json(&desc_only);
+        assert_eq!(patch.description, Some("x"));
+        assert_eq!(patch.content, None, "缺失 content 时不得覆写正文");
+        assert!(patch.tags.is_none(), "缺失 tags 时不得重建标签");
+
+        let empty_content = serde_json::json!({ "content": "" });
+        assert_eq!(
+            DraftPatch::from_json(&empty_content).content,
+            Some(""),
+            "空字符串是合法正文，必须应用"
+        );
+
+        let wrong_type = serde_json::json!({ "content": 42 });
+        assert_eq!(
+            DraftPatch::from_json(&wrong_type).content,
+            None,
+            "类型不符视为未提供"
+        );
     }
 
     #[test]

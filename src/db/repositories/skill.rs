@@ -776,16 +776,14 @@ impl SkillRepository {
     }
 
     /// 市场审核驳回：`pending_review -> rejected`，恢复提交前可见性（默认 private）。
-    pub async fn reject_marketplace(
-        &self,
-        skill_id: &str,
-        pre_visibility: Option<&str>,
-    ) -> DbResult<bool> {
+    ///
+    /// 可见性直接从同一行的 `pre_marketplace_visibility` 列读取，避免调用方
+    /// 传入的旧快照与并发写入不一致。
+    pub async fn reject_marketplace(&self, skill_id: &str) -> DbResult<bool> {
         let result = sqlx::query(
-            "UPDATE skills SET marketplace_status = 'rejected', visibility = COALESCE($1, 'private'), updated_at = NOW() \
-             WHERE id = $2 AND marketplace_status = 'pending_review'",
+            "UPDATE skills SET marketplace_status = 'rejected', visibility = COALESCE(pre_marketplace_visibility, 'private'), updated_at = NOW() \
+             WHERE id = $1 AND marketplace_status = 'pending_review'",
         )
-        .bind(pre_visibility)
         .bind(skill_id)
         .execute(&self.pool)
         .await
@@ -814,16 +812,13 @@ impl SkillRepository {
     }
 
     /// 批准下架申请：`pending_delist -> delisted`，恢复提交前可见性（默认 private）。
-    pub async fn approve_marketplace_delist(
-        &self,
-        skill_id: &str,
-        pre_visibility: Option<&str>,
-    ) -> DbResult<bool> {
+    ///
+    /// 可见性从同一行的 `pre_marketplace_visibility` 列读取。
+    pub async fn approve_marketplace_delist(&self, skill_id: &str) -> DbResult<bool> {
         let result = sqlx::query(
-            "UPDATE skills SET marketplace_status = 'delisted', visibility = COALESCE($1, 'private'), updated_at = NOW() \
-             WHERE id = $2 AND marketplace_status = 'pending_delist'",
+            "UPDATE skills SET marketplace_status = 'delisted', visibility = COALESCE(pre_marketplace_visibility, 'private'), updated_at = NOW() \
+             WHERE id = $1 AND marketplace_status = 'pending_delist'",
         )
-        .bind(pre_visibility)
         .bind(skill_id)
         .execute(&self.pool)
         .await
@@ -849,16 +844,11 @@ impl SkillRepository {
     /// 直接下架（owner/admin）：`listed -> delisted`，恢复提交前可见性（默认 private）。
     ///
     /// 与「批准下架」共用同一目标状态与副作用，避免多套重复实现漂移。
-    pub async fn delist_marketplace(
-        &self,
-        skill_id: &str,
-        pre_visibility: Option<&str>,
-    ) -> DbResult<bool> {
+    pub async fn delist_marketplace(&self, skill_id: &str) -> DbResult<bool> {
         let result = sqlx::query(
-            "UPDATE skills SET marketplace_status = 'delisted', visibility = COALESCE($1, 'private'), updated_at = NOW() \
-             WHERE id = $2 AND marketplace_status = 'listed'",
+            "UPDATE skills SET marketplace_status = 'delisted', visibility = COALESCE(pre_marketplace_visibility, 'private'), updated_at = NOW() \
+             WHERE id = $1 AND marketplace_status = 'listed'",
         )
-        .bind(pre_visibility)
         .bind(skill_id)
         .execute(&self.pool)
         .await
@@ -867,10 +857,11 @@ impl SkillRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    /// 重新上架：`delisted/unlisted -> listed`，设置可见性为 marketplace。
+    /// 重新上架：`delisted/unlisted -> listed`，设置可见性为 marketplace，
+    /// 并清空上一轮下架留下的 `review_comment`（其余字段不变）。
     pub async fn relist_marketplace(&self, skill_id: &str) -> DbResult<bool> {
         let result = sqlx::query(
-            "UPDATE skills SET marketplace_status = 'listed', visibility = 'marketplace', updated_at = NOW() \
+            "UPDATE skills SET marketplace_status = 'listed', visibility = 'marketplace', review_comment = NULL, updated_at = NOW() \
              WHERE id = $1 AND marketplace_status IN ('delisted', 'unlisted')",
         )
         .bind(skill_id)
@@ -901,7 +892,8 @@ impl SkillRepository {
     }
 
     /// 批准内容更新：在事务中锁定 `pending_update` 行，应用草稿的
-    /// description/tags（重建 skill_tags），并置回 listed、清空草稿。
+    /// description/content/tags（重建 skill_tags），并置回 listed、清空草稿。
+    /// 草稿中缺失的字段保持原值。
     ///
     /// 无 `pending_update` 行时返回 `Ok(false)`，不产生任何写入。
     pub async fn approve_marketplace_update(&self, skill_id: &str) -> DbResult<bool> {
@@ -927,23 +919,29 @@ impl SkillRepository {
         };
 
         if let Some(draft) = draft {
-            if let Some(desc) = draft.get("description").and_then(|v| v.as_str()) {
-                sqlx::query("UPDATE skills SET description = $1, updated_at = NOW() WHERE id = $2")
-                    .bind(desc)
-                    .bind(skill_id)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(|e| DbError::QueryError(e.to_string()))?;
+            let patch = crate::db::repositories::marketplace_state::DraftPatch::from_json(&draft);
+
+            // description/content 与状态迁移同事务；缺失的字段保持原值。
+            if patch.description.is_some() || patch.content.is_some() {
+                sqlx::query(
+                    "UPDATE skills SET description = COALESCE($1, description), content = COALESCE($2, content), updated_at = NOW() WHERE id = $3",
+                )
+                .bind(patch.description)
+                .bind(patch.content)
+                .bind(skill_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| DbError::QueryError(e.to_string()))?;
             }
 
-            if let Some(tags) = draft.get("tags").and_then(|v| v.as_array()) {
+            if patch.tags.is_some() {
                 sqlx::query("DELETE FROM skill_tags WHERE skill_id = $1")
                     .bind(skill_id)
                     .execute(&mut *tx)
                     .await
                     .map_err(|e| DbError::QueryError(e.to_string()))?;
 
-                for tag in tags.iter().filter_map(|v| v.as_str()) {
+                for tag in patch.tag_names() {
                     sqlx::query(
                         "INSERT INTO skill_tags (skill_id, tag) VALUES ($1, $2) ON CONFLICT DO NOTHING",
                     )
