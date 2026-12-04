@@ -404,15 +404,18 @@ pub async fn admin_publish_skill_handler(
         )));
     }
 
-    // 顺序：先确保 Git tag / 版本记录，再单事务上架，最后尽力写审计。
+    // 顺序：先确保本地仓库存在（含 SKILL.md commit），再 tag / 版本记录，最后单事务上架。
     // 仓库或 tag 失败直接返回，状态（status/marketplace_status/visibility）保持不变。
+    state
+        .skill_git
+        .ensure_repo_with_content(&skill.name, &skill.content)
+        .map_err(|e| {
+            ApiError::InternalError(format!(
+                "Failed to prepare Git repository for skill {}: {}",
+                skill.name, e
+            ))
+        })?;
     let repo_dir = state.skill_git.repo_path(&skill.name);
-    if !repo_dir.join(".git").exists() {
-        return Err(ApiError::BadRequest(format!(
-            "Git repository not found for skill {}",
-            skill.name
-        )));
-    }
 
     let tag_name = format!("v{}", skill.version);
     let tag_msg = format!("v{}: Admin published", skill.version);
@@ -554,8 +557,18 @@ pub async fn approve_skill_handler(
 
     let reviewer_id = identity_id;
 
-    // 一致性顺序：先 Git tag，再 skill_versions，最后置 approved。
+    // 一致性顺序：先补齐本地仓库（REST/MCP 直接创建的 Skill 可能没有 .git），
+    // 再 Git tag，然后 skill_versions，最后置 approved。
     // 任一步失败都回滚之前的副作用，避免状态已 approved 但 Git/版本记录缺失。
+    state
+        .skill_git
+        .ensure_repo_with_content(&skill.name, &skill.content)
+        .map_err(|e| {
+            ApiError::InternalError(format!(
+                "Failed to prepare Git repository for skill {}: {}",
+                skill.name, e
+            ))
+        })?;
     let repo_dir = state.skill_git.repo_path(&skill.name);
     let tag_name = format!("v{}", skill.version);
     let tag_msg = format!("v{}: Approved version", skill.version);
