@@ -672,6 +672,8 @@ pub struct CreateIdentityBody {
     pub avatar_url: Option<String>,
     pub password: Option<String>,
     pub password_hash: Option<String>,
+    /// DEPRECATED: 仅为兼容旧客户端保留，服务端忽略该字段。
+    /// 系统管理员身份只能通过 `system_role_assignments` 授予。
     #[serde(default)]
     pub is_system_admin: bool,
 }
@@ -693,7 +695,6 @@ impl From<CreateIdentityBody> for crate::models::identity::NewIdentity {
             email: body.email,
             avatar_url: body.avatar_url,
             password_hash,
-            is_system_admin: body.is_system_admin,
             metadata: Some(serde_json::json!({})),
         }
     }
@@ -707,6 +708,8 @@ pub struct UpdateIdentityBody {
     pub avatar_url: Option<String>,
     pub password: Option<String>,
     pub status: Option<String>,
+    /// DEPRECATED: 仅为兼容旧客户端保留，服务端忽略该字段且不会写库。
+    /// 系统管理员身份只能通过 `system_role_assignments` 授予/撤销。
     pub is_system_admin: Option<bool>,
     pub metadata: Option<serde_json::Value>,
 }
@@ -724,7 +727,6 @@ impl From<UpdateIdentityBody> for crate::models::identity::IdentityUpdate {
             avatar_url: body.avatar_url,
             password_hash,
             status: body.status.map(|s| s.as_str().into()),
-            is_system_admin: body.is_system_admin,
             metadata: body.metadata,
         }
     }
@@ -1038,6 +1040,7 @@ pub struct UserAdminResponse {
     pub display_name: Option<String>,
     pub email: Option<String>,
     pub avatar_url: Option<String>,
+    /// DEPRECATED: 仅回显历史列值，不参与任何授权判定。
     pub is_system_admin: bool,
     pub status: String,
     pub created_at: chrono::DateTime<chrono::Utc>,

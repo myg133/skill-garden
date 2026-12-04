@@ -32,8 +32,8 @@ impl IdentityRepository {
 
         let identity = sqlx::query_as::<_, IdentityRow>(
             r#"
-            INSERT INTO identities (identity_type, username, display_name, external_id, name, email, avatar_url, password_hash, is_system_admin, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            INSERT INTO identities (identity_type, username, display_name, external_id, name, email, avatar_url, password_hash, metadata)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING id, identity_type, username, display_name, external_id, name, email, avatar_url, password_hash, is_system_admin, status, metadata, created_at, updated_at
             "#,
         )
@@ -45,7 +45,6 @@ impl IdentityRepository {
         .bind(&new_identity.email)
         .bind(&new_identity.avatar_url)
         .bind(&new_identity.password_hash)
-        .bind(new_identity.is_system_admin)
         .bind(&metadata)
         .fetch_one(&self.pool)
         .await
@@ -169,14 +168,13 @@ impl IdentityRepository {
         let avatar_url = update.avatar_url.or(current.avatar_url);
         let password_hash = update.password_hash.or(current.password_hash);
         let status = update.status.unwrap_or(current.status);
-        let is_system_admin = update.is_system_admin.unwrap_or(current.is_system_admin);
         let metadata = update.metadata.unwrap_or(current.metadata);
 
         let identity = sqlx::query_as::<_, IdentityRow>(
             r#"
             UPDATE identities
-            SET name = $1, display_name = $2, email = $3, avatar_url = $4, password_hash = $5, status = $6, is_system_admin = $7, metadata = $8, updated_at = NOW()
-            WHERE id = $9
+            SET name = $1, display_name = $2, email = $3, avatar_url = $4, password_hash = $5, status = $6, metadata = $7, updated_at = NOW()
+            WHERE id = $8
             RETURNING id, identity_type, username, display_name, external_id, name, email, avatar_url, password_hash, is_system_admin, status, metadata, created_at, updated_at
             "#,
         )
@@ -186,7 +184,6 @@ impl IdentityRepository {
         .bind(&avatar_url)
         .bind(&password_hash)
         .bind(status.to_string())
-        .bind(is_system_admin)
         .bind(&metadata)
         .bind(id)
         .fetch_one(&self.pool)
@@ -232,18 +229,6 @@ impl IdentityRepository {
                 .await
                 .map_err(|e| DbError::QueryError(e.to_string()))?;
         Ok(row.0)
-    }
-
-    /// 检查指定身份是否是系统管理员
-    pub async fn is_system_admin(&self, id: Uuid) -> DbResult<bool> {
-        let result: bool =
-            sqlx::query_scalar("SELECT is_system_admin FROM identities WHERE id = $1")
-                .bind(id)
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(|e| DbError::QueryError(e.to_string()))?
-                .unwrap_or(false);
-        Ok(result)
     }
 
     /// 搜索身份（按名字/邮箱/username 模糊匹配）

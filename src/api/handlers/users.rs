@@ -73,11 +73,11 @@ pub async fn user_login_handler(
 
     let tenant_roles = build_tenant_role_infos(&state, &perm_ctx.tenant_roles).await;
 
-    // is_admin: 同时检查 is_system_admin 列、system_role_assignments 和 tenant_admin
-    let is_admin = user.is_system_admin
-        || system_roles
-            .iter()
-            .any(|r| r == "super_admin" || r == "marketplace_admin")
+    // is_admin 只由 system_role_assignments 与 tenant_admin 推导；
+    // identities.is_system_admin 已废弃，不参与授权或展示判定（REQ-022）。
+    let is_admin = system_roles
+        .iter()
+        .any(|r| r == "super_admin" || r == "marketplace_admin")
         || tenant_roles.iter().any(|r| r.role_name == "tenant_admin");
 
     // JWT roles 不再承载管理员凭据：授权决策只依赖 DB（PermissionService）
@@ -180,7 +180,6 @@ pub async fn user_register_handler(
         email: body.email,
         avatar_url: None,
         password_hash: Some(password_hash),
-        is_system_admin: false,
         metadata: None,
     };
 
@@ -197,7 +196,6 @@ pub async fn user_register_handler(
         .await;
 
     // SaaS 模式：创建租户并分配 tenant_admin 角色
-    let mut tenant_roles: Vec<crate::api::models::TenantRoleInfo> = vec![];
     if is_saas {
         if let Some(tenant_name) = &body.tenant_name {
             // 生成租户 slug
@@ -234,14 +232,26 @@ pub async fn user_register_handler(
                 user.username.as_ref().unwrap_or(&user.name),
                 user.id
             );
-
-            tenant_roles.push(crate::api::models::TenantRoleInfo {
-                tenant_id: tenant.id,
-                tenant_name: tenant.name,
-                role_name: "tenant_admin".to_string(),
-            });
         }
     }
+
+    // 与登录一致：is_admin 只由 system_role_assignments 与 tenant_admin 推导；
+    // identities.is_system_admin 已废弃，不参与授权或展示判定（REQ-022）。
+    let perm_ctx = state.permission.build_context(user.id).await.unwrap_or(
+        crate::services::permission::PermissionContext {
+            identity_id: user.id,
+            system_roles: std::collections::HashSet::new(),
+            tenant_roles: Vec::new(),
+            org_roles: Vec::new(),
+            group_roles: Vec::new(),
+        },
+    );
+    let system_roles: Vec<String> = perm_ctx.system_roles.into_iter().collect();
+    let tenant_roles = build_tenant_role_infos(&state, &perm_ctx.tenant_roles).await;
+    let is_admin = system_roles
+        .iter()
+        .any(|r| r == "super_admin" || r == "marketplace_admin")
+        || tenant_roles.iter().any(|r| r.role_name == "tenant_admin");
 
     let token = crate::api::jwt::generate_identity_token(user.id, &["user"], &[])
         .map_err(|e| ApiError::InternalError(format!("{:?}", e)))?;
@@ -259,9 +269,9 @@ pub async fn user_register_handler(
                 email: user.email,
                 avatar_url: user.avatar_url,
                 identity_type: user.identity_type.to_string(),
-                is_admin: true, // SaaS 模式下注册即管理员
+                is_admin,
                 organizations: vec![],
-                system_roles: vec![],
+                system_roles,
                 tenant_roles,
                 created_at: user.created_at,
             },
@@ -463,20 +473,18 @@ pub async fn get_user_me_handler(
             display_name: user.display_name,
             email: user.email,
             avatar_url: user.avatar_url,
-            identity_type: if user.is_system_admin
-                || system_roles
-                    .iter()
-                    .any(|r| r == "super_admin" || r == "marketplace_admin")
+            identity_type: if system_roles
+                .iter()
+                .any(|r| r == "super_admin" || r == "marketplace_admin")
                 || tenant_roles.iter().any(|r| r.role_name == "tenant_admin")
             {
                 "admin".to_string()
             } else {
                 user.identity_type.to_string()
             },
-            is_admin: user.is_system_admin
-                || system_roles
-                    .iter()
-                    .any(|r| r == "super_admin" || r == "marketplace_admin")
+            is_admin: system_roles
+                .iter()
+                .any(|r| r == "super_admin" || r == "marketplace_admin")
                 || tenant_roles.iter().any(|r| r.role_name == "tenant_admin"),
             organizations,
             system_roles,
@@ -569,7 +577,6 @@ pub async fn update_user_me_handler(
         password_hash,
         name: None,
         status: None,
-        is_system_admin: None,
         metadata: None,
     };
 
@@ -616,10 +623,9 @@ pub async fn update_user_me_handler(
             email: user.email,
             avatar_url: user.avatar_url,
             identity_type: user.identity_type.to_string(),
-            is_admin: user.is_system_admin
-                || system_roles
-                    .iter()
-                    .any(|r| r == "super_admin" || r == "marketplace_admin")
+            is_admin: system_roles
+                .iter()
+                .any(|r| r == "super_admin" || r == "marketplace_admin")
                 || tenant_roles.iter().any(|r| r.role_name == "tenant_admin"),
             organizations,
             system_roles,
@@ -774,10 +780,9 @@ pub async fn get_user_by_username_handler(
             email: None,
             avatar_url: user.avatar_url,
             identity_type: user.identity_type.to_string(),
-            is_admin: user.is_system_admin
-                || system_roles
-                    .iter()
-                    .any(|r| r == "super_admin" || r == "marketplace_admin")
+            is_admin: system_roles
+                .iter()
+                .any(|r| r == "super_admin" || r == "marketplace_admin")
                 || tenant_roles.iter().any(|r| r.role_name == "tenant_admin"),
             organizations,
             system_roles,
