@@ -9,14 +9,17 @@ use axum::{
 
 use super::helpers::{require_admin, require_org_member, ApiState};
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_WRITE};
 use crate::services::LicenseService;
 
 pub async fn upload_skill_handler(
     State(state): State<ApiState>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     mut multipart: axum::extract::Multipart,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+    let subject = agent_context.subject.clone();
+
     let mut zip_data: Option<Vec<u8>> = None;
     let mut owner_type = "user".to_string();
     let mut owner_id: Option<uuid::Uuid> = None;
@@ -232,6 +235,8 @@ pub async fn confirm_skill_upload_handler(
     axum::extract::Path((preview_id,)): axum::extract::Path<(String,)>,
     Json(body): Json<crate::api::models::ConfirmUploadBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+
     let subject = agent_context.subject.clone();
     let agent_org_id = agent_context.org_id;
 

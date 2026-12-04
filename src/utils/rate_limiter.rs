@@ -47,9 +47,20 @@ impl RateLimiter {
 
     /// 检查是否允许请求
     pub async fn check(&self, key: &str) -> bool {
+        self.check_with_limit(key, self.config.max_per_window, self.config.window_secs)
+            .await
+    }
+
+    /// 使用调用方提供的限额检查请求（同一实例可服务不同上限的 key）。
+    /// `max_per_window == 0` 表示不限制，直接放行。
+    pub async fn check_with_limit(&self, key: &str, max_per_window: u32, window_secs: u64) -> bool {
+        if max_per_window == 0 {
+            return true;
+        }
+
         let mut entries = self.entries.write().await;
         let now = Utc::now();
-        let window_start = now - Duration::seconds(self.config.window_secs as i64);
+        let window_start = now - Duration::seconds(window_secs as i64);
 
         let entry = entries.entry(key.to_string()).or_insert(RateLimitEntry {
             count: 0,
@@ -62,7 +73,7 @@ impl RateLimiter {
             entry.window_start = now;
         }
 
-        if entry.count < self.config.max_per_window {
+        if entry.count < max_per_window {
             entry.count += 1;
             true
         } else {
@@ -126,6 +137,25 @@ mod tests {
         // 重置后应该可以通过
         limiter.reset("test_key").await;
         assert!(limiter.check("test_key").await);
+    }
+
+    #[tokio::test]
+    async fn test_check_with_limit_zero_unlimited() {
+        let limiter = RateLimiter::new(RateLimitConfig {
+            max_per_window: 1,
+            window_secs: 60,
+        });
+
+        // 0 = 不限制，不受实例默认上限影响
+        for _ in 0..10 {
+            assert!(limiter.check_with_limit("unlimited", 0, 60).await);
+        }
+
+        // 动态上限按调用方传入值独立计数
+        assert!(limiter.check_with_limit("limited", 2, 60).await);
+        assert!(limiter.check_with_limit("limited", 2, 60).await);
+        assert!(!limiter.check_with_limit("limited", 2, 60).await);
+        assert!(limiter.check_with_limit("other", 2, 60).await);
     }
 
     #[tokio::test]
