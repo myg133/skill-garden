@@ -335,16 +335,9 @@ impl McpServer {
             .and_then(|v| v.as_str())
             .ok_or("Missing method")?;
 
-        // Handle notifications (no id) - just return empty success
+        // Handle notifications (no id) - notifications never carry a response.
         if !request.get("id").is_some() {
-            match method {
-                "notifications/initialized" => {
-                    return Ok("{}".to_string());
-                }
-                _ => {
-                    return Err(format!("Unknown notification: {}", method));
-                }
-            }
+            return Ok("{}".to_string());
         }
 
         let id = request.get("id");
@@ -363,12 +356,41 @@ impl McpServer {
         }
 
         let result = match method {
+            "ping" => serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {}
+            }),
+            "resources/list" => serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": { "resources": [] }
+            }),
+            "resources/templates/list" => serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": { "resourceTemplates": [] }
+            }),
+            "prompts/list" => serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": { "prompts": [] }
+            }),
             "initialize" => {
+                let requested = request
+                    .get("params")
+                    .and_then(|v| v.get("protocolVersion"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("2024-11-05");
+                let protocol_version = match requested {
+                    "2024-11-05" | "2025-03-26" | "2025-06-18" => requested,
+                    _ => "2024-11-05",
+                };
                 serde_json::json!({
                     "jsonrpc": "2.0",
                     "id": id,
                     "result": {
-                        "protocolVersion": "2024-11-05",
+                        "protocolVersion": protocol_version,
                         "capabilities": {},
                         "serverInfo": {
                             "name": "skillgarden",
@@ -455,9 +477,14 @@ impl McpServer {
                     "result": call_result
                 })
             }
-            _ => {
-                return Err(format!("Unknown method: {}", method));
-            }
+            _ => serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": -32601,
+                    "message": format!("Method not found: {}", method)
+                }
+            }),
         };
 
         Ok(serde_json::to_string(&result).unwrap_or_default())
