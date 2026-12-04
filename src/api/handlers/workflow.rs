@@ -8,7 +8,8 @@ use axum::{
 };
 
 use super::helpers::{
-    check_skill_perm, check_skill_perm_db, require_marketplace_admin_only, ApiState,
+    check_skill_perm, check_skill_perm_db, reindex_skill, require_marketplace_admin_only,
+    ApiState,
 };
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
@@ -147,6 +148,8 @@ pub async fn publish_skill_handler(
             "Skill status changed concurrently; publish aborted".to_string(),
         ));
     }
+
+    reindex_skill(&state, &skill_id).await;
 
     // 发布已成功，审计失败只告警，不能返回 500 掩盖已生效的状态。
     if let Err(e) = state
@@ -344,6 +347,7 @@ pub async fn admin_unpublish_skill_handler(
             "Only listed marketplace skills can be delisted".to_string(),
         ));
     }
+    reindex_skill(&state, &skill_id).await;
     let pre_visibility = skill
         .pre_marketplace_visibility
         .as_deref()
@@ -485,6 +489,8 @@ pub async fn admin_publish_skill_handler(
             "Skill is already listed or was listed concurrently".to_string(),
         ));
     }
+
+    reindex_skill(&state, &skill_id).await;
 
     // 上架已成功，审计失败只告警。
     if let Err(e) = state

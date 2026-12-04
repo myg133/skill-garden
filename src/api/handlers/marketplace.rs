@@ -8,7 +8,8 @@ use axum::{
 };
 
 use super::helpers::{
-    check_skill_perm_db, require_marketplace_admin, require_marketplace_admin_only, ApiState,
+    check_skill_perm_db, reindex_skill, require_marketplace_admin, require_marketplace_admin_only,
+    ApiState,
 };
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
@@ -59,6 +60,8 @@ pub async fn submit_to_marketplace_handler(
             "Skill is already pending marketplace review or listed".to_string(),
         ));
     }
+
+    reindex_skill(&state, &skill_id).await;
 
     state
         .audit_repo
@@ -115,6 +118,8 @@ pub async fn marketplace_review_approve_handler(
         ));
     }
 
+    reindex_skill(&state, &skill_id).await;
+
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
@@ -169,6 +174,7 @@ pub async fn marketplace_review_reject_handler(
             "Skill is not pending marketplace review".to_string(),
         ));
     }
+    reindex_skill(&state, &skill_id).await;
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
@@ -223,6 +229,8 @@ pub async fn marketplace_relist_handler(
             "Only delisted or unlisted skills can be relisted".to_string(),
         ));
     }
+
+    reindex_skill(&state, &skill_id).await;
 
     state
         .audit_repo
@@ -283,6 +291,8 @@ pub async fn marketplace_delist_handler(
             "Only currently listed skills can be delisted".to_string(),
         ));
     }
+
+    reindex_skill(&state, &skill_id).await;
 
     state
         .audit_repo
@@ -393,6 +403,8 @@ pub async fn request_marketplace_delist_handler(
         ));
     }
 
+    reindex_skill(&state, &skill_id).await;
+
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
@@ -454,6 +466,8 @@ pub async fn marketplace_approve_delist_handler(
         ));
     }
 
+    reindex_skill(&state, &skill_id).await;
+
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
@@ -509,6 +523,8 @@ pub async fn marketplace_reject_delist_handler(
             "Skill is not pending delist review".to_string(),
         ));
     }
+
+    reindex_skill(&state, &skill_id).await;
 
     state
         .audit_repo
@@ -569,12 +585,8 @@ pub async fn marketplace_approve_update_handler(
         ));
     }
 
-    // 鏇存柊鎼滅储绱㈠紩
-    if let Ok(updated) = state.registry.get_skill(&skill_id).await {
-        if let Err(e) = state.search.update_skill(&updated) {
-            tracing::warn!("Failed to update search index for {}: {}", skill_id, e);
-        }
-    }
+    // 更新搜索索引
+    reindex_skill(&state, &skill_id).await;
 
     state
         .audit_repo
@@ -630,6 +642,8 @@ pub async fn marketplace_reject_update_handler(
             "Skill is not pending update review".to_string(),
         ));
     }
+
+    reindex_skill(&state, &skill_id).await;
 
     state
         .audit_repo
@@ -693,6 +707,8 @@ pub async fn cancel_update_handler(
             "Skill is not pending update review".to_string(),
         ));
     }
+
+    reindex_skill(&state, &skill_id).await;
 
     state
         .audit_repo

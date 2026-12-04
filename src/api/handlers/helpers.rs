@@ -116,6 +116,25 @@ pub(crate) async fn check_skill_perm_raw(
     Ok(())
 }
 
+/// 状态/可见性变更成功后，把最新 Skill 文档同步到搜索索引。
+/// 索引失败只告警，不影响已生效的业务状态。
+pub(crate) async fn reindex_skill(state: &ApiState, skill_id: &str) {
+    match state.registry.get_skill(skill_id).await {
+        Ok(skill) => {
+            if let Err(e) = state.search.update_skill(&skill) {
+                tracing::warn!("Failed to update search index for {}: {}", skill_id, e);
+            }
+        }
+        Err(e) => {
+            tracing::warn!(
+                "Failed to reload skill {} for search index: {}",
+                skill_id,
+                e
+            );
+        }
+    }
+}
+
 /// 辅助函数：批量解析 nt_roles 中的租户中的租户名称（避免 ）循环查询）
 pub(crate) async fn build_tenant_role_infos(
     state: &ApiState,
