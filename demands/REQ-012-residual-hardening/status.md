@@ -4,7 +4,7 @@
 |------|---|
 | **REQ** | REQ-012 |
 | **标题** | 残余硬化（P0：上传 panic + 审批一致性） |
-| **状态** | 已验证（已合并，CI 复跑中） |
+| **状态** | P0 已完成；P1 拆分至 REQ-013/014/015 |
 | **创建日期** | 2026-12-04 |
 | **优先级** | P0/P1 |
 | **分配给** | DevReq012 / DevReq012b / QaReq012 / QaReq012b |
@@ -31,7 +31,13 @@
 - 并发 approve：一 200 success、一 200 already approved；refs 未被误删。
 - rollback 接口两次 200，无 `block_on` panic。
 
-## 遗留（P1 / 记录）
+## P1 拆分（并行中）
+
+- REQ-013：License fail-closed + max_users/organizations/skills 配额。
+- REQ-014：评价读取/删除授权、`GET /orgs/:slug`、组织列表分页。
+- REQ-015：MCP 草稿审计/授权对称性、admin dist 内置托管。
+
+## 遗留（记录）
 
 - `publish_skill_handler` / `admin_publish_skill_handler` 仍有“先状态后 git/版本”的顺序问题。
 - annotated tag 在失败恢复时降级为 lightweight。
