@@ -33,6 +33,15 @@ use crate::services::{
 use crate::utils::{cli_token, RateLimiter};
 
 #[allow(dead_code)]
+const MCP_INSTRUCTIONS: &str = "SkillGarden is an enterprise skill marketplace for AI agents.\n\n\
+Discovery is public: skills.list, skills.search, skills.info, skills.versions, and skills.popular work without an API key and return only published marketplace skills.\n\n\
+Authenticated tools require an API key in the Authorization header (Bearer sk_...): skills.create, skills.update, skills.install, session.info, skills.stats, tools.list, tools.execute, tools.platform.execute. If authentication fails, ask the user for an API key; do not probe /openapi.json, /docs, or unrelated directories.\n\n\
+Recommended flow:\n\
+1. Discover with skills.search or skills.list.\n\
+2. Inspect with skills.info and skills.stats.\n\
+3. Install with skills.install; download the signed URL within 300 seconds, extract the tarball, and move the skill directory into the agent skills directory.\n\
+4. Create or update with a complete SKILL.md. Use skills.create for content-only skills, or REST POST /api/v1/skills/upload with a ZIP when supporting files are required.";
+
 pub struct McpServer {
     registry: RegistryService,
     search: SearchService,
@@ -387,8 +396,44 @@ impl McpServer {
             "prompts/list" => serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": id,
-                "result": { "prompts": [] }
+                "result": {
+                    "prompts": serde_json::to_value(Self::prompts()).unwrap_or_default()
+                }
             }),
+            "prompts/get" => {
+                let params = request.get("params");
+                let prompt_name = params
+                    .and_then(|p| p.get("name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let prompt_args: std::collections::HashMap<String, String> = params
+                    .and_then(|p| p.get("arguments"))
+                    .and_then(|v| v.as_object())
+                    .map(|m| {
+                        m.iter()
+                            .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+
+                match build_prompt_messages(prompt_name, &prompt_args) {
+                    Some(messages) => serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "result": {
+                            "messages": serde_json::to_value(messages).unwrap_or_default()
+                        }
+                    }),
+                    None => serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "error": {
+                            "code": -32602,
+                            "message": format!("Unknown prompt: {}", prompt_name)
+                        }
+                    }),
+                }
+            }
             "initialize" => {
                 let requested = request
                     .get("params")
@@ -405,8 +450,10 @@ impl McpServer {
                     "result": {
                         "protocolVersion": protocol_version,
                         "capabilities": {
-                        "tools": {}
-                    },
+                            "tools": {},
+                            "prompts": {}
+                        },
+                        "instructions": MCP_INSTRUCTIONS,
                         "serverInfo": {
                             "name": "skillgarden",
                             "version": env!("CARGO_PKG_VERSION")
@@ -2318,6 +2365,233 @@ token = "{token}"
     }
 }
 
+fn build_prompt_messages(
+    name: &str,
+    args: &std::collections::HashMap<String, String>,
+) -> Option<Vec<PromptMessage>> {
+    let messages = match name {
+        "discover-skill" => {
+            let query = args.get("query").map(|v| v.as_str()).unwrap_or("");
+            let tags = args.get("tags").map(|v| v.as_str()).unwrap_or("");
+
+            let tags_hint = if tags.is_empty() {
+                String::new()
+            } else {
+                format!("\n- 标签过滤: {}", tags)
+            };
+
+            vec![
+                PromptMessage::new_text(
+                    PromptMessageRole::User,
+                    format!(
+                        "## Skill 发现工作流\n\n\
+                    目标：找到最适合下面需求的 Skill。\n\n\
+                    需求描述：{}{}\n\n\
+                    ### 步骤\n\n\
+                    1. 调用 `skills.search` 工具，传入 query 和 tags 参数\n\
+                    2. 查看搜索结果，对候选 Skill 调用 `skills.info` 获取详细信息\n\
+                    3. 对候选 Skill 调用 `skills.stats` 查看质量指标：\n\
+                       - success_rate（成功率，越高越好）\n\
+                       - confidence（置信度，越高越可靠）\n\
+                       - total_evaluations（评估次数，越多越可信）\n\
+                       - avg_duration_ms（平均耗时）\n\
+                    4. 综合 popularity（`skills.popular`）和质量指标，选出最佳候选项\n\
+                    5. 告知用户推荐结果，说明推荐理由",
+                        query, tags_hint
+                    ),
+                ),
+                PromptMessage::new_text(
+                    PromptMessageRole::Assistant,
+                    "我会帮你搜索并评估最合适的 Skill。现在开始执行发现流程。",
+                ),
+            ]
+        }
+
+        "create-skill" => {
+            let skill_name = args
+                .get("skill_name")
+                .map(|v| v.as_str())
+                .unwrap_or("my-skill");
+            let owner_type = args.get("owner_type").map(|v| v.as_str()).unwrap_or("auto");
+
+            vec![PromptMessage::new_text(
+                PromptMessageRole::User,
+                format!(
+                    "## Skill 创建工作流\n\n\
+                    目标：创建一个名为 `{}` 的新 Skill（归属类型：{}）。\n\n\
+                    ### SKILL.md 文件格式\n\n\
+                    ```yaml\n\
+                    ---\n\
+                    name: {}\n\
+                    version: 1.0.0\n\
+                    description: |\n\
+                      （在此处描述 Skill 的功能和用途）\n\
+                    tags:\n\
+                      - 分类标签1\n\
+                      - 分类标签2\n\
+                    author: <你的 Agent ID>\n\
+                    compatibility: \"1.0\"\n\
+                    dependencies: []\n\
+                    tools: []\n\
+                    ---\n\n\
+                    # {} — 使用说明\n\n\
+                    ## 功能\n\
+                    （详细功能描述）\n\n\
+                    ## 用法\n\
+                    （使用示例和参数说明）\n\n\
+                    ## 限制\n\
+                    （已知限制和注意事项）\n\
+                    ```\n\n\
+                    ### 步骤\n\n\
+                    1. 根据上述模板编写 SKILL.md 的 YAML 头部和 Markdown 正文\n\
+                    2. 调用 `skills.create` 工具，传入 name、description（简短描述）、content（完整 SKILL.md 内容）、version、tags、tools 等参数\n\
+                       - 如果当前用户属于某个组织，Skill 将自动归属到该组织并设为 org_visible\n\
+                       - 如果是个人用户，Skill 将为个人所有并设为 private\n\
+                    3. 创建成功后，Skill 进入 draft 状态，可提交审核（submit-review）",
+                    skill_name, owner_type, skill_name, skill_name
+                ),
+            ),
+            PromptMessage::new_text(
+                PromptMessageRole::Assistant,
+                format!("我已了解 SKILL.md 格式。现在帮你创建名为 `{}` 的 Skill。", skill_name),
+            )]
+        }
+
+        "install-skill" => {
+            let skill_id = args.get("skill_id").map(|v| v.as_str()).unwrap_or("");
+
+            vec![PromptMessage::new_text(
+                PromptMessageRole::User,
+                format!(
+                    "## Skill 安装工作流\n\n\
+                    目标：将 `{}` 安装到 Agent 的 Skills 目录中。\n\n\
+                    ### 步骤\n\n\
+                    1. 调用 `skills.install` 工具，传入 skill_id = \"{}\"\n\
+                    2. 从返回结果中获取 download_url 和文件信息（file_count、tarball_size）\n\
+                    3. 下载 tar.gz 压缩包\n\
+                    4. 解压后得到一个以 Skill 名称命名的目录\n\
+                    5. 将该目录**整体移动**到你的 Skills 管理目录中（与 skillgarden/ SKILL.md 同级）\n\
+                    6. 确认目录结构正确：Skills 目录下有该 Skill 的 SKILL.md 及其他资源文件\n\n\
+                    ### 注意\n\
+                    - 下载链接 300 秒内有效，尽快下载\n\
+                    - 解压后的目录结构直接就是 Skill 内容，无需额外嵌套",
+                    skill_id, skill_id
+                ),
+            ),
+            PromptMessage::new_text(
+                PromptMessageRole::Assistant,
+                format!("开始安装 Skill: {}。正在获取下载链接…", skill_id),
+            )]
+        }
+
+        "evaluate-skill-reliability" => {
+            let skill_id = args.get("skill_id").map(|v| v.as_str()).unwrap_or("");
+
+            vec![PromptMessage::new_text(
+                PromptMessageRole::User,
+                format!(
+                    "## Skill 可靠性评估工作流\n\n\
+                    目标：评估 Skill `{}` 的可靠性并给出量化结论。\n\n\
+                    ### 步骤\n\n\
+                    1. 调用 `skills.info` 工具获取 Skill 基本信息（name、version、install_count 等）\n\
+                    2. 调用 `skills.stats` 工具获取加权统计指标\n\
+                    3. 解读关键指标（权重从高到低）：\n\n\
+                       | 指标 | 含义 | 优秀阈值 |\n\
+                       |---|---|---|\n\
+                       | success_rate | 加权成功率（0-1） | ≥ 0.90 |\n\
+                       | confidence | 置信度，评估数据越多越接近真实值 | ≥ 0.80 |\n\
+                       | total_evaluations | 总评估次数 | ≥ 10 |\n\
+                       | unique_agents | 独立 Agent 数 | ≥ 3 |\n\
+                       | avg_duration_ms | 平均执行耗时 | 越低越好 |\n\n\
+                    4. 综合打分：\n\
+                       - 高可靠：success_rate ≥ 0.95 && confidence ≥ 0.85 && total_evaluations ≥ 20\n\
+                       - 中等可靠：success_rate ≥ 0.85 && confidence ≥ 0.70 && total_evaluations ≥ 10\n\
+                       - 谨慎使用：不满足以上条件\n\
+                       - 数据不足：total_evaluations < 5（样本量太小）\n\n\
+                    5. 输出评估结论并给出使用建议",
+                    skill_id
+                ),
+            ),
+            PromptMessage::new_text(
+                PromptMessageRole::Assistant,
+                format!("开始评估 Skill: {} 的可靠性，正在获取数据和统计…", skill_id),
+            )]
+        }
+
+        "generate-skill-template" => {
+            let skill_name = args
+                .get("skill_name")
+                .map(|v| v.as_str())
+                .unwrap_or("my-skill");
+
+            let template = format!(
+                "---\n\
+                name: {}\n\
+                version: 1.0.0\n\
+                description: |\n\
+                  （在此处用 1-3 句话描述 Skill 的功能和使用场景）\n\
+                tags:\n\
+                  - 示例标签\n\
+                author: <Agent ID>\n\
+                compatibility: \"1.0\"\n\
+                dependencies: []\n\
+                tools: []\n\
+                ---\n\n\
+                # {} — 使用说明\n\n\
+                ## 功能概述\n\n\
+                （描述这个 Skill 解决什么问题）\n\n\
+                ## 使用方法\n\n\
+                （描述 Agent 应如何调用和利用这个 Skill）\n\n\
+                ### 前置条件\n\n\
+                - （列出需要的依赖、环境或权限）\n\n\
+                ### 输入\n\n\
+                - （参数名）：（描述）\n\n\
+                ### 输出\n\n\
+                - （输出格式说明）\n\n\
+                ## 示例\n\n\
+                ```\n\
+                （提供 1-2 个实际使用示例）\n\
+                ```\n\n\
+                ## 注意事项\n\n\
+                - （已知限制和边界条件）\n\n\
+                ## 参考\n\n\
+                - （相关的文档链接或参考资料）",
+                skill_name, skill_name
+            );
+
+            vec![PromptMessage::new_text(
+                PromptMessageRole::User,
+                format!(
+                    "## Skill 模板生成\n\n\
+                    以下是 `{}` 的 SKILL.md 标准模板，请根据实际需求填充内容后，调用 `skills.create` 工具创建。\n\n\
+                    ### 填充指南\n\n\
+                    - `name`：必须使用 kebab-case 格式，全小写英文，用连字符分隔\n\
+                    - `description`：前端 YAML 的 description 是简短摘要（1-2 行），正文中可以展开详述\n\
+                    - `tags`：选择 2-5 个分类标签，建议从已有热门 Skill 的标签中参考\n\
+                    - `tools`：如果 Skill 依赖特定工具，在此列出工具名称\n\
+                    - 正文部分用清晰的标题和段落，方便 Agent 解析和行为决策\n\n\
+                    ```yaml\n\
+                    {}\n\
+                    ```\n\n\
+                    ### 后续步骤\n\n\
+                    1. 补充模板中的占位内容\n\
+                    2. 调用 `skills.create` 工具提交\n\
+                    3. Skill 创建后默认为 draft 状态，需要时可调用 submit-review 提交审核",
+                    skill_name, template
+                ),
+            ),
+            PromptMessage::new_text(
+                PromptMessageRole::Assistant,
+                format!("已为你生成 `{}` 的 SKILL.md 模板。请逐一填充占位内容后创建。", skill_name),
+            )]
+        }
+
+        _ => return None,
+    };
+
+    Some(messages)
+}
+
 impl ServerHandler for McpServer {
     fn get_info(&self) -> ServerInfo {
         let capabilities = ServerCapabilities::builder().enable_prompts().build();
@@ -2326,7 +2600,7 @@ impl ServerHandler for McpServer {
                 "skillgarden",
                 env!("CARGO_PKG_VERSION"),
             ))
-            .with_instructions("Enterprise Skills Sharing Platform for AI Agents")
+            .with_instructions(MCP_INSTRUCTIONS)
     }
 
     async fn list_tools(
@@ -2410,218 +2684,16 @@ impl ServerHandler for McpServer {
         request: GetPromptRequestParams,
         _context: rmcp::service::RequestContext<RoleServer>,
     ) -> Result<GetPromptResult, rmcp::ErrorData> {
-        let args = request.arguments.unwrap_or_default();
+        let args: std::collections::HashMap<String, String> = request
+            .arguments
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
+            .collect();
 
-        let messages = match request.name.as_str() {
-            "discover-skill" => {
-                let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
-                let tags = args.get("tags").and_then(|v| v.as_str()).unwrap_or("");
-
-                let tags_hint = if tags.is_empty() {
-                    String::new()
-                } else {
-                    format!("\n- 标签过滤: {}", tags)
-                };
-
-                vec![PromptMessage::new_text(
-                    PromptMessageRole::User,
-                    format!(
-                        "## Skill 发现工作流\n\n\
-                        目标：找到最适合下面需求的 Skill。\n\n\
-                        需求描述：{}{}\n\n\
-                        ### 步骤\n\n\
-                        1. 调用 `skills.search` 工具，传入 query 和 tags 参数\n\
-                        2. 查看搜索结果，对候选 Skill 调用 `skills.info` 获取详细信息\n\
-                        3. 对候选 Skill 调用 `skills.stats` 查看质量指标：\n\
-                           - success_rate（成功率，越高越好）\n\
-                           - confidence（置信度，越高越可靠）\n\
-                           - total_evaluations（评估次数，越多越可信）\n\
-                           - avg_duration_ms（平均耗时）\n\
-                        4. 综合 popularity（`skills.popular`）和质量指标，选出最佳候选项\n\
-                        5. 告知用户推荐结果，说明推荐理由",
-                        query, tags_hint
-                    ),
-                ),
-                PromptMessage::new_text(
-                    PromptMessageRole::Assistant,
-                    "我会帮你搜索并评估最合适的 Skill。现在开始执行发现流程。",
-                )]
-            }
-
-            "create-skill" => {
-                let skill_name = args.get("skill_name").and_then(|v| v.as_str()).unwrap_or("my-skill");
-                let owner_type = args.get("owner_type").and_then(|v| v.as_str()).unwrap_or("auto");
-
-                vec![PromptMessage::new_text(
-                    PromptMessageRole::User,
-                    format!(
-                        "## Skill 创建工作流\n\n\
-                        目标：创建一个名为 `{}` 的新 Skill（归属类型：{}）。\n\n\
-                        ### SKILL.md 文件格式\n\n\
-                        ```yaml\n\
-                        ---\n\
-                        name: {}\n\
-                        version: 1.0.0\n\
-                        description: |\n\
-                          （在此处描述 Skill 的功能和用途）\n\
-                        tags:\n\
-                          - 分类标签1\n\
-                          - 分类标签2\n\
-                        author: <你的 Agent ID>\n\
-                        compatibility: \"1.0\"\n\
-                        dependencies: []\n\
-                        tools: []\n\
-                        ---\n\n\
-                        # {} — 使用说明\n\n\
-                        ## 功能\n\
-                        （详细功能描述）\n\n\
-                        ## 用法\n\
-                        （使用示例和参数说明）\n\n\
-                        ## 限制\n\
-                        （已知限制和注意事项）\n\
-                        ```\n\n\
-                        ### 步骤\n\n\
-                        1. 根据上述模板编写 SKILL.md 的 YAML 头部和 Markdown 正文\n\
-                        2. 调用 `skills.create` 工具，传入 name、description（简短描述）、content（完整 SKILL.md 内容）、version、tags、tools 等参数\n\
-                           - 如果当前用户属于某个组织，Skill 将自动归属到该组织并设为 org_visible\n\
-                           - 如果是个人用户，Skill 将为个人所有并设为 private\n\
-                        3. 创建成功后，Skill 进入 draft 状态，可提交审核（submit-review）",
-                        skill_name, owner_type, skill_name, skill_name
-                    ),
-                ),
-                PromptMessage::new_text(
-                    PromptMessageRole::Assistant,
-                    format!("我已了解 SKILL.md 格式。现在帮你创建名为 `{}` 的 Skill。", skill_name),
-                )]
-            }
-
-            "install-skill" => {
-                let skill_id = args.get("skill_id").and_then(|v| v.as_str()).unwrap_or("");
-
-                vec![PromptMessage::new_text(
-                    PromptMessageRole::User,
-                    format!(
-                        "## Skill 安装工作流\n\n\
-                        目标：将 `{}` 安装到 Agent 的 Skills 目录中。\n\n\
-                        ### 步骤\n\n\
-                        1. 调用 `skills.install` 工具，传入 skill_id = \"{}\"\n\
-                        2. 从返回结果中获取 download_url 和文件信息（file_count、tarball_size）\n\
-                        3. 下载 tar.gz 压缩包\n\
-                        4. 解压后得到一个以 Skill 名称命名的目录\n\
-                        5. 将该目录**整体移动**到你的 Skills 管理目录中（与 skillgarden/ SKILL.md 同级）\n\
-                        6. 确认目录结构正确：Skills 目录下有该 Skill 的 SKILL.md 及其他资源文件\n\n\
-                        ### 注意\n\
-                        - 下载链接 300 秒内有效，尽快下载\n\
-                        - 解压后的目录结构直接就是 Skill 内容，无需额外嵌套",
-                        skill_id, skill_id
-                    ),
-                ),
-                PromptMessage::new_text(
-                    PromptMessageRole::Assistant,
-                    format!("开始安装 Skill: {}。正在获取下载链接…", skill_id),
-                )]
-            }
-
-            "evaluate-skill-reliability" => {
-                let skill_id = args.get("skill_id").and_then(|v| v.as_str()).unwrap_or("");
-
-                vec![PromptMessage::new_text(
-                    PromptMessageRole::User,
-                    format!(
-                        "## Skill 可靠性评估工作流\n\n\
-                        目标：评估 Skill `{}` 的可靠性并给出量化结论。\n\n\
-                        ### 步骤\n\n\
-                        1. 调用 `skills.info` 工具获取 Skill 基本信息（name、version、install_count 等）\n\
-                        2. 调用 `skills.stats` 工具获取加权统计指标\n\
-                        3. 解读关键指标（权重从高到低）：\n\n\
-                           | 指标 | 含义 | 优秀阈值 |\n\
-                           |---|---|---|\n\
-                           | success_rate | 加权成功率（0-1） | ≥ 0.90 |\n\
-                           | confidence | 置信度，评估数据越多越接近真实值 | ≥ 0.80 |\n\
-                           | total_evaluations | 总评估次数 | ≥ 10 |\n\
-                           | unique_agents | 独立 Agent 数 | ≥ 3 |\n\
-                           | avg_duration_ms | 平均执行耗时 | 越低越好 |\n\n\
-                        4. 综合打分：\n\
-                           - 高可靠：success_rate ≥ 0.95 && confidence ≥ 0.85 && total_evaluations ≥ 20\n\
-                           - 中等可靠：success_rate ≥ 0.85 && confidence ≥ 0.70 && total_evaluations ≥ 10\n\
-                           - 谨慎使用：不满足以上条件\n\
-                           - 数据不足：total_evaluations < 5（样本量太小）\n\n\
-                        5. 输出评估结论并给出使用建议",
-                        skill_id
-                    ),
-                ),
-                PromptMessage::new_text(
-                    PromptMessageRole::Assistant,
-                    format!("开始评估 Skill: {} 的可靠性，正在获取数据和统计…", skill_id),
-                )]
-            }
-
-            "generate-skill-template" => {
-                let skill_name = args.get("skill_name").and_then(|v| v.as_str()).unwrap_or("my-skill");
-
-                let template = format!(
-                    "---\n\
-                    name: {}\n\
-                    version: 1.0.0\n\
-                    description: |\n\
-                      （在此处用 1-3 句话描述 Skill 的功能和使用场景）\n\
-                    tags:\n\
-                      - 示例标签\n\
-                    author: <Agent ID>\n\
-                    compatibility: \"1.0\"\n\
-                    dependencies: []\n\
-                    tools: []\n\
-                    ---\n\n\
-                    # {} — 使用说明\n\n\
-                    ## 功能概述\n\n\
-                    （描述这个 Skill 解决什么问题）\n\n\
-                    ## 使用方法\n\n\
-                    （描述 Agent 应如何调用和利用这个 Skill）\n\n\
-                    ### 前置条件\n\n\
-                    - （列出需要的依赖、环境或权限）\n\n\
-                    ### 输入\n\n\
-                    - （参数名）：（描述）\n\n\
-                    ### 输出\n\n\
-                    - （输出格式说明）\n\n\
-                    ## 示例\n\n\
-                    ```\n\
-                    （提供 1-2 个实际使用示例）\n\
-                    ```\n\n\
-                    ## 注意事项\n\n\
-                    - （已知限制和边界条件）\n\n\
-                    ## 参考\n\n\
-                    - （相关的文档链接或参考资料）",
-                    skill_name, skill_name
-                );
-
-                vec![PromptMessage::new_text(
-                    PromptMessageRole::User,
-                    format!(
-                        "## Skill 模板生成\n\n\
-                        以下是 `{}` 的 SKILL.md 标准模板，请根据实际需求填充内容后，调用 `skills.create` 工具创建。\n\n\
-                        ### 填充指南\n\n\
-                        - `name`：必须使用 kebab-case 格式，全小写英文，用连字符分隔\n\
-                        - `description`：前端 YAML 的 description 是简短摘要（1-2 行），正文中可以展开详述\n\
-                        - `tags`：选择 2-5 个分类标签，建议从已有热门 Skill 的标签中参考\n\
-                        - `tools`：如果 Skill 依赖特定工具，在此列出工具名称\n\
-                        - 正文部分用清晰的标题和段落，方便 Agent 解析和行为决策\n\n\
-                        ```yaml\n\
-                        {}\n\
-                        ```\n\n\
-                        ### 后续步骤\n\n\
-                        1. 补充模板中的占位内容\n\
-                        2. 调用 `skills.create` 工具提交\n\
-                        3. Skill 创建后默认为 draft 状态，需要时可调用 submit-review 提交审核",
-                        skill_name, template
-                    ),
-                ),
-                PromptMessage::new_text(
-                    PromptMessageRole::Assistant,
-                    format!("已为你生成 `{}` 的 SKILL.md 模板。请逐一填充占位内容后创建。", skill_name),
-                )]
-            }
-
-            _ => {
+        let messages = match build_prompt_messages(&request.name, &args) {
+            Some(messages) => messages,
+            None => {
                 return Err(rmcp::ErrorData::invalid_request(
                     format!(
                         "Unknown prompt: {}. Available prompts: discover-skill, create-skill, install-skill, evaluate-skill-reliability, generate-skill-template",
