@@ -4,6 +4,7 @@
   import { auth, selectedNav } from '../stores/auth.js';
   import { filterNavRoutesByRole } from '../config/nav-routes.js';
   import Icon from './Icon.svelte';
+  import TenantSwitcher from './TenantSwitcher.svelte';
 
   import { hasPermission, permissionStore, isSuperAdmin, isTenantAdmin, isOrgAdmin } from '../stores/permission.js';
 
@@ -189,6 +190,10 @@
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
     </svg>
   </button>
+
+  {#if !sidebarCollapsed}
+    <TenantSwitcher />
+  {/if}
 
   <!-- Navigation -->
   <nav class="flex-1 py-5 px-3 overflow-y-auto">

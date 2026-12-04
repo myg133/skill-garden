@@ -8,6 +8,7 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import { selectedTenant as tenantContext } from '../stores/tenant.js';
 
   const ACT = ACTIONS.Tenants;
   let tenants = [];
@@ -29,6 +30,9 @@
   let tenantOrgs = [];
   let tenantAdmins = [];
   let loadingDetail = false;
+  $: visibleTenants = $tenantContext?.id
+    ? tenants.filter(t => t.id === $tenantContext.id)
+    : tenants;
 
   // ===== 自助申请模式状态 =====
   let isSaasApprovalMode = false;
@@ -285,7 +289,7 @@
     <LoadingSpinner />
   {:else if error}
     <div class="bg-rose-50 border border-rose-100 text-rose-600 px-5 py-4 rounded-2xl text-sm font-medium">{error}</div>
-  {:else if tenants.length === 0}
+  {:else if visibleTenants.length === 0}
     <div class="bg-white rounded-xl border border-gray-200 shadow-card">
       <EmptyState message={$_('tenants.noTenants')}>
         {#if hasPermission(ACT.create)}
@@ -300,7 +304,7 @@
     </div>
   {:else}
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-      {#each tenants as tenant (tenant.id)}
+      {#each visibleTenants as tenant (tenant.id)}
         <div class="group bg-white rounded-xl border border-gray-200 p-5 card card-interactive">
           <div class="flex items-start gap-4">
             <div class="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white text-sm flex-shrink-0 group-hover:scale-105 transition-transform duration-300">

@@ -64,7 +64,9 @@
     "expandSidebar": "展开侧边栏",
     "collapseSidebar": "收起侧边栏",
     "members": "成员",
-    "usersAndPermissions": "用户与权限"
+    "usersAndPermissions": "用户与权限",
+    "currentTenant": "当前租户",
+    "allTenants": "全部租户"
   },
   "common": {
     "search": "搜索",

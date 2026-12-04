@@ -1,4 +1,4 @@
-<script>
+﻿<script>
   import { onMount } from 'svelte';
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
@@ -7,6 +7,7 @@
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import Icon from '../components/Icon.svelte';
   import { _ } from 'svelte-i18n';
+  import { selectedTenant, selectTenant } from '../stores/tenant.js';
 
   export let id = null;
 
@@ -44,6 +45,9 @@
       // 加载租户详情
       const tenantRes = await api.getTenant(tenantId);
       tenant = tenantRes.data || tenantRes;
+      if (tenant && $selectedTenant?.id !== tenant.id) {
+        selectTenant(tenant);
+      }
 
       // 加载关联组织
       const orgsRes = await api.listOrganizations({ tenant_id: tenantId, limit: 100 });

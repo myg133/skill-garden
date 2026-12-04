@@ -8,6 +8,7 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import { selectedTenant } from '../stores/tenant.js';
 
   const ACT = ACTIONS.Organizations;
   let organizations = [];
@@ -19,6 +20,8 @@
   let newOrgName = '';
   let newOrgTenantId = '';
   let creating = false;
+  let mounted = false;
+  let lastTenantId = null;
 
   // 角色判断
   $: isSystemAdmin = hasSystemRole('super_admin') || hasSystemRole('marketplace_admin');
@@ -29,6 +32,15 @@
   function orgRoleColor(role) {
     const c = { owner: 'bg-amber-100 text-amber-700', admin: 'bg-blue-100 text-blue-700', reviewer: 'bg-purple-100 text-purple-700', developer: 'bg-emerald-100 text-emerald-700', member: 'bg-gray-100 text-gray-600' };
     return c[role] || 'bg-gray-100 text-gray-600';
+  }
+
+  $: {
+    const tenantId = $selectedTenant?.id || '';
+    if (tenantId !== lastTenantId) {
+      lastTenantId = tenantId;
+      tenantFilter = tenantId;
+      if (mounted) loadOrganizations();
+    }
   }
 
   onMount(async () => {
@@ -48,6 +60,8 @@
       // 静默失败
     }
   }
+
+  onMount(() => { mounted = true; });
 
   async function loadOrganizations() {
     loading = true;

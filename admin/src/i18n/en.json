@@ -64,7 +64,9 @@
     "expandSidebar": "Expand sidebar",
     "collapseSidebar": "Collapse sidebar",
     "members": "Members",
-    "usersAndPermissions": "Users & Permissions"
+    "usersAndPermissions": "Users & Permissions",
+    "currentTenant": "Tenant",
+    "allTenants": "All tenants"
   },
   "common": {
     "search": "Search",
