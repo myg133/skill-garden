@@ -66,6 +66,7 @@ pub async fn upload_skill_handler(
             &state.skill_repo,
             &state.version_repo,
         )
+        .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
 
     // Audit log

@@ -158,6 +158,21 @@ impl VersionRepository {
         }))
     }
 
+    /// 删除指定版本的记录（审批失败回滚清理用）
+    pub async fn delete_by_name_and_version(
+        &self,
+        skill_name: &str,
+        version: &str,
+    ) -> DbResult<()> {
+        sqlx::query("DELETE FROM skill_versions WHERE skill_name = $1 AND version = $2")
+            .bind(skill_name)
+            .bind(version)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(())
+    }
+
     pub async fn get_latest_version(&self, skill_name: &str) -> DbResult<Option<String>> {
         let row: Option<(String,)> = sqlx::query_as(
             r#"SELECT version FROM skill_versions WHERE skill_name = $1 ORDER BY created_at DESC LIMIT 1"#,

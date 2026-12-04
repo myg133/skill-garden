@@ -219,6 +219,7 @@ pub async fn rollback_skill_handler(
     let result = state
         .skill_git
         .rollback_version_commit_only(&skill_name, &body.version, identity_id, &version_repo)
+        .await
         .map_err(|e| match e {
             crate::models::error::AppError::SkillNotFound(_) => ApiError::NotFound(format!(
                 "Version {} not found for skill {}",
@@ -557,49 +558,73 @@ pub async fn approve_skill_handler(
 
     let reviewer_id = identity_id;
 
-    skill_repo
+    // 一致性顺序：先 Git tag，再 skill_versions，最后置 approved。
+    // 任一步失败都回滚之前的副作用，避免状态已 approved 但 Git/版本记录缺失。
+    let repo_dir = state.skill_git.repo_path(&skill.name);
+    let tag_name = format!("v{}", skill.version);
+    let tag_msg = format!("v{}: Approved version", skill.version);
+
+    state
+        .skill_git
+        .git_tag_approved(&repo_dir, &tag_name, &tag_msg)
+        .map_err(|e| ApiError::InternalError(format!("Failed to tag version: {}", e)))?;
+
+    // 统计文件数和总大小（从 git repo 统计）
+    let (file_count, total_size_bytes) = state
+        .registry
+        .count_skill_files(&repo_dir)
+        .unwrap_or((0, 0));
+
+    use crate::db::repositories::version::{NewSkillVersion, VersionRepository};
+    let version_repo = VersionRepository::new(state.agent_repo.pool().clone());
+    if let Err(e) = version_repo
+        .create(NewSkillVersion {
+            skill_name: skill.name.clone(),
+            version: skill.version.clone(),
+            git_commit_hash: None,
+            git_tag: Some(tag_name.clone()),
+            changelog: Some(tag_msg),
+            file_count: file_count as i32,
+            total_size_bytes: total_size_bytes as i64,
+            uploaded_by: reviewer_id,
+            git_remote_url: None,
+        })
+        .await
+    {
+        // 回滚刚打的 tag，状态保持 pending_review
+        state.skill_git.delete_tag(&repo_dir, &tag_name);
+        return Err(ApiError::InternalError(format!(
+            "Failed to record version: {}",
+            e
+        )));
+    }
+
+    // 生成 tarball（尽力而为，缺少 tarball 不影响审批结果）
+    let _ = state
+        .skill_git
+        .generate_release_tarball(&skill.name, &skill.version);
+
+    // 最后置 approved；失败则清理 tag 与刚写入的版本记录
+    if let Err(e) = skill_repo
         .update_status(&skill_id, "approved", reviewer_id, None)
         .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to approve skill: {}", e)))?;
-
-    // Git tag + version_repo 写入 + tarball 生成
     {
-        let repo_dir = state.skill_git.repo_path(&skill.name);
-        let tag_name = format!("v{}", skill.version);
-        let tag_msg = format!("v{}: Approved version", skill.version);
-
-        state
-            .skill_git
-            .git_tag_approved(&repo_dir, &tag_name, &tag_msg)
-            .map_err(|e| ApiError::InternalError(format!("Failed to tag version: {}", e)))?;
-
-        // 统计文件数和总大小（从 git repo 统计）
-        let (file_count, total_size_bytes) = state
-            .registry
-            .count_skill_files(&repo_dir)
-            .unwrap_or((0, 0));
-
-        use crate::db::repositories::version::{NewSkillVersion, VersionRepository};
-        let version_repo = VersionRepository::new(state.agent_repo.pool().clone());
-        version_repo
-            .create(NewSkillVersion {
-                skill_name: skill.name.clone(),
-                version: skill.version.clone(),
-                git_commit_hash: None,
-                git_tag: Some(tag_name),
-                changelog: Some(tag_msg),
-                file_count: file_count as i32,
-                total_size_bytes: total_size_bytes as i64,
-                uploaded_by: reviewer_id,
-                git_remote_url: None,
-            })
+        state.skill_git.delete_tag(&repo_dir, &tag_name);
+        if let Err(delete_err) = version_repo
+            .delete_by_name_and_version(&skill.name, &skill.version)
             .await
-            .map_err(|e| ApiError::InternalError(format!("Failed to record version: {}", e)))?;
-
-        // 生成 tarball
-        let _ = state
-            .skill_git
-            .generate_release_tarball(&skill.name, &skill.version);
+        {
+            tracing::warn!(
+                "Failed to delete version record {}/{}: {}",
+                skill.name,
+                skill.version,
+                delete_err
+            );
+        }
+        return Err(ApiError::BadRequest(format!(
+            "Failed to approve skill: {}",
+            e
+        )));
     }
 
     state
