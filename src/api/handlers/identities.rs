@@ -39,6 +39,11 @@ pub async fn create_identity_handler(
 ) -> Result<impl IntoResponse, ApiError> {
     require_super_admin(&state, &agent_context).await?;
 
+    if body.is_system_admin {
+        tracing::warn!(
+            "Ignoring deprecated is_system_admin on identity create; use system_role_assignments"
+        );
+    }
     let new_identity: crate::models::identity::NewIdentity = body.into();
 
     // 检查 License 用户配额（仅当配置了 License 文件时生效，且仅统计 user 类型）
@@ -90,6 +95,12 @@ pub async fn update_identity_handler(
     Json(body): Json<crate::api::models::UpdateIdentityBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     require_super_admin(&state, &agent_context).await?;
+    if body.is_system_admin.is_some() {
+        tracing::warn!(
+            identity_id = %id,
+            "Ignoring deprecated is_system_admin on identity update; use system_role_assignments"
+        );
+    }
     let identity = state
         .identity
         .update(id, body.into())

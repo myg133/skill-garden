@@ -339,7 +339,6 @@ impl AppState {
             role_permission_repo,
             group_perm_override_repo.clone(),
             group_repo_for_perm,
-            identity_repo.clone(),
         );
 
         Ok(Self {

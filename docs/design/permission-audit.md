@@ -39,9 +39,16 @@ System → Tenant → Organization → [Group - 暂不处理]
 
 ### 1.2 遗留字段
 
-- `identities.is_system_admin`: 旧系统管理员标记（`bool`），已被 `system_role_assignments` 取代
+- `identities.is_system_admin`（**DEPRECATED**，迁移 045 已加注释）: 旧系统管理员标记（`bool`），仅保留为历史展示字段。授权判定**只**由 `system_role_assignments` 决定；身份创建/更新接口忽略该字段，更新不写列，后续迁移将删除。
 - `roles` 表 (迁移 014): 旧角色表，已被 `role_permissions` 表取代
 - `permissions` 表 (迁移 014): 旧权限码 (`skill:approve`, `skill:publish` 等)，部分与新版权限码不兼容
+
+### 1.3 系统管理员的唯一判定来源
+
+- 系统管理员身份**只**由 `system_role_assignments` 表决定：`super_admin` / `marketplace_admin`（`marketplace_reviewer` 为市场审核角色）。
+- 登录接口 `/api/v1/users/login` 与用户接口返回的 `is_admin` 只由 system roles 与 `tenant_admin` 推导，**不读取** `identities.is_system_admin`。
+- `POST/PUT /api/v1/admin/identities` 中请求体的 `is_system_admin` 字段已废弃：服务端忽略该字段（仅记录告警日志），创建不再写列，更新不会修改列。
+- 修改 `identities.is_system_admin` 不会影响任何授权结果；所有访问控制都经由 `PermissionService` 查询角色分配表。
 
 ---
 
@@ -254,7 +261,7 @@ org owner/admin:     拥有组织内所有权限，可上架 Skill 到 marketpla
 
 **核心逻辑**:
 
-- 有**任意管理角色**（system 角色 / tenant 角色 / org 角色 / `is_system_admin`）→ 进入 **Admin Layout**
+- 有**任意管理角色**（system 角色 / tenant 角色 / org 角色）→ 进入 **Admin Layout**（`is_system_admin` 已废弃，不参与判定）
 - 无任何管理角色 → 进入 **User Layout**
 - Admin Layout 内按 `hasPermission()` 过滤导航组和 tab
 - **marketplace_admin / marketplace_reviewer** 在 Admin Layout 中仅看到 Content 相关 tab（Marketplace、Skills、Review），不显示 Organizations、System 等组
@@ -774,7 +781,7 @@ tenant_admin 使用与组织成员相同的 **组织切换器**（见 4.1.1）�
 |---|------|----------|
 | **L1** | 旧权限码残留 | migration 清理 `permissions` 表中未使用的行 |
 | **L2** | `roles` 表未使用 | 保留但标记 deprecated |
-| **L3** | `is_system_admin` 与 system_role_assignments 并存 | 兼容读取但不写入 |
+| **L3** | `is_system_admin` 与 system_role_assignments 并存 | ✅ 已解决（REQ-022）：该列 DEPRECATED，授权只查 system_role_assignments；创建/更新接口忽略该字段 |
 
 ### 7.4 多角色叠加场景
 

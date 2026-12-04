@@ -20,6 +20,9 @@ pub struct Identity {
     /// 永不出现在 API 响应中；仅供登录/鉴权代码读取结构体字段
     #[serde(skip_serializing)]
     pub password_hash: Option<String>,
+    /// DEPRECATED: 旧系统管理员标记，仅为兼容保留的只读展示字段。
+    /// 授权与登录/用户响应的 `is_admin` 只由 `system_role_assignments`
+    /// 与租户角色推导，绝不读取本字段（REQ-022）。
     pub is_system_admin: bool,
     pub status: IdentityStatus,
     pub metadata: serde_json::Value,
@@ -118,8 +121,6 @@ pub struct NewIdentity {
     pub avatar_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub password_hash: Option<String>,
-    #[serde(default)]
-    pub is_system_admin: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<serde_json::Value>,
 }
@@ -138,8 +139,6 @@ pub struct IdentityUpdate {
     pub password_hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<IdentityStatus>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_system_admin: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<serde_json::Value>,
 }

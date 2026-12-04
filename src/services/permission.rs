@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::db::repositories::group::GroupRepository;
 use crate::db::repositories::{
-    GroupPermissionOverrideRepository, IdentityRepository, OrgMembershipRepository,
-    RolePermissionRepository, SystemRoleAssignmentRepository, TenantRoleAssignmentRepository,
+    GroupPermissionOverrideRepository, OrgMembershipRepository, RolePermissionRepository,
+    SystemRoleAssignmentRepository, TenantRoleAssignmentRepository,
 };
 use crate::models::error::AppError;
 use crate::models::org_membership::OrgRole;
@@ -74,7 +74,6 @@ pub struct PermissionService {
     role_permission_repo: RolePermissionRepository,
     group_perm_override_repo: GroupPermissionOverrideRepository,
     group_repo: GroupRepository,
-    identity_repo: IdentityRepository,
     /// build_context 结果缓存（TTL=5秒），减少高频权限查询的 DB 负载
     context_cache: Arc<Mutex<std::collections::HashMap<Uuid, ContextCacheEntry>>>,
 }
@@ -95,7 +94,6 @@ impl PermissionService {
         role_permission_repo: RolePermissionRepository,
         group_perm_override_repo: GroupPermissionOverrideRepository,
         group_repo: GroupRepository,
-        identity_repo: IdentityRepository,
     ) -> Self {
         Self {
             system_role_repo,
@@ -104,7 +102,6 @@ impl PermissionService {
             role_permission_repo,
             group_perm_override_repo,
             group_repo,
-            identity_repo,
             context_cache: Arc::new(Mutex::new(std::collections::HashMap::new())),
         }
     }
@@ -200,14 +197,6 @@ impl PermissionService {
             .filter(|a| a.role_name == "tenant_admin")
             .map(|a| a.tenant_id)
             .collect())
-    }
-
-    /// 检查身份是否为系统管理员（通过 identities.is_system_admin 字段）
-    pub async fn is_system_admin(&self, identity_id: Uuid) -> Result<bool, AppError> {
-        self.identity_repo
-            .is_system_admin(identity_id)
-            .await
-            .map_err(|e| AppError::InternalError(e.to_string()))
     }
 
     /// 检查用户是否是指定组织的成员
