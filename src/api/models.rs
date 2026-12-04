@@ -39,8 +39,15 @@ pub struct ListSkillsQuery {
     pub org_id: Option<Uuid>,
     /// 按 marketplace_status 过滤（如 "listed", "pending_review"）
     pub marketplace_status: Option<String>,
+    /// 按租户过滤（仅该租户下组织拥有的 Skill）
+    pub tenant_id: Option<Uuid>,
     /// 仅个人 Skill（scope=personal）
     pub scope_personal: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TenantScopeQuery {
+    pub tenant_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]

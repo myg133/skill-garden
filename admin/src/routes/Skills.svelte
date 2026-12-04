@@ -8,6 +8,7 @@
   import { hasPermission, permissionStore, isAnyAdmin } from '../stores/permission.js';
   import { ACTIONS } from '../config/actions.js';
   import { selectedOrg, isPersonalSpace } from '../stores/org.js';
+  import { selectedTenant } from '../stores/tenant.js';
 
   $: skillLinkBase = ($isAdmin || ($permissionStore.loaded && (isAnyAdmin() || ($permissionStore.orgRoles || []).length > 0))) ? '/skills' : '/user/skills';
   const ACT = ACTIONS.Skills;
@@ -155,6 +156,7 @@
       const params = { page, page_size: pageSize };
       if (keyword.trim()) params.keyword = keyword.trim();
       if (tagFilter) params.tag = tagFilter;
+      if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
 
       // Phase 5-6: Apply context-aware filters
       const isAdminUser = $isAdmin || isSuperAdmin;
@@ -199,7 +201,7 @@
 
   async function loadMarketStats() {
     try {
-      const stats = await api.marketplaceStats();
+      const stats = await api.marketplaceStats($selectedTenant?.id ? { tenant_id: $selectedTenant.id } : {});
       marketStats = {
         listed: stats.listed || 0,
         pending: stats.pending_review || 0,
@@ -669,7 +671,11 @@
         {#if isMarketplaceRole}
           {$_('skills.marketplaceDescription')}
         {:else if $isAdmin || isSuperAdmin}
-          {$_('skills.adminDescription')}
+          {#if $selectedTenant?.id}
+            {$_('skills.tenantDescription', { values: { tenant: $selectedTenant.name } })}
+          {:else}
+            {$_('skills.adminDescription')}
+          {/if}
         {:else if inPersonalSpace}
           {$_('skills.personalDescription')}
         {:else if currentOrgId}

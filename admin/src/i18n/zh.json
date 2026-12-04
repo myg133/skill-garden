@@ -535,7 +535,8 @@
       "groupLabel": "分组",
       "orgLabel": "组织",
       "tenantLabel": "租户"
-    }
+    },
+    "tenantDescription": "{tenant} 租户下的技能"
   },
   "identities": {
     "title": "身份",

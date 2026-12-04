@@ -984,60 +984,43 @@ pub async fn cancel_update_handler(
 pub async fn marketplace_stats_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
+    Query(query): Query<crate::api::models::TenantScopeQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
 
     let pool = state.agent_repo.pool();
+    let tenant_id = query.tenant_id;
 
-    let listed = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM skills WHERE marketplace_status = 'listed'",
-    )
+    // 可选租户过滤：只统计该租户下组织拥有的 Skill。
+    let scope = r#"($1::uuid IS NULL OR (owner_type = 'organization' AND owner_id IN (SELECT id FROM organizations WHERE tenant_id = $1)))"#;
+
+    let metrics = sqlx::query_as::<_, (i64, i64, i64, i64, i64, i64)>(&format!(
+        r#"SELECT
+            COUNT(*) FILTER (WHERE marketplace_status = 'listed'),
+            COUNT(*) FILTER (WHERE marketplace_status = 'pending_review'),
+            COUNT(*) FILTER (WHERE marketplace_status = 'pending_update'),
+            COUNT(*) FILTER (WHERE marketplace_status = 'pending_delist'),
+            COUNT(*) FILTER (WHERE marketplace_status = 'listed' AND created_at >= date_trunc('month', NOW())),
+            COALESCE(SUM(install_count) FILTER (WHERE marketplace_status = 'listed'), 0)
+        FROM skills WHERE {}"#,
+        scope
+    ))
+    .bind(tenant_id)
     .fetch_one(pool)
     .await
-    .unwrap_or(0);
+    .unwrap_or((0, 0, 0, 0, 0, 0));
 
-    let pending_review = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM skills WHERE marketplace_status = 'pending_review'",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
-
-    let pending_update = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM skills WHERE marketplace_status = 'pending_update'",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
-
-    let pending_delist = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM skills WHERE marketplace_status = 'pending_delist'",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
-
-    // 本月新增（listed 且 created_at 在本月）
-    let new_this_month = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM skills WHERE marketplace_status = 'listed' AND created_at >= date_trunc('month', NOW())",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
-
-    // 总安装次数（listed 的 skill）
-    let total_installs = sqlx::query_scalar::<_, i64>(
-        "SELECT COALESCE(SUM(install_count), 0) FROM skills WHERE marketplace_status = 'listed'",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
+    let (listed, pending_review, pending_update, pending_delist, new_this_month, total_installs) =
+        metrics;
 
     // 按 marketplace_status 计数（NULL 归一为 "none"）
-    let status_rows = sqlx::query_as::<_, (String, i64)>(
-        "SELECT COALESCE(marketplace_status, 'none') AS status, COUNT(*) FROM skills GROUP BY 1 ORDER BY 1",
-    )
+    let status_rows = sqlx::query_as::<_, (String, i64)>(&format!(
+        r#"SELECT COALESCE(marketplace_status, 'none') AS status, COUNT(*)
+           FROM skills WHERE {} GROUP BY 1 ORDER BY 1"#,
+        scope
+    ))
+    .bind(tenant_id)
     .fetch_all(pool)
     .await
     .unwrap_or_default();
@@ -1047,9 +1030,14 @@ pub async fn marketplace_stats_handler(
     }
 
     // 近 7 天状态迁移数
-    let transitions_last_7d = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM skill_state_transitions WHERE created_at >= NOW() - INTERVAL '7 days'",
-    )
+    let transitions_last_7d = sqlx::query_scalar::<_, i64>(&format!(
+        r#"SELECT COUNT(*)
+           FROM skill_state_transitions t
+           JOIN skills s ON s.id = t.skill_id
+           WHERE t.created_at >= NOW() - INTERVAL '7 days' AND {}"#,
+        scope
+    ))
+    .bind(tenant_id)
     .fetch_one(pool)
     .await
     .unwrap_or(0);
@@ -1063,7 +1051,6 @@ pub async fn marketplace_stats_handler(
             "pending_delist": pending_delist,
             "new_this_month": new_this_month,
             "total_installs": total_installs,
-            // 新增字段（向后兼容：原有字段保持不变）
             "status_counts": status_counts,
             "transitions_last_7d": transitions_last_7d,
         })),

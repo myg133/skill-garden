@@ -3,6 +3,7 @@
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
   import { permissionStore } from '../stores/permission.js';
+  import { selectedTenant } from '../stores/tenant.js';
   import { getQuickActionsForRole, ROLE_SUPER_ADMIN } from '../config/nav-routes.js';
   import StatCard from '../components/StatCard.svelte';
   import AuditTable from '../components/AuditTable.svelte';
@@ -21,9 +22,10 @@
 
   onMount(async () => {
     try {
+      const tenantParams = $selectedTenant?.id ? { tenant_id: $selectedTenant.id } : {};
       const [skillsRes, countsRes, sandboxRes] = await Promise.all([
-        api.listSkills({ page_size: 1 }),
-        api.listSkills({ page_size: 200 }),
+        api.listSkills({ page_size: 1, ...tenantParams }),
+        api.listSkills({ page_size: 200, ...tenantParams }),
         api.getSandboxHealth().catch(() => null)
       ]);
 

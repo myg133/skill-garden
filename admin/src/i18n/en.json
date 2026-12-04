@@ -535,7 +535,8 @@
       "groupLabel": "Group",
       "orgLabel": "Organization",
       "tenantLabel": "Tenant"
-    }
+    },
+    "tenantDescription": "Skills in {tenant}"
   },
   "identities": {
     "title": "Identities",

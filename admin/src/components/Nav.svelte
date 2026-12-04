@@ -5,6 +5,7 @@
   import { filterNavRoutesByRole } from '../config/nav-routes.js';
   import Icon from './Icon.svelte';
   import TenantSwitcher from './TenantSwitcher.svelte';
+  import { selectedTenant } from '../stores/tenant.js';
 
   import { hasPermission, permissionStore, isSuperAdmin, isTenantAdmin, isOrgAdmin } from '../stores/permission.js';
 
@@ -105,7 +106,9 @@
         // 再按权限过滤每个组内的菜单项
         return roleFiltered
           .map(g => ({ ...g, children: g.tabs.filter(c => canSee(c, $permissionStore)) }))
-          .filter(g => g.children.length > 0);
+          .filter(g => g.children.length > 0)
+          // 已进入具体租户后，租户列表入口由顶部选择器承担
+          .filter(g => !(g.key === 'tenants' && $selectedTenant?.id));
       })()
     : [];
 

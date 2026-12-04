@@ -927,8 +927,9 @@ export const api = {
     return request(`/skills/${skillId}/cancel-update`, { method: 'POST' });
   },
 
-  marketplaceStats() {
-    return request('/admin/marketplace/stats');
+  marketplaceStats(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/admin/marketplace/stats${qs ? `?${qs}` : ''}`);
   },
 
   // Sandbox

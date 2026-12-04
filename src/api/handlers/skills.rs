@@ -28,6 +28,21 @@ pub async fn list_skills_handler(
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
+    // 租户上下文：仅保留该租户下组织拥有的 Skill
+    let tenant_org_ids: Option<Vec<uuid::Uuid>> = match query.tenant_id {
+        Some(tenant_id) => Some(
+            state
+                .organization
+                .list_orgs_by_tenant(tenant_id, 10_000, 0)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?
+                .into_iter()
+                .map(|org| org.id)
+                .collect(),
+        ),
+        None => None,
+    };
+
     // 先按查询 scope 收窄（个人空间/组织/市场状态），再统一做读取可见性判定
     let scoped: Vec<_> = if let Some(org_id) = query.org_id {
         // Org member view: only skills owned by this org
@@ -58,6 +73,18 @@ pub async fn list_skills_handler(
             .collect()
     } else {
         skills
+    };
+
+    let scoped: Vec<_> = if let Some(org_ids) = tenant_org_ids {
+        scoped
+            .into_iter()
+            .filter(|s| {
+                s.owner_type == "organization"
+                    && s.owner_id.map(|id| org_ids.contains(&id)).unwrap_or(false)
+            })
+            .collect()
+    } else {
+        scoped
     };
 
     // 统一读取可见性：与 MCP/DETAIL 共用同一判定，过滤后再分页
