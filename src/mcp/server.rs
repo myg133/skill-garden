@@ -171,6 +171,19 @@ impl McpServer {
         Ok((ctx, org_id))
     }
 
+    /// 无需 API Key 即可调用的只读市场工具。
+    fn is_public_tool(tool: &str) -> bool {
+        matches!(
+            tool,
+            "health_check"
+                | "skills.search"
+                | "skills.list"
+                | "skills.info"
+                | "skills.versions"
+                | "skills.popular"
+        )
+    }
+
     /// MCP 工具所需的 API Key scope；未列出的工具不做 scope 限制。
     fn required_scope(tool: &str) -> Option<&'static str> {
         match tool {
@@ -524,8 +537,8 @@ impl McpServer {
             .into_iter()
             .collect::<std::collections::HashMap<_, _>>();
 
-        // All tools (except health_check) require API Key authentication
-        if name != "health_check" && agent_ctx.is_none() {
+        // 市场只读工具允许匿名访问；写入/身份/安装类工具仍需 API Key。
+        if !Self::is_public_tool(name) && agent_ctx.is_none() {
             let err = Self::json_error(
                 "Authentication required. Use Authorization: Bearer <api_key> (sk_xxx) header."
                     .to_string(),
