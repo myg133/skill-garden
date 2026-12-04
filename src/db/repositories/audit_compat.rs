@@ -64,6 +64,17 @@ impl AuditRepositoryCompat {
     ///   and store agent_id in details
     /// - `resource_id` (String) → `resource_id` (UUID) if parseable, else stored in `details._resource_id_str`
     pub async fn create(&self, new_log: NewAuditLog) -> DbResult<AuditLog> {
+        self.create_scoped(new_log, None, None).await
+    }
+
+    /// Same as [`create`](Self::create), but records the tenant/organization
+    /// scope when the caller can derive it from the affected resource.
+    pub async fn create_scoped(
+        &self,
+        new_log: NewAuditLog,
+        tenant_id: Option<Uuid>,
+        organization_id: Option<Uuid>,
+    ) -> DbResult<AuditLog> {
         let mut details = new_log.details;
 
         // Try to parse agent_id as identity_id UUID
@@ -105,8 +116,8 @@ impl AuditRepositoryCompat {
         }
 
         let request = CreateAuditLogRequest {
-            tenant_id: None,
-            organization_id: None,
+            tenant_id,
+            organization_id,
             identity_id,
             action: new_log.action,
             resource_type: Some(new_log.resource_type),

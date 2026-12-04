@@ -1026,7 +1026,35 @@ impl McpServer {
                                         )
                                         .await
                                     {
-                                        Ok(true) => {}
+                                        Ok(true) => {
+                                            if let Err(e) = self
+                                                .skill_repo
+                                                .record_transition(
+                                                    &crate::db::repositories::skill::NewStateTransition {
+                                                        skill_id: id.to_string(),
+                                                        from_status: Some(skill.status.clone()),
+                                                        to_status: Some(skill.status.clone()),
+                                                        market_from: skill
+                                                            .marketplace_status
+                                                            .clone(),
+                                                        market_to: Some(
+                                                            "pending_update".to_string(),
+                                                        ),
+                                                        action: "marketplace_update_submitted"
+                                                            .to_string(),
+                                                        actor_id: Some(identity_id),
+                                                        reason: None,
+                                                    },
+                                                )
+                                                .await
+                                            {
+                                                tracing::warn!(
+                                                    "Failed to record transition for {}: {}",
+                                                    id,
+                                                    e
+                                                );
+                                            }
+                                        }
                                         Ok(false) => {
                                             return serde_json::to_value(&Self::json_error(
                                                 "Skill is no longer listed or pending update review"
@@ -1042,9 +1070,26 @@ impl McpServer {
                                         }
                                     }
 
+                                    let (tenant_id, organization_id) =
+                                        if skill.owner_type == "organization" {
+                                            match skill.owner_id {
+                                                Some(org_id) => {
+                                                    match self.organization.get_org(org_id).await {
+                                                        Ok(org) => (org.tenant_id, Some(org.id)),
+                                                        Err(_) => (None, Some(org_id)),
+                                                    }
+                                                }
+                                                None => (None, None),
+                                            }
+                                        } else {
+                                            (None, None)
+                                        };
+
                                     self.audit
-                                        .write_entry(
+                                        .write_entry_scoped(
                                             identity_id,
+                                            tenant_id,
+                                            organization_id,
                                             "marketplace_update_submitted",
                                             "skill",
                                             Uuid::parse_str(id).ok(),
@@ -1121,15 +1166,9 @@ impl McpServer {
 
                             match self.registry.get_skill_files(id, identity, api_key).await {
                                 Ok(result) => {
-                                    // 递增安装计数
-                                    if let Err(e) = self.registry.increment_install_count(id).await
-                                    {
-                                        tracing::warn!(
-                                            "Failed to increment install count for {}: {}",
-                                            id,
-                                            e
-                                        );
-                                    }
+                                    // 安装计数不在 MCP 侧递增：token 由本次调用生成，
+                                    // 实际产物在 REST 下载 handler 消费 token 时计数一次
+                                    // （见 api/handlers/download.rs），避免 MCP + REST 重复计数。
                                     Self::json_success(
                                         serde_json::to_value(result).unwrap_or_default(),
                                     )

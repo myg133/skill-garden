@@ -1003,6 +1003,12 @@ pub struct MarketplaceQuery {
     pub offset: Option<i64>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ListTransitionsQuery {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
 /// Create skill under organization
 
 #[derive(Debug, Deserialize)]

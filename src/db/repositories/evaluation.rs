@@ -51,10 +51,22 @@ impl EvaluationRepository {
     pub async fn create(&self, new_eval: NewEvaluation) -> DbResult<Evaluation> {
         let id = Uuid::new_v4();
 
+        // tenant/organization 直接从 Skill 归属推导（组织 Skill 才有值）：
+        // personal Skill 保持 NULL，组织 Skill 取 owner_id + organizations.tenant_id。
         let row = sqlx::query_as::<_, EvaluationRow>(
             r#"
-            INSERT INTO evaluations (id, skill_id, agent_id, success, duration_ms, error_type, tags)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO evaluations (
+                id, skill_id, agent_id, success, duration_ms, error_type, tags,
+                organization_id, tenant_id
+            )
+            VALUES (
+                $1, $2, $3, $4, $5, $6, $7,
+                (SELECT s.owner_id FROM skills s
+                 WHERE s.id = $2 AND s.owner_type = 'organization'),
+                (SELECT o.tenant_id FROM skills s
+                 JOIN organizations o ON o.id = s.owner_id
+                 WHERE s.id = $2 AND s.owner_type = 'organization')
+            )
             RETURNING id, skill_id, agent_id, success, duration_ms, error_type, tags, timestamp
             "#,
         )

@@ -186,6 +186,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "045_comment_is_system_admin",
         include_str!("migrations/045_comment_is_system_admin.sql"),
     ),
+    (
+        "046_governance_backfill",
+        include_str!("migrations/046_governance_backfill.sql"),
+    ),
 ];
 
 /// Split SQL statements by semicolons, filtering out empty statements and comments.

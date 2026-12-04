@@ -8,7 +8,8 @@ use axum::{
 };
 
 use super::helpers::{
-    check_skill_perm, check_skill_perm_db, reindex_skill, require_marketplace_admin_only, ApiState,
+    check_skill_perm, check_skill_perm_db, record_transition, reindex_skill,
+    require_marketplace_admin_only, resolve_skill_scope, ApiState,
 };
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_WRITE};
@@ -48,15 +49,36 @@ pub async fn submit_review_skill_handler(
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to submit skill for review: {}", e)))?;
 
+    let (tenant_id, organization_id) =
+        resolve_skill_scope(&state, &skill.owner_type, skill.owner_id).await;
+    record_transition(
+        &state,
+        crate::db::repositories::skill::NewStateTransition {
+            skill_id: skill_id.clone(),
+            from_status: Some(skill.status.clone()),
+            to_status: Some("pending_review".to_string()),
+            market_from: skill.marketplace_status.clone(),
+            market_to: skill.marketplace_status.clone(),
+            action: "submit_review".to_string(),
+            actor_id: identity_id,
+            reason: body.comment.clone(),
+        },
+    )
+    .await;
+
     state
         .audit_repo
-        .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
-            action: "skill_submitted_for_review".to_string(),
-            resource_type: "skill".to_string(),
-            resource_id: Some(skill_id.clone()),
-            details: serde_json::json!({"comment": body.comment}),
-        })
+        .create_scoped(
+            crate::db::repositories::audit::NewAuditLog {
+                agent_id: Some(subject),
+                action: "skill_submitted_for_review".to_string(),
+                resource_type: "skill".to_string(),
+                resource_id: Some(skill_id.clone()),
+                details: serde_json::json!({"comment": body.comment}),
+            },
+            tenant_id,
+            organization_id,
+        )
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
@@ -154,19 +176,40 @@ pub async fn publish_skill_handler(
 
     reindex_skill(&state, &skill_id).await;
 
+    let (tenant_id, organization_id) =
+        resolve_skill_scope(&state, &skill.owner_type, skill.owner_id).await;
+    record_transition(
+        &state,
+        crate::db::repositories::skill::NewStateTransition {
+            skill_id: skill_id.clone(),
+            from_status: Some("approved".to_string()),
+            to_status: Some("published".to_string()),
+            market_from: skill.marketplace_status.clone(),
+            market_to: skill.marketplace_status.clone(),
+            action: "publish".to_string(),
+            actor_id: identity_id,
+            reason: None,
+        },
+    )
+    .await;
+
     // 发布已成功，审计失败只告警，不能返回 500 掩盖已生效的状态。
     if let Err(e) = state
         .audit_repo
-        .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
-            action: "skill_published".to_string(),
-            resource_type: "skill".to_string(),
-            resource_id: Some(skill_id.clone()),
-            details: serde_json::json!({
-                "scope": body.scope,
-                "visibility": visibility
-            }),
-        })
+        .create_scoped(
+            crate::db::repositories::audit::NewAuditLog {
+                agent_id: Some(subject),
+                action: "skill_published".to_string(),
+                resource_type: "skill".to_string(),
+                resource_id: Some(skill_id.clone()),
+                details: serde_json::json!({
+                    "scope": body.scope,
+                    "visibility": visibility
+                }),
+            },
+            tenant_id,
+            organization_id,
+        )
         .await
     {
         tracing::warn!("Failed to write publish audit log for {}: {}", skill_id, e);
@@ -358,20 +401,41 @@ pub async fn admin_unpublish_skill_handler(
         .as_deref()
         .unwrap_or("private");
 
+    let (tenant_id, organization_id) =
+        resolve_skill_scope(&state, &skill.owner_type, skill.owner_id).await;
+    record_transition(
+        &state,
+        crate::db::repositories::skill::NewStateTransition {
+            skill_id: skill_id.clone(),
+            from_status: Some(skill.status.clone()),
+            to_status: Some(skill.status.clone()),
+            market_from: skill.marketplace_status.clone(),
+            market_to: Some("delisted".to_string()),
+            action: "admin_unpublish".to_string(),
+            actor_id: agent_context.identity_id,
+            reason: None,
+        },
+    )
+    .await;
+
     state
         .audit_repo
-        .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(agent_context.subject),
-            action: "skill_unpublished".to_string(),
-            resource_type: "skill".to_string(),
-            resource_id: Some(skill_id.clone()),
-            details: serde_json::json!({
-                "skill_name": skill.name,
-                "previous_marketplace_status": "listed",
-                "new_marketplace_status": "delisted",
-                "restored_visibility": pre_visibility,
-            }),
-        })
+        .create_scoped(
+            crate::db::repositories::audit::NewAuditLog {
+                agent_id: Some(agent_context.subject),
+                action: "skill_unpublished".to_string(),
+                resource_type: "skill".to_string(),
+                resource_id: Some(skill_id.clone()),
+                details: serde_json::json!({
+                    "skill_name": skill.name,
+                    "previous_marketplace_status": "listed",
+                    "new_marketplace_status": "delisted",
+                    "restored_visibility": pre_visibility,
+                }),
+            },
+            tenant_id,
+            organization_id,
+        )
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
@@ -498,20 +562,41 @@ pub async fn admin_publish_skill_handler(
 
     reindex_skill(&state, &skill_id).await;
 
+    let (tenant_id, organization_id) =
+        resolve_skill_scope(&state, &skill.owner_type, skill.owner_id).await;
+    record_transition(
+        &state,
+        crate::db::repositories::skill::NewStateTransition {
+            skill_id: skill_id.clone(),
+            from_status: Some(skill.status.clone()),
+            to_status: Some("published".to_string()),
+            market_from: skill.marketplace_status.clone(),
+            market_to: Some("listed".to_string()),
+            action: "admin_publish".to_string(),
+            actor_id: agent_context.identity_id,
+            reason: None,
+        },
+    )
+    .await;
+
     // 上架已成功，审计失败只告警。
     if let Err(e) = state
         .audit_repo
-        .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(agent_context.subject),
-            action: "skill_admin_published".to_string(),
-            resource_type: "skill".to_string(),
-            resource_id: Some(skill_id.clone()),
-            details: serde_json::json!({
-                "skill_name": skill.name,
-                "previous_marketplace_status": skill.marketplace_status,
-                "new_marketplace_status": "listed",
-            }),
-        })
+        .create_scoped(
+            crate::db::repositories::audit::NewAuditLog {
+                agent_id: Some(agent_context.subject),
+                action: "skill_admin_published".to_string(),
+                resource_type: "skill".to_string(),
+                resource_id: Some(skill_id.clone()),
+                details: serde_json::json!({
+                    "skill_name": skill.name,
+                    "previous_marketplace_status": skill.marketplace_status,
+                    "new_marketplace_status": "listed",
+                }),
+            },
+            tenant_id,
+            organization_id,
+        )
         .await
     {
         tracing::warn!(
@@ -707,15 +792,36 @@ pub async fn approve_skill_handler(
         }
     }
 
+    let (tenant_id, organization_id) =
+        resolve_skill_scope(&state, &skill.owner_type, skill.owner_id).await;
+    record_transition(
+        &state,
+        crate::db::repositories::skill::NewStateTransition {
+            skill_id: skill_id.clone(),
+            from_status: Some("pending_review".to_string()),
+            to_status: Some("approved".to_string()),
+            market_from: skill.marketplace_status.clone(),
+            market_to: skill.marketplace_status.clone(),
+            action: "skill_approved".to_string(),
+            actor_id: identity_id,
+            reason: None,
+        },
+    )
+    .await;
+
     state
         .audit_repo
-        .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
-            action: "skill_reviewed".to_string(),
-            resource_type: "skill".to_string(),
-            resource_id: Some(skill_id.clone()),
-            details: serde_json::json!({"action": "approved"}),
-        })
+        .create_scoped(
+            crate::db::repositories::audit::NewAuditLog {
+                agent_id: Some(subject),
+                action: "skill_reviewed".to_string(),
+                resource_type: "skill".to_string(),
+                resource_id: Some(skill_id.clone()),
+                details: serde_json::json!({"action": "approved"}),
+            },
+            tenant_id,
+            organization_id,
+        )
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
@@ -780,15 +886,36 @@ pub async fn reject_skill_handler(
         }
     }
 
+    let (tenant_id, organization_id) =
+        resolve_skill_scope(&state, &skill.owner_type, skill.owner_id).await;
+    record_transition(
+        &state,
+        crate::db::repositories::skill::NewStateTransition {
+            skill_id: skill_id.clone(),
+            from_status: Some("pending_review".to_string()),
+            to_status: Some("rejected".to_string()),
+            market_from: skill.marketplace_status.clone(),
+            market_to: skill.marketplace_status.clone(),
+            action: "skill_rejected".to_string(),
+            actor_id: identity_id,
+            reason: body.reason.clone(),
+        },
+    )
+    .await;
+
     state
         .audit_repo
-        .create(crate::db::repositories::audit::NewAuditLog {
-            agent_id: Some(subject),
-            action: "skill_reviewed".to_string(),
-            resource_type: "skill".to_string(),
-            resource_id: Some(skill_id.clone()),
-            details: serde_json::json!({"action": "rejected", "reason": body.reason}),
-        })
+        .create_scoped(
+            crate::db::repositories::audit::NewAuditLog {
+                agent_id: Some(subject),
+                action: "skill_reviewed".to_string(),
+                resource_type: "skill".to_string(),
+                resource_id: Some(skill_id.clone()),
+                details: serde_json::json!({"action": "rejected", "reason": body.reason}),
+            },
+            tenant_id,
+            organization_id,
+        )
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
