@@ -26,6 +26,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio_stream::StreamExt;
+use tower::ServiceExt;
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use uuid::Uuid;
@@ -51,6 +52,44 @@ async fn request_logging_middleware(req: Request, next: Next) -> Response {
 
     tracing::info!("{} {} {} {}ms", method, uri, status.as_u16(), latency_ms);
     response
+}
+
+/// 解析 Admin SPA 构建产物目录，默认 ./admin/dist。
+///
+/// `AION_HIVE_ADMIN_DIST` 为空或纯空白时视为显式关闭静态托管并返回 `None`，
+/// 避免空相对路径被解析为 CWD 而误托管仓库根目录。相对路径按 CWD 解析。
+fn admin_dist_path() -> Option<PathBuf> {
+    let configured = match std::env::var("AION_HIVE_ADMIN_DIST") {
+        Ok(raw) if raw.trim().is_empty() => return None,
+        Ok(raw) => raw,
+        Err(_) => "admin/dist".to_string(),
+    };
+    let path = PathBuf::from(configured.trim());
+    if path.is_absolute() {
+        Some(path)
+    } else {
+        Some(
+            std::env::current_dir()
+                .unwrap_or_else(|_| PathBuf::from("."))
+                .join(path),
+        )
+    }
+}
+
+/// API / MCP / SSE / 健康检查前缀不得回退到 SPA 的 index.html
+fn is_reserved_route(path: &str) -> bool {
+    ["/api", "/mcp", "/sse", "/health"]
+        .iter()
+        .any(|prefix| path == *prefix || path.starts_with(&format!("{}/", prefix)))
+}
+
+fn api_not_found_response() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "application/json")],
+        r#"{"error":"Not found"}"#,
+    )
+        .into_response()
 }
 
 async fn mcp_handler(
@@ -248,6 +287,7 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
         sandbox,
         state.api_key.clone(),
         state.identity.clone(),
+        state.audit.clone(),
         state.permission.clone(),
         state.download_token_repo.clone(),
         PathBuf::from("cli-dist"),
@@ -328,14 +368,46 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
 
     let api_router = create_api_router(app_state.clone());
 
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/health", get(health_handler))
         .route("/mcp", post(mcp_handler))
         .route("/sse", get(sse_handler))
         .route("/sse/:session_id", post(sse_message_handler))
         .merge(api_router)
-        .layer(middleware::from_fn(request_logging_middleware))
         .with_state(app_state);
+
+    // 仅当目录存在且包含 index.html 时才托管 Admin SPA；未匹配的 API 前缀仍返回 JSON 404
+    match admin_dist_path() {
+        Some(admin_dist) if admin_dist.is_dir() && admin_dist.join("index.html").is_file() => {
+            info!("Serving admin SPA from {}", admin_dist.display());
+            let index = admin_dist.join("index.html");
+            let serve_dir = tower_http::services::ServeDir::new(admin_dist)
+                .fallback(tower_http::services::ServeFile::new(index));
+            app = app.fallback_service(tower::service_fn(move |req: Request| {
+                let serve_dir = serve_dir.clone();
+                async move {
+                    if is_reserved_route(req.uri().path()) {
+                        return Ok::<_, std::convert::Infallible>(api_not_found_response());
+                    }
+                    match serve_dir.oneshot(req).await {
+                        Ok(response) => Ok(response.into_response()),
+                        Err(never) => match never {},
+                    }
+                }
+            }));
+        }
+        Some(admin_dist) => {
+            tracing::warn!(
+                "Admin SPA not hosted: {} does not exist or lacks index.html (static hosting skipped)",
+                admin_dist.display()
+            );
+        }
+        None => {
+            info!("Admin SPA not hosted: AION_HIVE_ADMIN_DIST is empty (static hosting disabled)");
+        }
+    }
+
+    let app = app.layer(middleware::from_fn(request_logging_middleware));
 
     let addr = format!("0.0.0.0:{}", port);
     info!("Starting HTTP server on http://{}", addr);

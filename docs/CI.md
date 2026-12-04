@@ -101,6 +101,11 @@ PostgreSQL 与已启动的 server。
   `pkg-config libssl-dev`，执行 `bash scripts/ci.sh --full`。
 - `frontend`：ubuntu-latest + Node 20（npm 缓存），执行
   `npm ci && npm run check:nav && npm run build`（工作目录 `admin/`）。
+- Admin 构建产物位于 `admin/dist`。`server` 启动时仅当该目录存在**且包含
+  `index.html`** 时才托管 SPA（`/`、静态资源、history fallback 到
+  `index.html`）；可用 `AION_HIVE_ADMIN_DIST` 指定其他目录（相对路径按 CWD
+  解析），目录缺失则打印 warn 并跳过，不影响 API/MCP 行为。该变量为空或纯
+  空白时视为显式关闭静态托管，绝不会因空串托管 CWD。
 
 触发条件：push 到 `develop` / `main`、所有 pull request、手动
 `workflow_dispatch`。当前仓库尚未接入 GitHub Actions 服务；推送后需在仓库

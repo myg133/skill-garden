@@ -17,12 +17,14 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use crate::api::jwt::{agent_context_from_identity, is_api_key_format, verify_token, AgentContext};
+use crate::api::jwt::{
+    agent_context_from_identity, is_api_key_format, verify_token, AgentContext, AuthSource,
+};
 use crate::db::repositories::download_token::DownloadTokenRepository;
 use crate::db::repositories::skill::SkillRepository;
 use crate::models::evaluation::{ErrorType, EvalTag};
 use crate::models::skill::NewSkill;
-use crate::services::admin::{ApiKeyService, IdentityService};
+use crate::services::admin::{ApiKeyService, AuditService, IdentityService};
 use crate::services::{
     EvaluatorService, OrgToolService, OrganizationService, PermissionService, RegistryService,
     SandboxService, SearchScope, SearchService, SessionService, SkillAction, ToolRouterService,
@@ -41,6 +43,7 @@ pub struct McpServer {
     agent_context: Option<AgentContext>,
     api_key: ApiKeyService,
     identity: IdentityService,
+    audit: AuditService,
     permission: PermissionService,
     download_token_repo: DownloadTokenRepository,
     organization: OrganizationService,
@@ -62,6 +65,7 @@ impl McpServer {
         sandbox: SandboxService,
         api_key: ApiKeyService,
         identity: IdentityService,
+        audit: AuditService,
         permission: PermissionService,
         download_token_repo: DownloadTokenRepository,
         cli_dir: std::path::PathBuf,
@@ -83,6 +87,7 @@ impl McpServer {
             agent_context,
             api_key,
             identity,
+            audit,
             permission,
             download_token_repo,
             cli_dir,
@@ -787,25 +792,44 @@ impl McpServer {
                                     }
                                 };
                                 let api_key_org = Self::api_key_org_id(agent_ctx);
+                                // 仅 API Key 认证（RegisteredAgent / 旧 agent）受组织作用域硬门槛约束
+                                let is_api_key_auth = matches!(
+                                    agent_ctx.map(|c| &c.auth_source),
+                                    Some(AuthSource::RegisteredAgent | AuthSource::LegacyAgent)
+                                );
+                                // 市场管理员与 REST 一致：可更新任意 Skill
+                                // （super_admin / marketplace_admin / marketplace_reviewer）
+                                let is_marketplace_admin = self
+                                    .permission
+                                    .has_any_system_role(
+                                        identity_id,
+                                        &[
+                                            "super_admin",
+                                            "marketplace_admin",
+                                            "marketplace_reviewer",
+                                        ],
+                                    )
+                                    .await
+                                    .unwrap_or(false);
 
-                                // API Key 作用域：个人 key 只能操作个人 Skill，组织 key 只能操作该组织 Skill
-                                let key_scope_ok = match api_key_org {
-                                    Some(key_org_id) => {
-                                        skill.owner_type == "organization"
-                                            && skill.owner_id == Some(key_org_id)
+                                if !is_marketplace_admin {
+                                    // API Key 作用域：组织 key 只能操作该组织 Skill；
+                                    // 个人 key（api_key_org 为空）不在此直接拒绝，交由权限检查判定
+                                    if is_api_key_auth {
+                                        if let Some(key_org_id) = api_key_org {
+                                            if skill.owner_type != "organization"
+                                                || skill.owner_id != Some(key_org_id)
+                                            {
+                                                return serde_json::to_value(&Self::json_error(
+                                                    format!(
+                                                        "Access denied: you cannot update skill {}",
+                                                        id
+                                                    ),
+                                                ))
+                                                .unwrap_or_default();
+                                            }
+                                        }
                                     }
-                                    None => {
-                                        skill.owner_type == "user"
-                                            && (skill.owner_id == Some(identity_id)
-                                                || skill.author_identity_id == Some(identity_id))
-                                    }
-                                };
-                                if !key_scope_ok {
-                                    return serde_json::to_value(&Self::json_error(format!(
-                                        "Access denied: you cannot update skill {}",
-                                        id
-                                    )))
-                                    .unwrap_or_default();
                                 }
 
                                 // 组织 Skill 解析所属租户，用于 tenant_admin 判定
@@ -840,32 +864,34 @@ impl McpServer {
                                     crate::models::skill_policy::Visibility::Shared => "shared",
                                 };
 
-                                if let Err(reason) = self
-                                    .permission
-                                    .check_skill_permission(
-                                        identity_id,
-                                        &skill.owner_type,
-                                        skill.owner_id,
-                                        skill.author_identity_id,
-                                        &skill.status,
-                                        visibility,
-                                        skill.marketplace_status.as_deref(),
-                                        skill_tenant_id,
-                                        SkillAction::Update,
-                                    )
-                                    .await
-                                {
-                                    tracing::warn!(
-                                        identity_id = %identity_id,
-                                        skill_id = id,
-                                        reason = %reason,
-                                        "MCP skills.update denied by permission check"
-                                    );
-                                    return serde_json::to_value(&Self::json_error(format!(
-                                        "Access denied: you cannot update skill {}: {}",
-                                        id, reason
-                                    )))
-                                    .unwrap_or_default();
+                                if !is_marketplace_admin {
+                                    if let Err(reason) = self
+                                        .permission
+                                        .check_skill_permission(
+                                            identity_id,
+                                            &skill.owner_type,
+                                            skill.owner_id,
+                                            skill.author_identity_id,
+                                            &skill.status,
+                                            visibility,
+                                            skill.marketplace_status.as_deref(),
+                                            skill_tenant_id,
+                                            SkillAction::Update,
+                                        )
+                                        .await
+                                    {
+                                        tracing::warn!(
+                                            identity_id = %identity_id,
+                                            skill_id = id,
+                                            reason = %reason,
+                                            "MCP skills.update denied by permission check"
+                                        );
+                                        return serde_json::to_value(&Self::json_error(format!(
+                                            "Access denied: you cannot update skill {}: {}",
+                                            id, reason
+                                        )))
+                                        .unwrap_or_default();
+                                    }
                                 }
 
                                 // 市场已上架/待审核更新：写入 draft 走审核流程，不直接改主内容
@@ -914,6 +940,19 @@ impl McpServer {
                                             .unwrap_or_default();
                                         }
                                     }
+
+                                    self.audit
+                                        .write_entry(
+                                            identity_id,
+                                            "marketplace_update_submitted",
+                                            "skill",
+                                            Uuid::parse_str(id).ok(),
+                                            Some(serde_json::json!({
+                                                "skill_name": skill.name,
+                                                "marketplace_status": "pending_update",
+                                            })),
+                                        )
+                                        .await;
 
                                     return serde_json::to_value(Self::json_success(
                                         serde_json::json!({
