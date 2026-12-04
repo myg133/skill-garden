@@ -30,6 +30,19 @@ pub fn create_api_router(state: ApiState) -> Router<ApiState> {
             get(export_skill_plugin_handler),
         )
         .route("/api/v1/plugins/import", post(import_agent_plugin_handler))
+        .route("/api/v1/plugins", get(list_plugins_handler))
+        .route("/api/v1/plugins/:id", get(get_plugin_handler))
+        .route("/api/v1/plugins/:id/submit", post(submit_plugin_handler))
+        .route("/api/v1/plugins/:id/delist", post(delist_plugin_handler))
+        .route("/api/v1/plugins/:id/install", get(install_plugin_handler))
+        .route(
+            "/api/v1/admin/plugins/:id/review",
+            post(review_plugin_handler),
+        )
+        .route(
+            "/api/v1/admin/plugins/:id/mcp/probe",
+            post(probe_plugin_mcp_handler),
+        )
         .route("/api/v1/skills/:id", get(get_skill_handler))
         .route("/api/v1/skills/:id", put(update_skill_handler))
         .route("/api/v1/skills/:id", delete(delete_skill_handler))

@@ -339,6 +339,7 @@ pub fn parse_plugin_package(zip_data: &[u8]) -> Result<ParsedPlugin, AppError> {
                 dir_name
             )));
         }
+        validate_optional_skill_fields(&content, &dir_name)?;
         skills.push(ParsedPluginSkill {
             dir_name,
             name: metadata.name,
@@ -352,6 +353,79 @@ pub fn parse_plugin_package(zip_data: &[u8]) -> Result<ParsedPlugin, AppError> {
         mcp_config,
         skills,
     })
+}
+
+fn validate_optional_skill_fields(content: &str, skill_name: &str) -> Result<(), AppError> {
+    let trimmed = content.trim_start_matches('\u{feff}');
+    let Some(rest) = trimmed.strip_prefix("---") else {
+        return Ok(());
+    };
+    let Some(end) = rest.find("\n---") else {
+        return Ok(());
+    };
+    let frontmatter = &rest[..end];
+    let mut in_metadata = false;
+    for line in frontmatter.lines() {
+        let is_indented = line.starts_with(' ') || line.starts_with('\t');
+        let trimmed_line = line.trim();
+        if trimmed_line.is_empty() || trimmed_line.starts_with('#') {
+            continue;
+        }
+        if !is_indented {
+            in_metadata = false;
+            let Some((key, value)) = trimmed_line.split_once(':') else {
+                continue;
+            };
+            let key = key.trim();
+            let value = value.trim();
+            match key {
+                "license" | "allowed-tools" => {
+                    if value.is_empty() || value.starts_with('[') || value.starts_with('{') {
+                        return Err(validation(format!(
+                            "Skill '{}': {} must be a string",
+                            skill_name, key
+                        )));
+                    }
+                }
+                "compatibility" => {
+                    if value.is_empty() || value.len() > 500 {
+                        return Err(validation(format!(
+                            "Skill '{}': compatibility must be 1-500 characters",
+                            skill_name
+                        )));
+                    }
+                }
+                "metadata" => {
+                    in_metadata = true;
+                    if !value.is_empty() && value != "{}" {
+                        return Err(validation(format!(
+                            "Skill '{}': metadata must be a string map",
+                            skill_name
+                        )));
+                    }
+                }
+                _ => {}
+            }
+        } else if in_metadata {
+            let Some((key, value)) = trimmed_line.split_once(':') else {
+                return Err(validation(format!(
+                    "Skill '{}': metadata entry must be 'key: value'",
+                    skill_name
+                )));
+            };
+            if key.trim().is_empty()
+                || value.trim().is_empty()
+                || value.trim().starts_with('[')
+                || value.trim().starts_with('{')
+            {
+                return Err(validation(format!(
+                    "Skill '{}': metadata values must be strings",
+                    skill_name
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn validate_manifest(value: &Value) -> Result<(), AppError> {

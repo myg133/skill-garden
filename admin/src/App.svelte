@@ -13,6 +13,7 @@
   import LanguageSwitcher from './components/LanguageSwitcher.svelte';
   import Toast from './components/Toast.svelte';
   import Review from './routes/Review.svelte';
+  import Plugins from './routes/Plugins.svelte';
   import SkillDetail from './routes/SkillDetail.svelte';
   import AuditLogs from './routes/AuditLogs.svelte';
   import Stats from './routes/Stats.svelte';
@@ -156,6 +157,7 @@
             <Route path="/review" component={Review} />
             <Route path="/skills/:id" component={SkillDetail} />
             <Route path="/skills" component={Skills} />
+            <Route path="/plugins" component={Plugins} />
             <Route path="/audit" component={AuditLogs} />
             <Route path="/stats" component={Stats} />
             <Route path="/organizations" component={Organizations} />

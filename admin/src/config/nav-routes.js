@@ -70,6 +70,7 @@ export const adminNavRoutes = [
     tabs: [
       { href: '/marketplace', labelKey: 'nav.marketplace', icon: 'marketplace', need: null },
       { href: '/skills', labelKey: 'nav.skills', icon: 'skills', need: null },
+      { href: '/plugins', labelKey: 'nav.plugins', icon: 'plugins', need: null },
       { href: '/review', labelKey: 'nav.review', icon: 'review', need: 'skill:approve_review' },
     ]
   },

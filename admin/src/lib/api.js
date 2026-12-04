@@ -949,6 +949,41 @@ export const api = {
     return requestUpload('/plugins/import', formData);
   },
 
+  listPlugins(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/plugins${qs ? `?${qs}` : ''}`);
+  },
+
+  getPlugin(id) {
+    return request(`/plugins/${id}`);
+  },
+
+  submitPlugin(id) {
+    return request(`/plugins/${id}/submit`, { method: 'POST' });
+  },
+
+  reviewPlugin(id, approve, reason = null) {
+    return request(`/admin/plugins/${id}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ approve, reason })
+    });
+  },
+
+  delistPlugin(id) {
+    return request(`/plugins/${id}/delist`, { method: 'POST' });
+  },
+
+  installPlugin(id) {
+    return requestBlob(`/plugins/${id}/install`);
+  },
+
+  probePluginMcp(id, server = null) {
+    return request(`/admin/plugins/${id}/mcp/probe`, {
+      method: 'POST',
+      body: JSON.stringify(server ? { server } : {})
+    });
+  },
+
   marketplaceStats(params = {}) {
     const qs = new URLSearchParams(params).toString();
     return request(`/admin/marketplace/stats${qs ? `?${qs}` : ''}`);

@@ -66,7 +66,8 @@
     "members": "Members",
     "usersAndPermissions": "Users & Permissions",
     "currentTenant": "Tenant",
-    "allTenants": "All tenants"
+    "allTenants": "All tenants",
+    "plugins": "Plugins"
   },
   "common": {
     "search": "Search",
@@ -1097,5 +1098,46 @@
     "viewStats": "View Statistics",
     "manageTenants": "Manage Tenants",
     "viewAudit": "View Audit Logs"
+  },
+  "plugins": {
+    "title": "Agent Plugins",
+    "subtitle": "Plugin packages with skills and inert MCP configuration",
+    "name": "Plugin",
+    "version": "Version",
+    "statusLabel": "Status",
+    "skills": "Skills",
+    "installs": "Installs",
+    "install": "Install",
+    "submit": "Submit",
+    "approve": "Approve",
+    "reject": "Reject",
+    "delist": "Delist",
+    "import": "Import Plugin",
+    "importing": "Importing...",
+    "imported": "Imported {count} skill(s) from plugin.",
+    "empty": "No plugins yet",
+    "noSkills": "No skills in this plugin",
+    "noMcp": "No MCP servers",
+    "reviewReason": "Review reason",
+    "rejectReason": "Rejection reason",
+    "submitted": "Plugin submitted for review.",
+    "approved": "Plugin approved and listed.",
+    "rejected": "Plugin rejected.",
+    "delisted": "Plugin delisted.",
+    "installStarted": "Plugin package downloaded.",
+    "delistConfirm": "Delist \"{name}\" from the plugin marketplace?",
+    "status": {
+      "draft": "Draft",
+      "pending_review": "Pending Review",
+      "listed": "Listed",
+      "rejected": "Rejected",
+      "delisted": "Delisted"
+    },
+    "testMcp": "Test MCP",
+    "probeSuccess": "MCP started in sandbox; {count} tool(s) discovered.",
+    "sandbox": "Sandbox",
+    "tools": "Tools",
+    "pluginData": "PLUGIN_DATA",
+    "noTools": "No tools returned."
   }
 }
