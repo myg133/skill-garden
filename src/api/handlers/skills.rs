@@ -566,7 +566,7 @@ pub async fn get_skill_stats_handler(
 /// GET /api/v1/skills/:id/files - 列出 Skill 包中的所有文件
 pub async fn list_skill_files_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    AgentContext { identity_id, .. }: AgentContext,
     Path(skill_id): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
     let skill = state
@@ -574,6 +574,14 @@ pub async fn list_skill_files_handler(
         .get_skill(&skill_id)
         .await
         .map_err(|e| ApiError::NotFound(format!("Skill {} not found: {}", skill_id, e)))?;
+
+    check_skill_perm(
+        &state,
+        identity_id,
+        &skill,
+        crate::services::SkillAction::Read,
+    )
+    .await?;
 
     let files = state
         .skill_git
@@ -586,7 +594,7 @@ pub async fn list_skill_files_handler(
 /// GET /api/v1/skills/:id/files/*path — 获取 Skill 包中某个文件的内容
 pub async fn get_skill_file_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    AgentContext { identity_id, .. }: AgentContext,
     axum::extract::Path((skill_id, file_path)): axum::extract::Path<(String, String)>,
 ) -> Result<impl IntoResponse, ApiError> {
     let skill = state
@@ -594,6 +602,14 @@ pub async fn get_skill_file_handler(
         .get_skill(&skill_id)
         .await
         .map_err(|e| ApiError::NotFound(format!("Skill {} not found: {}", skill_id, e)))?;
+
+    check_skill_perm(
+        &state,
+        identity_id,
+        &skill,
+        crate::services::SkillAction::Read,
+    )
+    .await?;
 
     let raw = state
         .skill_git

@@ -775,17 +775,14 @@ pub async fn cancel_update_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    // 只有作者可以取消
-    let is_owner = skill.owner_type == "user"
-        && (skill.owner_id == Some(identity_id) || skill.author_identity_id == Some(identity_id));
-    if !is_owner && skill.owner_type == "organization" {
-        // 组织成员检查稍后在下面
-    }
-    if !is_owner && skill.owner_type == "user" {
-        return Err(ApiError::Unauthorized(
-            "Only the skill owner can cancel updates".to_string(),
-        ));
-    }
+    // RBAC 权限校验：需要 Update 权限（个人所有者或组织 Admin+/Developer own scope）
+    check_skill_perm_db(
+        &state,
+        Some(identity_id),
+        &skill,
+        crate::services::SkillAction::Update,
+    )
+    .await?;
 
     if skill.marketplace_status.as_deref() != Some("pending_update") {
         return Err(ApiError::BadRequest(
