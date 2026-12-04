@@ -391,7 +391,9 @@ impl McpServer {
                     "id": id,
                     "result": {
                         "protocolVersion": protocol_version,
-                        "capabilities": {},
+                        "capabilities": {
+                        "tools": {}
+                    },
                         "serverInfo": {
                             "name": "skillgarden",
                             "version": env!("CARGO_PKG_VERSION")
