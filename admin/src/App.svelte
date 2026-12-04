@@ -1,4 +1,4 @@
-<script>
+﻿<script>
   import { onMount } from 'svelte';
   import { writable } from 'svelte/store';
   import { Router, Route } from 'svelte-routing';
@@ -26,7 +26,6 @@
   import Settings from './routes/Settings.svelte';
   import Tenants from './routes/Tenants.svelte';
   import TenantDetail from './routes/TenantDetail.svelte';
-  import OrgMembers from './routes/OrgMembers.svelte';
   import Identities from './routes/Identities.svelte';
   import Groups from './routes/Groups.svelte';
   import GroupDetail from './routes/GroupDetail.svelte';
@@ -170,7 +169,6 @@
               <TenantDetail id={params.id} />
             </Route>
             <!-- 组织成员页 - 用于 org_admin 快捷访问 -->
-            <Route path="/org-members" component={OrgMembers} />
             <Route path="/identities" component={Identities} />
             <Route path="/groups" component={Groups} />
             <Route path="/groups/:id" component={GroupDetail} />

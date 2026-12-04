@@ -27,7 +27,7 @@ export const adminNavRoutes = [
     icon: 'overview',
     allowedRoles: [ROLE_SUPER_ADMIN, ROLE_TENANT_ADMIN, ROLE_ORG_ADMIN],
     tabs: [
-      { href: '/stats',      labelKey: 'nav.dashboard',    icon: 'dashboard',     need: 'system:admin:access' },
+      { href: '/stats', labelKey: 'nav.dashboard', icon: 'dashboard', need: 'system:admin:access' },
     ]
   },
   {
@@ -36,17 +36,7 @@ export const adminNavRoutes = [
     icon: 'tenants',
     allowedRoles: [ROLE_SUPER_ADMIN, ROLE_TENANT_ADMIN],
     tabs: [
-      { href: '/tenants',    labelKey: 'nav.tenants',        icon: 'tenants',       need: 'tenant:read' },
-    ]
-  },
-  {
-    key: 'users',
-    labelKey: 'nav.users',
-    icon: 'users',
-    allowedRoles: [ROLE_SUPER_ADMIN],
-    tabs: [
-      { href: '/identities', labelKey: 'nav.identities',    icon: 'identities',    need: 'system:admin:access' },
-      { href: '/api-keys',   labelKey: 'nav.apiKeys',       icon: 'api-keys',      need: 'system:admin:access' },
+      { href: '/tenants', labelKey: 'nav.tenants', icon: 'tenants', need: 'tenant:read' },
     ]
   },
   {
@@ -55,19 +45,21 @@ export const adminNavRoutes = [
     icon: 'organizations',
     allowedRoles: [ROLE_SUPER_ADMIN, ROLE_TENANT_ADMIN, ROLE_ORG_ADMIN],
     tabs: [
-      { href: '/',             labelKey: 'nav.organizations', icon: 'organizations', need: 'org:read' },
-      { href: '/groups',       labelKey: 'nav.groups',        icon: 'groups',        need: 'tenant:read' },
-      { href: '/org-tools',   labelKey: 'nav.orgTools',      icon: 'org-tools',     need: 'org:read' },
+      { href: '/', labelKey: 'nav.organizations', icon: 'organizations', need: 'org:read' },
+      { href: '/groups', labelKey: 'nav.groups', icon: 'groups', need: 'tenant:read' },
+      { href: '/org-tools', labelKey: 'nav.orgTools', icon: 'org-tools', need: 'org:read' },
     ]
   },
   {
-    key: 'members',
-    labelKey: 'nav.members',
+    key: 'users',
+    labelKey: 'nav.usersAndPermissions',
     icon: 'users',
-    allowedRoles: [ROLE_ORG_ADMIN],
+    allowedRoles: [ROLE_SUPER_ADMIN],
     tabs: [
-      // 成员管理入口 - 跳转到第一个组织的成员页面
-      { href: '/org-members',  labelKey: 'nav.members',       icon: 'users',         need: 'org:member_read' },
+      { href: '/identities', labelKey: 'nav.identities', icon: 'identities', need: 'system:admin:access' },
+      { href: '/system-roles', labelKey: 'nav.systemRoles', icon: 'roles', need: 'system:admin:access' },
+      { href: '/marketplace-roles', labelKey: 'nav.marketplaceRoles', icon: 'roles', need: 'marketplace:role_assign' },
+      { href: '/api-keys', labelKey: 'nav.apiKeys', icon: 'api-keys', need: 'system:admin:access' },
     ]
   },
   {
@@ -76,20 +68,9 @@ export const adminNavRoutes = [
     icon: 'skills',
     allowedRoles: [ROLE_SUPER_ADMIN, ROLE_TENANT_ADMIN, ROLE_ORG_ADMIN],
     tabs: [
-      { href: '/marketplace',  labelKey: 'nav.marketplace',   icon: 'marketplace',   need: null },
-      { href: '/skills',       labelKey: 'nav.skills',        icon: 'skills',        need: null },
-      { href: '/review',       labelKey: 'nav.review',        icon: 'review',        need: 'skill:approve_review' },
-      { href: '/marketplace-roles', labelKey: 'nav.marketplaceRoles', icon: 'roles',  need: 'marketplace:role_assign' },
-    ]
-  },
-  {
-    key: 'account',
-    labelKey: 'nav.account',
-    icon: 'profile',
-    allowedRoles: [ROLE_SUPER_ADMIN, ROLE_TENANT_ADMIN, ROLE_ORG_ADMIN],
-    tabs: [
-      { href: '/profile',      labelKey: 'nav.myProfile',    icon: 'profile',       need: null },
-      { href: '/my-api-keys', labelKey: 'nav.myApiKeys',    icon: 'my-api-keys',   need: null },
+      { href: '/marketplace', labelKey: 'nav.marketplace', icon: 'marketplace', need: null },
+      { href: '/skills', labelKey: 'nav.skills', icon: 'skills', need: null },
+      { href: '/review', labelKey: 'nav.review', icon: 'review', need: 'skill:approve_review' },
     ]
   },
   {
@@ -98,19 +79,20 @@ export const adminNavRoutes = [
     icon: 'settings',
     allowedRoles: [ROLE_SUPER_ADMIN],
     tabs: [
-      { href: '/system-roles', labelKey: 'nav.systemRoles',   icon: 'roles',          need: 'system:admin:access' },
-      { href: '/sessions',     labelKey: 'nav.sessions',       icon: 'sessions',      need: 'system:admin:access' },
-      { href: '/audit',        labelKey: 'nav.auditLogs',      icon: 'audit-logs',    need: 'system:admin:access' },
-      { href: '/settings',     labelKey: 'nav.settings',       icon: 'settings',      need: 'system:admin:access' },
+      { href: '/sessions', labelKey: 'nav.sessions', icon: 'sessions', need: 'system:admin:access' },
+      { href: '/audit', labelKey: 'nav.auditLogs', icon: 'audit-logs', need: 'system:admin:access' },
+      { href: '/settings', labelKey: 'nav.settings', icon: 'settings', need: 'system:admin:access' },
+      { href: '/sandboxes', labelKey: 'nav.sandboxes', icon: 'sandbox', need: 'system:admin:access' },
     ]
   },
   {
-    key: 'infra',
-    labelKey: 'nav.infrastructure',
-    icon: 'infrastructure',
-    allowedRoles: [ROLE_SUPER_ADMIN],
+    key: 'account',
+    labelKey: 'nav.account',
+    icon: 'profile',
+    allowedRoles: [ROLE_SUPER_ADMIN, ROLE_TENANT_ADMIN, ROLE_ORG_ADMIN],
     tabs: [
-      { href: '/sandboxes',    labelKey: 'nav.sandboxes',      icon: 'sandbox',       need: 'system:admin:access' },
+      { href: '/profile', labelKey: 'nav.myProfile', icon: 'profile', need: null },
+      { href: '/my-api-keys', labelKey: 'nav.myApiKeys', icon: 'my-api-keys', need: null },
     ]
   },
 ];

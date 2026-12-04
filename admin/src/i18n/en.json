@@ -63,7 +63,8 @@
     "submissions": "Submissions",
     "expandSidebar": "Expand sidebar",
     "collapseSidebar": "Collapse sidebar",
-    "members": "Members"
+    "members": "Members",
+    "usersAndPermissions": "Users & Permissions"
   },
   "common": {
     "search": "Search",
@@ -190,7 +191,20 @@
     "createGroup": "Create Group",
     "loading": "Loading...",
     "noGroups": "No groups yet",
-    "backToOrganizations": "Back to Organizations"
+    "backToOrganizations": "Back to Organizations",
+    "existingUser": "Existing user",
+    "createUser": "Create user",
+    "email": "Email",
+    "role": "Role",
+    "username": "Username",
+    "displayName": "Display name",
+    "emailOptional": "Email (optional)",
+    "password": "Password",
+    "invite": "Invite",
+    "createAndAdd": "Create & add",
+    "saving": "Saving...",
+    "memberAdded": "Member added successfully",
+    "save": "Save"
   },
   "groups": {
     "title": "Groups",
@@ -766,7 +780,19 @@
     "requestedTenant": "Requested Tenant",
     "adminEmail": "Admin Email",
     "selfServiceNotice": "Tenant creation requires admin approval",
-    "maxRequestsReached": "You have reached the maximum number of requests"
+    "maxRequestsReached": "You have reached the maximum number of requests",
+    "manage": "Manage",
+    "existingUser": "Existing user",
+    "newUser": "Create user",
+    "username": "Username",
+    "displayName": "Display name",
+    "emailOptional": "Email (optional)",
+    "password": "Password",
+    "createAndAdd": "Create & add",
+    "addAdmin": "Add admin",
+    "noOrganizations": "No organizations found",
+    "adminAdded": "Administrator added",
+    "adminRemoved": "Administrator removed"
   },
   "systemRoles": {
     "title": "System Roles",

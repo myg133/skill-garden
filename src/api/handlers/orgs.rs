@@ -46,6 +46,7 @@ pub async fn create_org_handler(
         license.can_create_organization(current)?;
     }
 
+    let creator_id = agent_context.require_identity()?;
     let org = state
         .organization
         .create_org(
@@ -57,6 +58,20 @@ pub async fn create_org_handler(
         )
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+
+    // 创建者自动成为组织 owner，避免新建组织无负责人。
+    use crate::db::repositories::org_membership::OrgMembershipRepository;
+    OrgMembershipRepository::new(state.agent_repo.pool().clone())
+        .add_member(
+            creator_id,
+            org.id,
+            crate::models::org_membership::OrgRole::Owner,
+            Some(creator_id),
+        )
+        .await
+        .map_err(|e| {
+            ApiError::InternalError(format!("Failed to assign organization owner: {}", e))
+        })?;
 
     Ok((
         StatusCode::CREATED,
@@ -501,12 +516,30 @@ pub async fn invite_org_member_handler(
     )
     .await?;
 
-    let target_identity = state
-        .identity
-        .get_by_email(&body.email)
-        .await
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?
-        .ok_or_else(|| ApiError::NotFound(format!("User with email '{}' not found", body.email)))?;
+    let target_identity = if let Some(identity_id) = body.identity_id {
+        state
+            .identity
+            .get(identity_id)
+            .await
+            .map_err(|e| ApiError::BadRequest(e.to_string()))?
+            .ok_or_else(|| ApiError::NotFound(format!("Identity '{}' not found", identity_id)))?
+    } else {
+        let email = body
+            .email
+            .as_deref()
+            .ok_or_else(|| ApiError::BadRequest("email or identity_id is required".to_string()))?;
+        state
+            .identity
+            .get_by_email(email)
+            .await
+            .map_err(|e| ApiError::BadRequest(e.to_string()))?
+            .ok_or_else(|| ApiError::NotFound(format!("User with email '{}' not found", email)))?
+    };
+    let target_label = target_identity
+        .email
+        .clone()
+        .or_else(|| target_identity.username.clone())
+        .unwrap_or_else(|| target_identity.name.clone());
 
     let inviter_id = agent_context.require_identity()?;
 
@@ -524,7 +557,7 @@ pub async fn invite_org_member_handler(
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({
-            "message": format!("{} added to {}", body.email, slug),
+            "message": format!("{} added to {}", target_label, slug),
             "organization_id": org.id,
             "identity_id": target_identity.id,
             "role": body.role,
@@ -557,12 +590,30 @@ pub async fn invite_org_member_by_id_handler(
     )
     .await?;
 
-    let target_identity = state
-        .identity
-        .get_by_email(&body.email)
-        .await
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?
-        .ok_or_else(|| ApiError::NotFound(format!("User with email '{}' not found", body.email)))?;
+    let target_identity = if let Some(identity_id) = body.identity_id {
+        state
+            .identity
+            .get(identity_id)
+            .await
+            .map_err(|e| ApiError::BadRequest(e.to_string()))?
+            .ok_or_else(|| ApiError::NotFound(format!("Identity '{}' not found", identity_id)))?
+    } else {
+        let email = body
+            .email
+            .as_deref()
+            .ok_or_else(|| ApiError::BadRequest("email or identity_id is required".to_string()))?;
+        state
+            .identity
+            .get_by_email(email)
+            .await
+            .map_err(|e| ApiError::BadRequest(e.to_string()))?
+            .ok_or_else(|| ApiError::NotFound(format!("User with email '{}' not found", email)))?
+    };
+    let target_label = target_identity
+        .email
+        .clone()
+        .or_else(|| target_identity.username.clone())
+        .unwrap_or_else(|| target_identity.name.clone());
 
     let inviter_id = agent_context.require_identity()?;
 
@@ -580,7 +631,7 @@ pub async fn invite_org_member_by_id_handler(
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({
-            "message": format!("{} added to organization {}", body.email, org_id),
+            "message": format!("{} added to organization {}", target_label, org_id),
             "organization_id": org.id,
             "identity_id": target_identity.id,
             "role": body.role,

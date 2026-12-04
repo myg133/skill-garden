@@ -470,7 +470,10 @@ pub struct OrgStatsResponse {
 
 #[derive(Debug, Deserialize)]
 pub struct InviteOrgMemberBody {
-    pub email: String,
+    /// 已有用户邮箱（与 identity_id 二选一）
+    pub email: Option<String>,
+    /// 已有用户 ID（优先于 email）
+    pub identity_id: Option<Uuid>,
     pub role: String,
 }
 

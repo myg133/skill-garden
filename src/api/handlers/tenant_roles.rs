@@ -81,8 +81,15 @@ pub async fn list_tenant_role_assignments_handler(
             "Must provide tenant_id or identity_id".to_string(),
         ));
     };
-    Ok((
-        StatusCode::OK,
-        Json(serde_json::json!({ "data": assignments })),
-    ))
+    let mut data = Vec::with_capacity(assignments.len());
+    for assignment in assignments {
+        let mut value = serde_json::to_value(&assignment)
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        if let Ok(Some(identity)) = state.identity.get(assignment.identity_id).await {
+            value["identity"] = serde_json::to_value(identity)
+                .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        }
+        data.push(value);
+    }
+    Ok((StatusCode::OK, Json(serde_json::json!({ "data": data }))))
 }

@@ -63,7 +63,8 @@
     "submissions": "我的提交",
     "expandSidebar": "展开侧边栏",
     "collapseSidebar": "收起侧边栏",
-    "members": "成员"
+    "members": "成员",
+    "usersAndPermissions": "用户与权限"
   },
   "common": {
     "search": "搜索",
@@ -190,7 +191,20 @@
     "createGroup": "创建分组",
     "loading": "加载中...",
     "noGroups": "暂无分组",
-    "backToOrganizations": "返回组织列表"
+    "backToOrganizations": "返回组织列表",
+    "existingUser": "已有用户",
+    "createUser": "新建用户",
+    "email": "邮箱",
+    "role": "角色",
+    "username": "用户名",
+    "displayName": "显示名称",
+    "emailOptional": "邮箱（可选）",
+    "password": "密码",
+    "invite": "邀请",
+    "createAndAdd": "创建并添加",
+    "saving": "保存中...",
+    "memberAdded": "成员已添加",
+    "save": "保存"
   },
   "groups": {
     "title": "分组",
@@ -766,7 +780,19 @@
     "requestedTenant": "申请租户",
     "adminEmail": "管理员邮箱",
     "selfServiceNotice": "创建租户需要管理员审批",
-    "maxRequestsReached": "您已达到最大申请次数限制"
+    "maxRequestsReached": "您已达到最大申请次数限制",
+    "manage": "管理",
+    "existingUser": "已有用户",
+    "newUser": "新建用户",
+    "username": "用户名",
+    "displayName": "显示名称",
+    "emailOptional": "邮箱（可选）",
+    "password": "密码",
+    "createAndAdd": "创建并添加",
+    "addAdmin": "添加管理员",
+    "noOrganizations": "暂无组织",
+    "adminAdded": "管理员已添加",
+    "adminRemoved": "管理员已移除"
   },
   "systemRoles": {
     "title": "系统角色",

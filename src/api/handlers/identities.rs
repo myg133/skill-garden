@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_auth, require_super_admin, ApiState};
+use super::helpers::{require_admin, require_auth, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 use crate::services::LicenseService;
@@ -37,7 +37,17 @@ pub async fn create_identity_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::CreateIdentityBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_super_admin(&state, &agent_context).await?;
+    let requester_id = require_admin(&state, &agent_context).await?;
+    let is_super = state
+        .permission
+        .is_super_admin(requester_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if !is_super && body.identity_type != "user" {
+        return Err(ApiError::Forbidden(
+            "Tenant admins can only create user identities".to_string(),
+        ));
+    }
 
     if body.is_system_admin {
         tracing::warn!(

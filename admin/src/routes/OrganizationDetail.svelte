@@ -48,6 +48,8 @@
   let showInviteModal = false;
   let inviteForm = { email: '', role: 'member' };
   let inviting = false;
+  let inviteMode = 'existing';
+  let newOrgUser = { username: '', name: '', email: '', password: '' };
 
   // --- Add group member modal ---
   let showAddMemberModal = false;
@@ -68,6 +70,7 @@
   $: isOrgDeveloper = hasOrgRole(id, 'owner', 'admin', 'reviewer', 'developer');
   $: isTenantOrSuper = ($permissionStore.tenantRoles || []).some(t => t.role === 'tenant_admin')
     || ($permissionStore.systemRoles || []).some(r => r === 'super_admin');
+  $: canCreateUser = isTenantOrSuper;
 
   // Quick actions for org_admin (when user is viewing their own org)
   $: isOrgAdminOfCurrent = ($permissionStore.orgRoles || []).some(r => r.org_id === id && isOrgAdminRole(r.role));
@@ -211,18 +214,41 @@
 
 
   // --- Invite ---
+  function resetInviteModal() {
+    showInviteModal = false;
+    inviteMode = 'existing';
+    inviteForm = { email: '', role: 'member' };
+    newOrgUser = { username: '', name: '', email: '', password: '' };
+  }
+
   async function handleInvite() {
-    if (!inviteForm.email.trim() || !inviteForm.role) return;
+    if (!inviteForm.role) return;
+    if (inviteMode === 'existing' && !inviteForm.email.trim()) return;
+    if (inviteMode === 'new' && (!newOrgUser.username.trim() || !newOrgUser.name.trim() || !newOrgUser.password)) return;
     inviting = true;
     try {
-      if (organization.slug) {
-        await api.inviteOrgMember(organization.slug, inviteForm);
-      } else {
-        await api.inviteOrgMemberById(organization.id, inviteForm);
+      let identityId;
+      if (inviteMode === 'new') {
+        const created = await api.createIdentity({
+          identity_type: 'user',
+          username: newOrgUser.username.trim(),
+          name: newOrgUser.name.trim(),
+          display_name: newOrgUser.name.trim(),
+          email: newOrgUser.email.trim() || undefined,
+          password: newOrgUser.password
+        });
+        identityId = created.id;
       }
-      inviteForm = { email: '', role: 'member' };
-      showInviteModal = false;
-      addToast('Member invited successfully', 'success');
+      const payload = identityId
+        ? { identity_id: identityId, role: inviteForm.role }
+        : { email: inviteForm.email.trim(), role: inviteForm.role };
+      if (organization.slug) {
+        await api.inviteOrgMember(organization.slug, payload);
+      } else {
+        await api.inviteOrgMemberById(organization.id, payload);
+      }
+      addToast($_('organizations.memberAdded'), 'success');
+      resetInviteModal();
       await loadMembers();
     } catch (e) {
       addToast(e.message, 'error');
@@ -390,7 +416,7 @@
         canInviteMember={isOrgAdmin || isTenantOrSuper}
         canManageRoles={isOrgAdmin || isTenantOrSuper}
         canRemoveMember={isOrgAdmin || isTenantOrSuper}
-        onInvite={() => { showInviteModal = true; inviteForm = { email: '', role: 'member' }; }}
+        onInvite={() => { showInviteModal = true; inviteMode = 'existing'; inviteForm = { email: '', role: 'member' }; newOrgUser = { username: '', name: '', email: '', password: '' }; }}
         onUpdateRole={handleUpdateRole}
         onRemoveMember={handleRemoveMember}
       />
@@ -525,7 +551,7 @@
           </div>
           <div class="flex gap-3 justify-end pt-1">
             <button on:click={() => showRegisterToolModal = false}
-              class="px-4 py-2.5 text-gray-500 hover:text-gray-800 font-semibold text-sm transition-all rounded-lg hover:bg-gray-50">Cancel</button>
+              class="px-4 py-2.5 text-gray-500 hover:text-gray-800 font-semibold text-sm transition-all rounded-lg hover:bg-gray-50">{$_('common.cancel')}</button>
             <button on:click={handleRegisterTool} disabled={registeringTool || !newTool.name.trim() || !newTool.tool_id.trim()}
               class="btn-primary px-5 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-50">
               {registeringTool ? $_('orgTools.registering') : $_('orgTools.register')}
@@ -560,19 +586,40 @@
     <div class="bg-white rounded-xl p-6 w-full max-w-md shadow-elevated-lg border border-gray-200 modal-content">
       <h2 class="text-lg font-bold text-gray-900 mb-5">{$_('organizations.inviteMember')}</h2>
       <div class="space-y-4">
-        <div>
-          <label for="invite-email" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Email</label>
-          <input id="invite-email" type="email" bind:value={inviteForm.email} placeholder="Enter email address" class="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm input-focus outline-none font-medium bg-white text-gray-900" />
+        {#if canCreateUser}
+        <div class="flex gap-2">
+          <button type="button" on:click={() => inviteMode = 'existing'}
+            class="px-3 py-1.5 text-xs font-semibold rounded-lg {inviteMode === 'existing' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'}">
+            {$_('organizations.existingUser') || 'Existing user'}
+          </button>
+          <button type="button" on:click={() => inviteMode = 'new'}
+            class="px-3 py-1.5 text-xs font-semibold rounded-lg {inviteMode === 'new' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'}">
+            {$_('organizations.createUser') || 'Create user'}
+          </button>
         </div>
+        {/if}
+        {#if inviteMode === 'existing'}
+          <div>
+            <label for="invite-email" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{$_('organizations.email')}</label>
+            <input id="invite-email" type="email" bind:value={inviteForm.email} placeholder={$_('organizations.email')} class="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm input-focus outline-none font-medium bg-white text-gray-900" />
+          </div>
+        {:else}
+          <div class="space-y-2">
+            <input type="text" bind:value={newOrgUser.username} placeholder={$_('organizations.username')} class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm bg-white" />
+            <input type="text" bind:value={newOrgUser.name} placeholder={$_('organizations.displayName')} class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm bg-white" />
+            <input type="email" bind:value={newOrgUser.email} placeholder={$_('organizations.emailOptional')} class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm bg-white" />
+            <input type="password" bind:value={newOrgUser.password} placeholder={$_('organizations.password')} class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm bg-white" />
+          </div>
+        {/if}
         <div>
-          <label for="invite-role" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Role</label>
+          <label for="invite-role" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{$_('organizations.role')}</label>
           <select id="invite-role" bind:value={inviteForm.role} class="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm input-focus outline-none font-medium bg-white text-gray-900">
             {#each orgRoles as role}<option value={role}>{role}</option>{/each}
           </select>
         </div>
         <div class="flex gap-3 justify-end pt-1">
-          <button on:click={() => { showInviteModal = false; inviteForm = { email: '', role: 'member' }; }} class="px-4 py-2.5 text-gray-500 hover:text-gray-800 font-semibold text-sm transition-all rounded-lg hover:bg-gray-50">Cancel</button>
-          <button on:click={handleInvite} disabled={inviting || !inviteForm.email.trim()} class="btn-primary px-5 py-2.5 rounded-lg font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed">{inviting ? 'Inviting...' : 'Invite'}</button>
+          <button on:click={resetInviteModal} class="px-4 py-2.5 text-gray-500 hover:text-gray-800 font-semibold text-sm transition-all rounded-lg hover:bg-gray-50">{$_('common.cancel')}</button>
+          <button on:click={handleInvite} disabled={inviting || (inviteMode === 'existing' ? !inviteForm.email.trim() : (!newOrgUser.username.trim() || !newOrgUser.name.trim() || !newOrgUser.password))} class="btn-primary px-5 py-2.5 rounded-lg font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed">{inviting ? $_('organizations.saving') : (inviteMode === 'new' ? $_('organizations.createAndAdd') : $_('organizations.invite'))}</button>
         </div>
       </div>
     </div>
@@ -590,13 +637,13 @@
           <input id="add-member-id" type="text" bind:value={addMemberForm.agent_id} placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000" class="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm input-focus outline-none font-medium bg-white text-gray-900" />
         </div>
         <div>
-          <label for="add-member-role" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Role</label>
+          <label for="add-member-role" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{$_('organizations.role')}</label>
           <select id="add-member-role" bind:value={addMemberForm.role} class="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm input-focus outline-none font-medium bg-white text-gray-900">
             {#each orgRoles as role}<option value={role}>{role}</option>{/each}
           </select>
         </div>
         <div class="flex gap-3 justify-end pt-1">
-          <button on:click={() => { showAddMemberModal = false; }} class="px-4 py-2.5 text-gray-500 hover:text-gray-800 font-semibold text-sm transition-all rounded-lg hover:bg-gray-50">Cancel</button>
+          <button on:click={() => { showAddMemberModal = false; }} class="px-4 py-2.5 text-gray-500 hover:text-gray-800 font-semibold text-sm transition-all rounded-lg hover:bg-gray-50">{$_('common.cancel')}</button>
           <button on:click={handleAddGroupMember} disabled={addingMember || !addMemberForm.agent_id.trim()} class="btn-primary px-5 py-2.5 rounded-lg font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed">{addingMember ? 'Adding...' : 'Add'}</button>
         </div>
       </div>

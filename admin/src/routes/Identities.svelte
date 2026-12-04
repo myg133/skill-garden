@@ -16,7 +16,7 @@
   let loading = true;
   let error = '';
   let showCreateModal = false;
-  let newIdentity = { identity_type: 'user', name: '', email: '', external_id: '' };
+  let newIdentity = { identity_type: 'user', name: '', username: '', email: '', password: '', external_id: '' };
   let creating = false;
   let roleModalIdentity = null; // { id, name }
   let roleModalLoading = false;
@@ -63,8 +63,12 @@
     if (!newIdentity.identity_type || !newIdentity.name.trim()) return;
     creating = true;
     try {
-      await api.createIdentity(newIdentity);
-      newIdentity = { identity_type: 'user', name: '', email: '', external_id: '' };
+      const payload = { ...newIdentity };
+      if (!payload.username) delete payload.username;
+      if (!payload.password) delete payload.password;
+      if (payload.identity_type !== 'user') { delete payload.username; delete payload.password; }
+      await api.createIdentity(payload);
+      newIdentity = { identity_type: 'user', name: '', username: '', email: '', password: '', external_id: '' };
       showCreateModal = false;
       addToast($_('identities.identityCreated'), 'success');
       await loadAll();
@@ -381,6 +385,28 @@
           class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
         />
       </div>
+      {#if newIdentity.identity_type === 'user'}
+      <div>
+        <label for="identity-username" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Username</label>
+        <input
+          id="identity-username"
+          type="text"
+          bind:value={newIdentity.username}
+          placeholder="login username"
+          class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+        />
+      </div>
+      <div>
+        <label for="identity-password" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Password</label>
+        <input
+          id="identity-password"
+          type="password"
+          bind:value={newIdentity.password}
+          placeholder="Initial password"
+          class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+        />
+      </div>
+      {/if}
       <div>
         <label for="identity-email" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{$_('identities.identityEmail')}</label>
         <input
@@ -403,7 +429,7 @@
       </div>
       <div class="flex gap-3 justify-end pt-1">
         <button
-          on:click={() => { showCreateModal = false; newIdentity = { identity_type: 'user', name: '', email: '', external_id: '' }; }}
+          on:click={() => { showCreateModal = false; newIdentity = { identity_type: 'user', name: '', username: '', email: '', password: '', external_id: '' }; }}
           class="px-4 py-2.5 text-gray-500 hover:text-gray-800 font-semibold text-sm transition-all rounded-lg hover:bg-gray-50"
         >
           {$_('common.cancel')}
