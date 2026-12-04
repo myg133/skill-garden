@@ -251,6 +251,8 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
         state.permission.clone(),
         state.download_token_repo.clone(),
         PathBuf::from("cli-dist"),
+        state.organization.clone(),
+        skill_repo.clone(),
     );
     let mcp_server_arc = Arc::new(tokio::sync::RwLock::new(mcp_server));
 
