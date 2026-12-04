@@ -8,8 +8,7 @@ use axum::{
 };
 
 use super::helpers::{
-    check_skill_perm, check_skill_perm_db, reindex_skill, require_marketplace_admin_only,
-    ApiState,
+    check_skill_perm, check_skill_perm_db, reindex_skill, require_marketplace_admin_only, ApiState,
 };
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
