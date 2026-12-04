@@ -391,3 +391,78 @@ fn truncate(s: &str, max_len: usize) -> &str {
         &s[..max_len]
     }
 }
+
+/// Agent Plugin 列表/详情（REST）。
+#[derive(Debug, Clone, Deserialize)]
+pub struct PluginInfo {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub runtime_location: Option<String>,
+    #[serde(default)]
+    pub package_sha256: Option<String>,
+    #[serde(default)]
+    pub manifest: Value,
+    #[serde(default)]
+    pub mcp_servers: Vec<Value>,
+    #[serde(default)]
+    pub skills: Vec<Value>,
+}
+
+impl ApiClient {
+    fn rest_url(&self, path: &str) -> String {
+        format!("{}/api/v1{}", self.server, path)
+    }
+
+    fn authed(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        req.header("Authorization", format!("Bearer {}", self.token))
+    }
+
+    pub async fn list_plugins(&self) -> Result<Vec<PluginInfo>> {
+        let url = self.rest_url("/plugins?limit=100");
+        let resp = self
+            .authed(self.http.get(&url))
+            .send()
+            .await
+            .with_context(|| format!("请求插件列表失败: {}", url))?;
+        if !resp.status().is_success() {
+            anyhow::bail!("插件列表失败: HTTP {}", resp.status().as_u16());
+        }
+        #[derive(Deserialize)]
+        struct Envelope {
+            data: Vec<PluginInfo>,
+        }
+        let env: Envelope = resp.json().await.context("解析插件列表失败")?;
+        Ok(env.data)
+    }
+
+    pub async fn plugin_info(&self, plugin_id: &str) -> Result<PluginInfo> {
+        let url = self.rest_url(&format!("/plugins/{}", plugin_id));
+        let resp = self
+            .authed(self.http.get(&url))
+            .send()
+            .await
+            .with_context(|| format!("请求插件详情失败: {}", url))?;
+        if !resp.status().is_success() {
+            anyhow::bail!("插件详情失败: HTTP {}", resp.status().as_u16());
+        }
+        resp.json().await.context("解析插件详情失败")
+    }
+
+    pub async fn download_plugin(&self, plugin_id: &str) -> Result<Vec<u8>> {
+        let url = self.rest_url(&format!("/plugins/{}/install", plugin_id));
+        let resp = self
+            .authed(self.http.get(&url))
+            .send()
+            .await
+            .with_context(|| format!("下载插件失败: {}", url))?;
+        if !resp.status().is_success() {
+            anyhow::bail!("下载插件失败: HTTP {}", resp.status().as_u16());
+        }
+        Ok(resp.bytes().await.context("读取插件包失败")?.to_vec())
+    }
+}

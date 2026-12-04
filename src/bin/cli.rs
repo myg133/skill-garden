@@ -11,6 +11,7 @@
 //! skillgarden versions <name>               查看版本历史
 //! skillgarden popular  [--limit]            热门技能
 //! skillgarden stats    <skill-id>           技能统计
+//! skillgarden plugin   list|info|install|run|exec 管理 Agent Plugin
 //! skillgarden config   [set <key> <val>]    管理配置
 //! ```
 
@@ -92,9 +93,53 @@ enum Commands {
         /// Skill ID
         skill_id: String,
     },
+    /// 管理 Agent Plugin（安装、运行、执行）
+    #[command(subcommand)]
+    Plugin(PluginCmd),
     /// 管理配置
     #[command(subcommand)]
     Config(ConfigCmd),
+}
+
+#[derive(Subcommand)]
+enum PluginCmd {
+    /// 列出市场中的 Agent Plugin
+    List,
+    /// 查看插件详情
+    Info {
+        /// Plugin ID 或名称
+        plugin: String,
+    },
+    /// 下载、校验并安装插件
+    Install {
+        /// Plugin ID 或名称
+        plugin: String,
+        /// 安装目录（默认 ~/.skillgarden/plugins）
+        #[arg(short, long)]
+        dir: Option<String>,
+    },
+    /// 在客户端启动插件的 stdio MCP server
+    Run {
+        /// 已安装的 Plugin ID 或名称
+        plugin: String,
+        /// MCP server 名称（默认第一个 stdio）
+        #[arg(short = 'm', long = "mcp-server")]
+        mcp_server: Option<String>,
+        /// 插件安装目录（默认 ~/.skillgarden/plugins）
+        #[arg(short, long)]
+        dir: Option<String>,
+    },
+    /// 执行插件携带的 CLI（runtime.entrypoint 或 bin/<platform>/）
+    Exec {
+        /// 已安装的 Plugin ID 或名称
+        plugin: String,
+        /// 插件安装目录（默认 ~/.skillgarden/plugins）
+        #[arg(short, long)]
+        dir: Option<String>,
+        /// 传给 CLI 的参数
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -169,6 +214,48 @@ async fn main() -> Result<()> {
         Commands::Stats { skill_id } => {
             let client = resolve_client(&cli)?;
             skillgarden::cli::commands::stats(&client, skill_id).await?;
+        }
+        Commands::Plugin(cmd) => {
+            let config = skillgarden::cli::config::CliConfig::load()?;
+            match cmd {
+                PluginCmd::Exec { plugin, dir, args } => {
+                    let install_dir = dir.as_deref().or(config.plugins_dir.as_deref());
+                    skillgarden::cli::plugin::exec(plugin, args, install_dir)?;
+                }
+                other => {
+                    let client = resolve_client_from_config(&config, &cli)?;
+                    match other {
+                        PluginCmd::List => skillgarden::cli::plugin::list(&client).await?,
+                        PluginCmd::Info { plugin } => {
+                            skillgarden::cli::plugin::info(&client, plugin).await?;
+                        }
+                        PluginCmd::Install { plugin, dir } => {
+                            skillgarden::cli::plugin::install(
+                                &client,
+                                plugin,
+                                dir.as_deref(),
+                                config.plugins_dir.as_deref(),
+                            )
+                            .await?;
+                        }
+                        PluginCmd::Run {
+                            plugin,
+                            mcp_server,
+                            dir,
+                        } => {
+                            let install_dir = dir.as_deref().or(config.plugins_dir.as_deref());
+                            skillgarden::cli::plugin::run(
+                                &client,
+                                plugin,
+                                mcp_server.as_deref(),
+                                install_dir,
+                            )
+                            .await?;
+                        }
+                        PluginCmd::Exec { .. } => unreachable!(),
+                    }
+                }
+            }
         }
         Commands::Config(cmd) => match cmd {
             ConfigCmd::Show => {

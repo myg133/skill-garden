@@ -43,6 +43,9 @@ cli = [
     "dep:flate2",
     "dep:tar",
     "dep:indicatif",
+    "dep:zip",
+    "dep:sha2",
+    "dep:hex",
 ]
 
 [dependencies]

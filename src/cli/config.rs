@@ -16,6 +16,9 @@ pub struct CliConfig {
     /// Skill 安装目录（例：/home/user/.agent/skills）
     #[serde(default)]
     pub skills_dir: Option<String>,
+    /// Agent Plugin 安装目录（默认 ~/.skillgarden/plugins）
+    #[serde(default)]
+    pub plugins_dir: Option<String>,
 }
 
 impl CliConfig {
@@ -32,6 +35,7 @@ impl CliConfig {
                 server: None,
                 token: None,
                 skills_dir: None,
+                plugins_dir: None,
             })
         }
     }
@@ -61,6 +65,13 @@ impl CliConfig {
 }
 
 /// 配置文件路径：~/.skillgarden/config.toml
+pub fn default_plugins_dir() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".skillgarden")
+        .join("plugins")
+}
+
 fn config_path() -> PathBuf {
     let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
     base.join(".skillgarden").join("config.toml")
