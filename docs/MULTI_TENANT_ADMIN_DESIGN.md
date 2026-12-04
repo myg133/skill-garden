@@ -1202,7 +1202,7 @@ Agent 自助注册流程：
   4. 使用 API Key 调用平台 Skill（Bearer token）
 
   ┌─────────────┐    API Key     ┌─────────────┐    install skill   ┌──────────┐
-  │  External   │ ──────────────→│  AionHive   │ ──────────────→   │  Skill   │
+  │  External   │ ──────────────→│  SkillGarden   │ ──────────────→   │  Skill   │
   │  Agent      │   Bearer token │  Gateway    │                   │  Runtime │
   └─────────────┘                └─────────────┘                   └──────────┘
                                        │

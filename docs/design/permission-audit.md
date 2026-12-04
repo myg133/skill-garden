@@ -10,7 +10,7 @@
 
 ## 1. 角色全景总览
 
-AionHive 采用 **四层 RBAC** 架构:
+SkillGarden 采用 **四层 RBAC** 架构:
 
 ```
 System → Tenant → Organization → [Group - 暂不处理]

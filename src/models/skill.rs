@@ -310,6 +310,8 @@ pub struct SkillUpdate {
 /// 创建 Skill 的输入参数
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewSkill {
+    #[serde(default)]
+    pub tenant_id: Uuid,
     pub name: String,
     pub description: String,
     pub tags: Vec<String>,

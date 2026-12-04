@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run --allow-net --allow-env
 /**
- * AionHive security E2E for REQ-005 / REQ-006 / REQ-007 / REQ-008 / REQ-010.
+ * SkillGarden security E2E for REQ-005 / REQ-006 / REQ-007 / REQ-008 / REQ-010.
  *
  * Usage (server must already be running, from repo root):
  *   deno run --allow-net --allow-env tests/e2e/security_e2e.ts --verify
@@ -119,7 +119,7 @@ const dataDir = Deno.env.get("E2E_DATA_DIR") ??
     if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
     return p;
   })();
-const jwtSecret = Deno.env.get("AION_HIVE_JWT_SECRET") ??
+const jwtSecret = Deno.env.get("SKILLGARDEN_JWT_SECRET") ??
   "e2e-fixed-secret-do-not-use-in-prod";
 
 // Shared cross-tenant fixtures created by REQ-008 and reused by REQ-010.
@@ -1702,7 +1702,7 @@ let userAOrg: OrgCtx | null = null;
 let userBOrg: OrgCtx | null = null;
 
 async function main(): Promise<void> {
-  console.log(`AionHive security E2E (${mode})`);
+  console.log(`SkillGarden security E2E (${mode})`);
   console.log(`base_url=${baseUrl}`);
   console.log(`nonce=${nonce}`);
   console.log(

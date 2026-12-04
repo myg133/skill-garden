@@ -201,19 +201,19 @@ impl SandboxService {
         let mut platform_tools = HashMap::new();
         platform_tools.insert(
             "browse".to_string(),
-            PlatformTool::new("aion-hive/tool-browse:latest", vec!["browse"], 30),
+            PlatformTool::new("skillgarden/tool-browse:latest", vec!["browse"], 30),
         );
         platform_tools.insert(
             "qa".to_string(),
-            PlatformTool::new("aion-hive/tool-qa:latest", vec!["qa"], 60),
+            PlatformTool::new("skillgarden/tool-qa:latest", vec!["qa"], 60),
         );
         platform_tools.insert(
             "exec".to_string(),
-            PlatformTool::new("aion-hive/tool-exec:latest", vec!["exec"], 120),
+            PlatformTool::new("skillgarden/tool-exec:latest", vec!["exec"], 120),
         );
         platform_tools.insert(
             "storage".to_string(),
-            PlatformTool::new("aion-hive/tool-storage:latest", vec!["storage"], 30),
+            PlatformTool::new("skillgarden/tool-storage:latest", vec!["storage"], 30),
         );
 
         // connect_with_local_defaults() reads DOCKER_HOST env var,
@@ -718,11 +718,11 @@ impl SandboxService {
 
         self.ensure_image(image).await?;
 
-        let container_name = format!("aion-hive-{}", uuid::Uuid::new_v4());
+        let container_name = format!("skillgarden-{}", uuid::Uuid::new_v4());
         let session_id = org_id.unwrap_or_else(|| "global".to_string());
         let env_mode = "AION_TOOL_MODE=container".to_string();
         let env_session = format!("AION_SESSION_ID={}", session_id);
-        let network_mode = "aion-hive-isolation".to_string();
+        let network_mode = "skillgarden-isolation".to_string();
 
         let config = Config {
             image: Some(image.to_string()),
@@ -959,7 +959,7 @@ impl SandboxService {
     /// List available sandbox images for an org
     pub async fn list_sandbox_images(&self, _org_id: &str) -> Result<Vec<String>, AppError> {
         let mut filters = HashMap::new();
-        filters.insert("reference".to_string(), vec!["aion-hive/*".to_string()]);
+        filters.insert("reference".to_string(), vec!["skillgarden/*".to_string()]);
 
         let options = ListImagesOptions::<String> {
             filters,
@@ -986,7 +986,7 @@ impl SandboxService {
     /// List active containers
     pub async fn list_containers(&self) -> Result<Vec<SandboxInfo>, AppError> {
         let mut filters = HashMap::new();
-        filters.insert("name".to_string(), vec!["aion-hive-*".to_string()]);
+        filters.insert("name".to_string(), vec!["skillgarden-*".to_string()]);
 
         let options = ListContainersOptions::<String> {
             filters,
@@ -1090,11 +1090,11 @@ impl SandboxService {
 
         let network_exists = networks
             .iter()
-            .any(|n| n.name.as_deref() == Some("aion-hive-isolation"));
+            .any(|n| n.name.as_deref() == Some("skillgarden-isolation"));
 
         if !network_exists {
             let config = CreateNetworkOptions {
-                name: "aion-hive-isolation",
+                name: "skillgarden-isolation",
                 driver: "bridge",
                 internal: true,
                 ..Default::default()
@@ -1104,7 +1104,7 @@ impl SandboxService {
                 AppError::InternalError(format!("Failed to create isolation network: {}", e))
             })?;
 
-            tracing::info!("Created isolation network: aion-hive-isolation");
+            tracing::info!("Created isolation network: skillgarden-isolation");
         }
 
         Ok(())

@@ -104,6 +104,7 @@ pub struct NewStateTransition {
 }
 
 pub struct NewSkill {
+    pub tenant_id: Uuid,
     pub name: String,
     pub description: String,
     pub version: String,
@@ -129,6 +130,10 @@ pub struct SkillRepository {
 impl SkillRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
     }
 
     pub async fn create(&self, new_skill: NewSkill) -> DbResult<Skill> {
@@ -157,11 +162,12 @@ impl SkillRepository {
 
         let skill_row = sqlx::query_as::<_, SkillRow>(
             r#"
-            INSERT INTO skills (id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, is_current)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, true)
+            INSERT INTO skills (tenant_id, id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, is_current)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0, $12, $13, $14, $15, true)
             RETURNING id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, marketplace_delist_reason, draft_content, created_at, updated_at
             "#,
         )
+        .bind(new_skill.tenant_id)
         .bind(&id)
         .bind(&new_skill.name)
         .bind(&new_skill.description)

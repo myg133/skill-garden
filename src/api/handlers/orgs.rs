@@ -453,7 +453,11 @@ pub async fn create_org_skill_handler(
         _ => crate::models::skill_policy::Visibility::OrgVisible,
     });
 
+    let tenant_id = org
+        .tenant_id
+        .ok_or_else(|| ApiError::BadRequest("Organization is not bound to a tenant".to_string()))?;
     let new_skill = crate::models::NewSkill {
+        tenant_id,
         name: body.name,
         description: body.description,
         tags: body.tags,

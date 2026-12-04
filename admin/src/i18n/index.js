@@ -10,7 +10,7 @@ register('en', () => import('./en.json'));
 register('zh', () => import('./zh.json'));
 
 // localStorage key
-const LOCALE_STORAGE_KEY = 'aionhive_locale';
+const LOCALE_STORAGE_KEY = 'skillgarden_locale';
 
 /**
  * 获取初始语言

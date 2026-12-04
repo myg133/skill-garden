@@ -1,4 +1,4 @@
-# AionHive - MVP 规范
+# SkillGarden - MVP 规范
 
 > **版本**: v0.3.0
 > **更新日期**: 2026-04-20
@@ -560,7 +560,7 @@ Week 5-6: 验证
 
 ```toml
 [package]
-name = "aion-hive"
+name = "skillgarden"
 version = "0.3.0"
 edition = "2021"
 

@@ -32,8 +32,8 @@ get_triple() {
 # Binary name per OS
 bin_name() {
     case "$1" in
-        windows-*) echo "skill-garden.exe" ;;
-        *)         echo "skill-garden" ;;
+        windows-*) echo "skillgarden.exe" ;;
+        *)         echo "skillgarden" ;;
     esac
 }
 

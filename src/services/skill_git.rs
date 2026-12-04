@@ -27,7 +27,7 @@ use crate::services::RegistryService;
 pub struct GitRemoteConfig {
     /// GitLab 实例 URL，如 https://gitlab.example.com
     pub gitlab_url: String,
-    /// GitLab group/namespace，如 skill-garden
+    /// GitLab group/namespace，如 skillgarden
     pub gitlab_group: String,
     /// Personal Access Token 或 Project Access Token
     pub gitlab_token: String,
@@ -42,7 +42,7 @@ impl GitRemoteConfig {
             gitlab_url: std::env::var("GITLAB_URL")
                 .unwrap_or_else(|_| "https://gitlab.com".to_string()),
             gitlab_group: std::env::var("GITLAB_GROUP")
-                .unwrap_or_else(|_| "skill-garden".to_string()),
+                .unwrap_or_else(|_| "skillgarden".to_string()),
             gitlab_token: std::env::var("GITLAB_TOKEN").unwrap_or_default(),
             push_enabled: std::env::var("GITLAB_PUSH_ENABLED")
                 .map(|v| v == "true" || v == "1")
@@ -233,9 +233,10 @@ impl SkillGitService {
         &self,
         zip_data: &[u8],
         author_agent_id: &str,
-        _author_identity_id: Option<Uuid>,
+        author_identity_id: Option<Uuid>,
         owner_type: &str,
         owner_id: Option<Uuid>,
+        tenant_id: Uuid,
         registry: &RegistryService,
         search: &SearchService,
         skill_repo: &SkillRepository,
@@ -305,6 +306,7 @@ impl SkillGitService {
         };
 
         let new_skill = NewSkill {
+            tenant_id,
             name: metadata.name.clone(),
             description: desc,
             tags: tgs,
@@ -315,7 +317,7 @@ impl SkillGitService {
             tools: None,
             owner_type: owner_type.to_string(),
             owner_id,
-            author_identity_id: None,
+            author_identity_id,
         };
 
         let skill = registry
@@ -465,6 +467,7 @@ impl SkillGitService {
         author_identity_id: Option<Uuid>,
         owner_type: &str,
         owner_id: Option<Uuid>,
+        tenant_id: Uuid,
         registry: &RegistryService,
         search: &SearchService,
         skill_repo: &SkillRepository,
@@ -603,6 +606,7 @@ impl SkillGitService {
         };
 
         let new_skill = NewSkill {
+            tenant_id,
             name: metadata.name.clone(),
             description: desc,
             tags: tgs,

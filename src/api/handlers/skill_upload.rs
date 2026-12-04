@@ -7,7 +7,7 @@ use axum::{
     Json,
 };
 
-use super::helpers::{require_admin, require_org_member, ApiState};
+use super::helpers::{require_admin, require_org_member, resolve_skill_tenant, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use crate::services::LicenseService;
@@ -56,6 +56,13 @@ pub async fn upload_skill_handler(
 
     let zip_data = zip_data
         .ok_or_else(|| ApiError::BadRequest("ZIP file is required in 'file' field".to_string()))?;
+    let identity_id = agent_context
+        .identity_id
+        .ok_or_else(|| ApiError::Unauthorized("identity_id required".to_string()))?;
+    let author_identity_id = author_identity_id.or(Some(identity_id));
+    let effective_owner_id = owner_id.or(Some(identity_id));
+    let tenant_id =
+        resolve_skill_tenant(&state, identity_id, &owner_type, effective_owner_id).await?;
 
     // 检查 License 技能配额（仅当配置了 License 文件时生效，写库前）
     let license = LicenseService::new();
@@ -76,6 +83,7 @@ pub async fn upload_skill_handler(
             author_identity_id,
             &owner_type,
             owner_id,
+            tenant_id,
             &state.registry,
             &state.search,
             &state.skill_repo,
@@ -272,6 +280,7 @@ pub async fn confirm_skill_upload_handler(
     };
 
     let author_identity_id = body.author_identity_id.or(Some(actor_identity_id));
+    let tenant_id = resolve_skill_tenant(&state, actor_identity_id, &owner_type, owner_id).await?;
 
     // 检查 License 技能配额（仅当配置了 License 文件时生效，写库前）
     let license = LicenseService::new();
@@ -292,6 +301,7 @@ pub async fn confirm_skill_upload_handler(
             author_identity_id,
             &owner_type,
             owner_id,
+            tenant_id,
             &state.registry,
             &state.search,
             &state.skill_repo,

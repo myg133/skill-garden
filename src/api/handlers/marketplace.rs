@@ -446,10 +446,40 @@ pub async fn marketplace_handler(
     let offset = query.offset.unwrap_or(0);
 
     // 使用新的双键模型查询: status=published AND marketplace_status='listed'
-    let skills = skill_repo
+    let mut skills = skill_repo
         .list_marketplace_listed(limit, offset)
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
+
+    // 市场与 Agent/MCP 使用同一读取判定。上架 Skill 的 visibility=marketplace，
+    // 因此对所有已认证用户共享；未来如出现受限上架也自动遵循同一逻辑。
+    if let Some(identity_id) = agent_context.identity_id {
+        let access = state
+            .permission
+            .build_skill_read_access(identity_id)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        let mut visible = Vec::with_capacity(skills.len());
+        for skill in skills {
+            let fields = crate::services::SkillReadFields {
+                id: &skill.id,
+                owner_type: &skill.owner_type,
+                owner_id: skill.owner_id,
+                author_identity_id: skill.author_identity_id,
+                status: &skill.status,
+                visibility: &skill.visibility,
+                marketplace_status: skill.marketplace_status.as_deref(),
+            };
+            if state
+                .permission
+                .can_read_skill_with_access(&access, &fields)
+                .await
+            {
+                visible.push(skill);
+            }
+        }
+        skills = visible;
+    }
 
     Ok((StatusCode::OK, Json(skills)))
 }

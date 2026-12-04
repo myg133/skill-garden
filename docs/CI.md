@@ -50,9 +50,9 @@ PostgreSQL 与已启动的 server。
 1. 启动 PostgreSQL（示例）：
 
    ```bash
-   docker run -d --name aionhive-ci-pg \
+   docker run -d --name skillgarden-ci-pg \
      -e POSTGRES_PASSWORD=postgres \
-     -e POSTGRES_DB=aionhive \
+     -e POSTGRES_DB=skillgarden \
      -p 5432:5432 \
      postgres:16-alpine
    ```
@@ -60,14 +60,14 @@ PostgreSQL 与已启动的 server。
 2. 启动 server（首次启动自动执行迁移并 seed 管理员）：
 
    ```bash
-   export DATABASE_URL="postgres://postgres:postgres@127.0.0.1:5432/aionhive"
-   export AION_HIVE_HTTP_PORT=18080
-   export AION_HIVE_JWT_SECRET="local-ci-secret-do-not-use-in-prod"
-   export AION_HIVE_TENANT_MODE=saas
-   export AION_HIVE_SELF_SERVICE_TENANT=true
-   export AION_HIVE_MAX_TENANTS_PER_USER=1
-   export AION_HIVE_TENANT_APPROVAL_REQUIRED=false
-   unset AION_HIVE_PASSWORD_RESET_WEBHOOK
+   export DATABASE_URL="postgres://postgres:postgres@127.0.0.1:5432/skillgarden"
+   export SKILLGARDEN_HTTP_PORT=18080
+   export SKILLGARDEN_JWT_SECRET="local-ci-secret-do-not-use-in-prod"
+   export SKILLGARDEN_TENANT_MODE=saas
+   export SKILLGARDEN_SELF_SERVICE_TENANT=true
+   export SKILLGARDEN_MAX_TENANTS_PER_USER=1
+   export SKILLGARDEN_TENANT_APPROVAL_REQUIRED=false
+   unset SKILLGARDEN_PASSWORD_RESET_WEBHOOK
 
    cargo run --bin server
    # 或：cargo build --bin server && ./target/debug/server
@@ -103,7 +103,7 @@ PostgreSQL 与已启动的 server。
   `npm ci && npm run check:nav && npm run build`（工作目录 `admin/`）。
 - Admin 构建产物位于 `admin/dist`。`server` 启动时仅当该目录存在**且包含
   `index.html`** 时才托管 SPA（`/`、静态资源、history fallback 到
-  `index.html`）；可用 `AION_HIVE_ADMIN_DIST` 指定其他目录（相对路径按 CWD
+  `index.html`）；可用 `SKILLGARDEN_ADMIN_DIST` 指定其他目录（相对路径按 CWD
   解析），目录缺失则打印 warn 并跳过，不影响 API/MCP 行为。该变量为空或纯
   空白时视为显式关闭静态托管，绝不会因空串托管 CWD。
 

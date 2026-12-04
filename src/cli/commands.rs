@@ -19,7 +19,7 @@ pub async fn login(client: &ApiClient, server: &str, token: &str) -> Result<()> 
     config.server = Some(server.to_string());
     config.token = Some(token.to_string());
     config.save()?;
-    println!("\n配置已保存到 ~/.skill-garden/config.toml");
+    println!("\n配置已保存到 ~/.skillgarden/config.toml");
 
     Ok(())
 }
@@ -234,7 +234,7 @@ pub async fn stats(client: &ApiClient, skill_id: &str) -> Result<()> {
 /// 显示配置
 pub fn config_show() -> Result<()> {
     let config = CliConfig::load()?;
-    println!("配置文件: ~/.skill-garden/config.toml\n");
+    println!("配置文件: ~/.skillgarden/config.toml\n");
     println!(
         "server     = {:?}",
         config.server.as_deref().unwrap_or("未设置")

@@ -60,16 +60,16 @@
 
 #### REQ-003 Phase 2 Stage 1: SaaS 自动创建租户
 
-- **运营模式开关**: 通过环境变量 `AION_HIVE_TENANT_MODE` 配置平台运营模式
+- **运营模式开关**: 通过环境变量 `SKILLGARDEN_TENANT_MODE` 配置平台运营模式
   - `saas`: SaaS 多租户模式
   - `private_enterprise`: 企业私有化部署
   - `internal_delivery`: 内部交付
 - **注册时自动创建租户**: SaaS 模式下用户注册时填写租户名称，自动创建租户
 - **自动分配 tenant_admin**: 注册用户自动成为该租户的 tenant_admin
 - **SaaS 模式配置选项**:
-  - `AION_HIVE_SELF_SERVICE_TENANT`: 是否允许用户自助创建租户
-  - `AION_HIVE_MAX_TENANTS_PER_USER`: 每用户允许创建的租户数量上限
-  - `AION_HIVE_TENANT_APPROVAL_REQUIRED`: 是否需要审批
+  - `SKILLGARDEN_SELF_SERVICE_TENANT`: 是否允许用户自助创建租户
+  - `SKILLGARDEN_MAX_TENANTS_PER_USER`: 每用户允许创建的租户数量上限
+  - `SKILLGARDEN_TENANT_APPROVAL_REQUIRED`: 是否需要审批
 
 ### 改动文件
 

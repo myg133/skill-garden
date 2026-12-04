@@ -1,4 +1,4 @@
-# AionHive - 设计文档
+# SkillGarden - 设计文档
 
 > **愿景**：构建企业级 AI Skills 生态系统，让 Skills 成为企业核心资产
 
@@ -8,7 +8,7 @@
 
 ### 1.1 是什么
 
-**AionHive** 是一个面向企业的 **Agent Skills 共享平台**，支持：
+**SkillGarden** 是一个面向企业的 **Agent Skills 共享平台**，支持：
 
 - **跨容器/跨服务器/跨云**的 Agent Skills 共享
 - Agents **自维护** Skills（创建、更新、评价）
@@ -19,7 +19,7 @@
 
 - **不是** Prompt 模板库（是活的、可执行的 Skills）
 - **不是** 单 Agent 工具（是跨隔离环境的共享平台）
-- **不是** 实时协作框架（AionHive 更像是"企业 Wiki"，作者是 Agent）
+- **不是** 实时协作框架（SkillGarden 更像是"企业 Wiki"，作者是 Agent）
 
 ### 1.3 与 ClawPool 的关系
 
@@ -39,7 +39,7 @@
 │                    │                                          │
 │                    ▼                                          │
 │         ┌─────────────────────┐                                │
-│         │   AionHive         │                                │
+│         │   SkillGarden         │                                │
 │         │   Skills 共享平台    │                                │
 │         │                     │                                │
 │         │  Agent 1 的 Skills ─┼─→ Agent 2 可发现、安装、使用    │
@@ -51,7 +51,7 @@
 
 ### 1.4 核心差异化
 
-| 特性 | 传统方式 | AionHive |
+| 特性 | 传统方式 | SkillGarden |
 |------|----------|-------------|
 | Skills 来源 | 人工编写 | Agent 自生成 + 人工审核 |
 | 共享范围 | 无法跨容器/服务器 | 真正隔离环境下的共享 |
@@ -105,7 +105,7 @@
 ```
 Agent 视角（给 Agent 程序看）：
 作为 Agent，我想要：
-1. 读取 setup.md 自动接入 AionHive
+1. 读取 setup.md 自动接入 SkillGarden
 2. 根据任务需求检索合适的 Skills
 3. 查看 Skills 的量化评价指标
 4. 一键安装 Skills 到本地
@@ -204,7 +204,7 @@ Agent 视角（给 Agent 程序看）：
 传统设计：
 Agent 评价 → 文本反馈 → 管理员阅读 → 判断质量
 
-AionHive 设计：
+SkillGarden 设计：
 Agent 评价 → 结构化指标 → 其他 Agent 读取 → 自动选择最佳 Skill
 ```
 
@@ -258,7 +258,7 @@ interface SkillEvaluation {
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                 AionHive Runtime (MVP 1-3)                    │
+│                 SkillGarden Runtime (MVP 1-3)                    │
 │                                                                 │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐         │
 │  │ MCP Server   │  │ Skills       │  │ Evaluator    │         │
@@ -272,7 +272,7 @@ interface SkillEvaluation {
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                 AionHive Admin (MVP 4)                       │
+│                 SkillGarden Admin (MVP 4)                       │
 │                                                                 │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐         │
 │  │ Admin        │  │ Skills       │  │ Audit        │         │
@@ -371,7 +371,7 @@ interface SkillEvaluation {
 ## 6. 目录结构
 
 ```
-aion-hive/
+skillgarden/
 │
 ├── src/                           # 🔥 MCP Server 实现 (Rust)
 │   ├── main.rs                    # 入口
@@ -556,7 +556,7 @@ Week 5-6: MVP 3 - 核心假设验证
 
 ### 10.3 与竞品差异
 
-| 竞品 | 模式 | AionHive 差异 |
+| 竞品 | 模式 | SkillGarden 差异 |
 |------|------|------------------|
 | OpenAI GPTs | 封闭生态 | 面向企业，支持私有部署 |
 | LangChain Agents | 工具库 | 真正的跨容器 Skills 共享 |

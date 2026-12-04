@@ -1,12 +1,12 @@
 [package]
-name = "aion-hive"
+name = "skillgarden"
 version = "0.3.0"
 edition = "2021"
 default-run = "server"
 description = "SkillGarden — Enterprise Skills Sharing Platform for AI Agents"
 authors = ["Anspire Team"]
 license = "MIT"
-repository = "https://github.com/aionui/aion-hive"
+repository = "https://github.com/myg133/skillgarden"
 rust-version = "1.70"
 
 [features]
@@ -112,6 +112,6 @@ path = "src/main.rs"
 required-features = ["server"]
 
 [[bin]]
-name = "skill-garden"
+name = "skillgarden"
 path = "src/bin/cli.rs"
 required-features = ["cli"]

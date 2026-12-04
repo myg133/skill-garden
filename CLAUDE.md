@@ -1,4 +1,4 @@
-# AionHive - Claude Code 上下文
+# SkillGarden - Claude Code 上下文
 
 > 本文件为 Claude Code 提供项目上下文
 
@@ -27,7 +27,7 @@ SkillGarden 是 ClawPool（数字员工集群）的配套产品，解决 OpenCla
 ## 目录结构
 
 ```
-aion-hive/
+skillgarden/
 │
 ├── agents/                      # Agent 运行时
 │   └── mcp-server/              # MCP Server 实现 (MVP 1-3)
@@ -116,8 +116,8 @@ interface Evaluation {
 cargo run
 
 # HTTP/SSE 模式
-$env:AION_HIVE_TRANSPORT="http"
-$env:AION_HIVE_HTTP_PORT="8080"
+$env:SKILLGARDEN_TRANSPORT="http"
+$env:SKILLGARDEN_HTTP_PORT="8080"
 cargo run
 ```
 

@@ -1,24 +1,24 @@
 //! Skill Garden CLI — 终端入口
 //!
 //! ```text
-//! skill-garden login    <server>             用 API Key 登录
-//! skill-garden logout                        清除本地凭证
-//! skill-garden whoami                        查看当前身份
-//! skill-garden search   <query>              全文搜索技能
-//! skill-garden list     [--page] [--size]    列出技能
-//! skill-garden info     <skill-id>           技能详情
-//! skill-garden install  <skill-id>           安装技能到本地
-//! skill-garden versions <name>               查看版本历史
-//! skill-garden popular  [--limit]            热门技能
-//! skill-garden stats    <skill-id>           技能统计
-//! skill-garden config   [set <key> <val>]    管理配置
+//! skillgarden login    <server>             用 API Key 登录
+//! skillgarden logout                        清除本地凭证
+//! skillgarden whoami                        查看当前身份
+//! skillgarden search   <query>              全文搜索技能
+//! skillgarden list     [--page] [--size]    列出技能
+//! skillgarden info     <skill-id>           技能详情
+//! skillgarden install  <skill-id>           安装技能到本地
+//! skillgarden versions <name>               查看版本历史
+//! skillgarden popular  [--limit]            热门技能
+//! skillgarden stats    <skill-id>           技能统计
+//! skillgarden config   [set <key> <val>]    管理配置
 //! ```
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "skill-garden", about = "Skill Garden CLI", version)]
+#[command(name = "skillgarden", about = "Skill Garden CLI", version)]
 struct Cli {
     /// 服务端地址（优先级高于配置文件）
     #[arg(short = 'S', long, global = true)]
@@ -125,32 +125,32 @@ async fn main() -> Result<()> {
                     input.trim().to_string()
                 }
             };
-            let client = aion_hive::cli::client::ApiClient::new(server.clone(), token.clone());
-            aion_hive::cli::commands::login(&client, server, &token).await?;
+            let client = skillgarden::cli::client::ApiClient::new(server.clone(), token.clone());
+            skillgarden::cli::commands::login(&client, server, &token).await?;
         }
         Commands::Logout => {
-            aion_hive::cli::commands::logout()?;
+            skillgarden::cli::commands::logout()?;
         }
         Commands::Whoami => {
             let client = resolve_client(&cli)?;
-            aion_hive::cli::commands::whoami(&client).await?;
+            skillgarden::cli::commands::whoami(&client).await?;
         }
         Commands::Search { query, limit } => {
             let client = resolve_client(&cli)?;
-            aion_hive::cli::commands::search(&client, query, *limit).await?;
+            skillgarden::cli::commands::search(&client, query, *limit).await?;
         }
         Commands::List { page, page_size } => {
             let client = resolve_client(&cli)?;
-            aion_hive::cli::commands::list(&client, *page, *page_size).await?;
+            skillgarden::cli::commands::list(&client, *page, *page_size).await?;
         }
         Commands::Info { skill_id } => {
             let client = resolve_client(&cli)?;
-            aion_hive::cli::commands::info(&client, skill_id).await?;
+            skillgarden::cli::commands::info(&client, skill_id).await?;
         }
         Commands::Install { skill_id, dir } => {
-            let config = aion_hive::cli::config::CliConfig::load()?;
+            let config = skillgarden::cli::config::CliConfig::load()?;
             let client = resolve_client_from_config(&config, &cli)?;
-            aion_hive::cli::commands::install(
+            skillgarden::cli::commands::install(
                 &client,
                 skill_id,
                 dir.as_deref(),
@@ -160,22 +160,22 @@ async fn main() -> Result<()> {
         }
         Commands::Versions { name } => {
             let client = resolve_client(&cli)?;
-            aion_hive::cli::commands::versions(&client, name).await?;
+            skillgarden::cli::commands::versions(&client, name).await?;
         }
         Commands::Popular { limit } => {
             let client = resolve_client(&cli)?;
-            aion_hive::cli::commands::popular(&client, *limit).await?;
+            skillgarden::cli::commands::popular(&client, *limit).await?;
         }
         Commands::Stats { skill_id } => {
             let client = resolve_client(&cli)?;
-            aion_hive::cli::commands::stats(&client, skill_id).await?;
+            skillgarden::cli::commands::stats(&client, skill_id).await?;
         }
         Commands::Config(cmd) => match cmd {
             ConfigCmd::Show => {
-                aion_hive::cli::commands::config_show()?;
+                skillgarden::cli::commands::config_show()?;
             }
             ConfigCmd::Set { key, value } => {
-                aion_hive::cli::commands::config_set(key, value)?;
+                skillgarden::cli::commands::config_set(key, value)?;
             }
         },
     }
@@ -184,29 +184,27 @@ async fn main() -> Result<()> {
 }
 
 /// 从配置文件 + 命令行参数解析 API 客户端
-fn resolve_client(cli: &Cli) -> Result<aion_hive::cli::client::ApiClient> {
-    let config = aion_hive::cli::config::CliConfig::load()?;
+fn resolve_client(cli: &Cli) -> Result<skillgarden::cli::client::ApiClient> {
+    let config = skillgarden::cli::config::CliConfig::load()?;
     resolve_client_from_config(&config, cli)
 }
 
 /// 从已加载的配置 + 命令行参数解析 API 客户端
 fn resolve_client_from_config(
-    config: &aion_hive::cli::config::CliConfig,
+    config: &skillgarden::cli::config::CliConfig,
     cli: &Cli,
-) -> Result<aion_hive::cli::client::ApiClient> {
+) -> Result<skillgarden::cli::client::ApiClient> {
     let server = cli
         .server
         .clone()
         .or_else(|| config.server.clone())
-        .ok_or_else(|| {
-            anyhow::anyhow!("未配置服务端地址。请先运行: skill-garden login <server>")
-        })?;
+        .ok_or_else(|| anyhow::anyhow!("未配置服务端地址。请先运行: skillgarden login <server>"))?;
 
     let token = cli
         .token
         .clone()
         .or_else(|| config.token.clone())
-        .ok_or_else(|| anyhow::anyhow!("未配置 API Key。请先运行: skill-garden login <server>"))?;
+        .ok_or_else(|| anyhow::anyhow!("未配置 API Key。请先运行: skillgarden login <server>"))?;
 
-    Ok(aion_hive::cli::client::ApiClient::new(server, token))
+    Ok(skillgarden::cli::client::ApiClient::new(server, token))
 }

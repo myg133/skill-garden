@@ -1,4 +1,4 @@
-//! AionHive Library
+//! SkillGarden Library
 //!
 //! 提供 Skills 共享平台的核心功能
 
@@ -161,19 +161,19 @@ impl Default for TenantConfig {
     fn default() -> Self {
         Self {
             mode: TenantMode::from(
-                std::env::var("AION_HIVE_TENANT_MODE")
+                std::env::var("SKILLGARDEN_TENANT_MODE")
                     .unwrap_or_else(|_| "saas".to_string())
                     .as_str(),
             ),
-            self_service_tenant: std::env::var("AION_HIVE_SELF_SERVICE_TENANT")
+            self_service_tenant: std::env::var("SKILLGARDEN_SELF_SERVICE_TENANT")
                 .unwrap_or_else(|_| "true".to_string())
                 .to_lowercase()
                 == "true",
-            max_tenants_per_user: std::env::var("AION_HIVE_MAX_TENANTS_PER_USER")
+            max_tenants_per_user: std::env::var("SKILLGARDEN_MAX_TENANTS_PER_USER")
                 .unwrap_or_else(|_| "1".to_string())
                 .parse()
                 .unwrap_or(1),
-            tenant_approval_required: std::env::var("AION_HIVE_TENANT_APPROVAL_REQUIRED")
+            tenant_approval_required: std::env::var("SKILLGARDEN_TENANT_APPROVAL_REQUIRED")
                 .unwrap_or_else(|_| "false".to_string())
                 .to_lowercase()
                 == "true",
@@ -219,7 +219,7 @@ impl AppState {
 
         let pool = sqlx::PgPool::connect(
             &std::env::var("DATABASE_URL")
-                .unwrap_or_else(|_| "postgres://localhost:5432/aionhive".to_string()),
+                .unwrap_or_else(|_| "postgres://localhost:5432/skillgarden".to_string()),
         )
         .await?;
 

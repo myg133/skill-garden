@@ -2,7 +2,7 @@
 
 ## 这是什么
 
-`skill-garden` 是一个命令行工具，让你可以在终端中直接与 Skill Garden {server_url} 交互。
+`skillgarden` 是一个命令行工具，让你可以在终端中直接与 Skill Garden {server_url} 交互。
 通过 `cli.setup` MCP 工具安装后，已自动配置好 API Key，开箱即用。
 
 ## 安装方式
@@ -11,11 +11,11 @@
 1. Agent 调用 `cli.setup` → 获得下载链接和安装指令
 2. 下载 tar.gz → 解压 → 运行 install.sh/install.ps1
 3. install 脚本自动完成：
-   - 将 `skill-garden` 二进制复制到 `~/.skill-garden/bin/`
-   - 将 `config.toml`（含有效 API Key）写入 `~/.skill-garden/config.toml`
+   - 将 `skillgarden` 二进制复制到 `~/.skillgarden/bin/`
+   - 将 `config.toml`（含有效 API Key）写入 `~/.skillgarden/config.toml`
    - 将可执行目录加入 PATH
 
-安装后此 SKILL.md 位于 `~/.skill-garden/SKILL.md`，Agent 可通过读取它了解 CLI 用法。
+安装后此 SKILL.md 位于 `~/.skillgarden/SKILL.md`，Agent 可通过读取它了解 CLI 用法。
 
 ## 何时使用 CLI
 
@@ -32,37 +32,37 @@
 
 ```bash
 # 搜索
-skill-garden search "<query>" [--limit N]
+skillgarden search "<query>" [--limit N]
 
 # 浏览
-skill-garden list [--page N] [-n N]
-skill-garden popular [--limit N]
+skillgarden list [--page N] [-n N]
+skillgarden popular [--limit N]
 
 # 详情
-skill-garden info <skill-id>
-skill-garden versions <skill-name>
-skill-garden stats <skill-id>
+skillgarden info <skill-id>
+skillgarden versions <skill-name>
+skillgarden stats <skill-id>
 
 # 安装
-skill-garden install <skill-id> [--dir <path>]
+skillgarden install <skill-id> [--dir <path>]
 
 # 身份
-skill-garden whoami
-skill-garden login <server> [--token <key>]
-skill-garden logout
+skillgarden whoami
+skillgarden login <server> [--token <key>]
+skillgarden logout
 
 # 配置
-skill-garden config show
-skill-garden config set <key> <value>
+skillgarden config show
+skillgarden config set <key> <value>
 ```
 
 ## 配置位置
 
 | 文件 | 路径 |
 |------|------|
-| 可执行文件 | `~/.skill-garden/bin/skill-garden` |
-| 配置文件 | `~/.skill-garden/config.toml` |
-| SKILL.md | `~/.skill-garden/SKILL.md` |
+| 可执行文件 | `~/.skillgarden/bin/skillgarden` |
+| 配置文件 | `~/.skillgarden/config.toml` |
+| SKILL.md | `~/.skillgarden/SKILL.md` |
 | 已安装技能 | `./skills/`（当前工作目录下） |
 
 ## config.toml 格式

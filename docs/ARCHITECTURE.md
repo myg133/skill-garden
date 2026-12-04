@@ -1,4 +1,4 @@
-# AionHive - 架构文档
+# SkillGarden - 架构文档
 
 > **版本**: v0.3.0
 > **更新日期**: 2026-04-20
@@ -26,7 +26,7 @@
 │                    │                                          │
 │                    ▼                                          │
 │         ┌─────────────────────────┐                          │
-│         │     AionHive           │                          │
+│         │     SkillGarden           │                          │
 │         │   (企业级 Skills 平台)   │                          │
 │         │                         │                          │
 │         │  Agent 1 的 Skills ───┼──→ Agent 2/3/N 可使用      │
@@ -132,7 +132,7 @@ GET  /health      → 健康检查
 ### 2.3 目录结构
 
 ```
-aion-hive/
+skillgarden/
 ├── src/
 │   ├── main.rs              # 入口
 │   ├── lib.rs               # 库入口
@@ -928,12 +928,12 @@ let schema = schema_builder.build();
 
 ```bash
 # 服务配置
-AION_HIVE_HOST=0.0.0.0
-AION_HIVE_PORT=3000
+SKILLGARDEN_HOST=0.0.0.0
+SKILLGARDEN_PORT=3000
 
 # 路径配置
-AION_HIVE_DATA_DIR=./data
-AION_HIVE_SKILLS_DIR=./skills
+SKILLGARDEN_DATA_DIR=./data
+SKILLGARDEN_SKILLS_DIR=./skills
 
 # 日志
 RUST_LOG=info

@@ -2,7 +2,7 @@
 //!
 //! Reads and validates license files for enterprise private deployment mode.
 //!
-//! The service is fail-closed: if `AION_HIVE_LICENSE_FILE` is set but the file
+//! The service is fail-closed: if `SKILLGARDEN_LICENSE_FILE` is set but the file
 //! cannot be read or parsed, quota checks return [`LicenseDenied::InvalidConfig`]
 //! (HTTP 503) instead of silently allowing writes. When the env var is not set
 //! at all, no license is configured and every quota check passes.
@@ -117,9 +117,9 @@ impl Default for LicenseService {
 }
 
 impl LicenseService {
-    /// Create a new license service, reading from AION_HIVE_LICENSE_FILE env var if set
+    /// Create a new license service, reading from SKILLGARDEN_LICENSE_FILE env var if set
     pub fn new() -> Self {
-        match std::env::var("AION_HIVE_LICENSE_FILE") {
+        match std::env::var("SKILLGARDEN_LICENSE_FILE") {
             // An empty value (common in .env files) means "not configured".
             Ok(path) if !path.trim().is_empty() => {
                 Self::from_optional_path(Some(PathBuf::from(path)))

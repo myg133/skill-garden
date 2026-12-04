@@ -6,7 +6,7 @@
     Cross-compiles the CLI binary for all supported targets and places them
     in the directory structure expected by the server's cli.setup MCP tool.
 
-    Output structure: data/cli/{version}/{os}-{arch}/skill-garden(.exe)
+    Output structure: data/cli/{version}/{os}-{arch}/skillgarden(.exe)
 
 .PARAMETER Targets
     Comma-separated list of targets to build. Default: all.
@@ -43,12 +43,12 @@ Write-Host "=== Building Skill Garden CLI v$version ===" -ForegroundColor Cyan
 
 # Target definitions: name -> (rust-triple, binary-name)
 $targetMap = @{
-    "windows-x86_64"  = @{ triple = "x86_64-pc-windows-msvc";      bin = "skill-garden.exe" }
-    "windows-aarch64" = @{ triple = "aarch64-pc-windows-msvc";     bin = "skill-garden.exe" }
-    "linux-x86_64"    = @{ triple = "x86_64-unknown-linux-gnu";    bin = "skill-garden" }
-    "linux-aarch64"   = @{ triple = "aarch64-unknown-linux-gnu";   bin = "skill-garden" }
-    "macos-x86_64"    = @{ triple = "x86_64-apple-darwin";         bin = "skill-garden" }
-    "macos-aarch64"   = @{ triple = "aarch64-apple-darwin";        bin = "skill-garden" }
+    "windows-x86_64"  = @{ triple = "x86_64-pc-windows-msvc";      bin = "skillgarden.exe" }
+    "windows-aarch64" = @{ triple = "aarch64-pc-windows-msvc";     bin = "skillgarden.exe" }
+    "linux-x86_64"    = @{ triple = "x86_64-unknown-linux-gnu";    bin = "skillgarden" }
+    "linux-aarch64"   = @{ triple = "aarch64-unknown-linux-gnu";   bin = "skillgarden" }
+    "macos-x86_64"    = @{ triple = "x86_64-apple-darwin";         bin = "skillgarden" }
+    "macos-aarch64"   = @{ triple = "aarch64-apple-darwin";        bin = "skillgarden" }
 }
 
 # Determine which targets to build

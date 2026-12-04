@@ -52,7 +52,7 @@
             class="w-full px-4 py-2.5 border border-gray-200 rounded-lg input-focus outline-none font-mono text-sm transition-all bg-gray-50 cursor-not-allowed"
           ></textarea>
           <p class="text-gray-400 text-xs mt-2">
-            {$_('settings.envVariable', { values: { envVar: 'AION_HIVE_EVAL_WEBHOOK_URLS' }})}
+            {$_('settings.envVariable', { values: { envVar: 'SKILLGARDEN_EVAL_WEBHOOK_URLS' }})}
           </p>
         </div>
       </div>

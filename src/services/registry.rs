@@ -98,6 +98,7 @@ impl RegistryService {
         let effective_owner_id = new_skill.owner_id;
 
         let new_skill_db = DbNewSkill {
+            tenant_id: new_skill.tenant_id,
             name: new_skill.name.clone(),
             description: normalize_description(&new_skill.description),
             version: new_skill.version.clone(),
@@ -563,11 +564,11 @@ impl RegistryService {
 
     /// 构建下载 URL（仅带不透明 token，不暴露身份信息）
     fn build_download_url(name: &str, version: &str, token: &str) -> String {
-        let base = std::env::var("AION_HIVE_PUBLIC_URL")
+        let base = std::env::var("SKILLGARDEN_PUBLIC_URL")
             .unwrap_or_else(|_| {
                 format!(
                     "http://localhost:{}",
-                    std::env::var("AION_HIVE_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
+                    std::env::var("SKILLGARDEN_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
                 )
             })
             .trim_end_matches('/')

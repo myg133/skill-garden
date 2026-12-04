@@ -1,0 +1,1 @@
+ALTER TABLE agent_plugins ADD COLUMN IF NOT EXISTS package_sha256 VARCHAR(64);

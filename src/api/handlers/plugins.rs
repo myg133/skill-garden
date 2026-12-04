@@ -7,7 +7,9 @@ use axum::{
     Json,
 };
 
-use super::helpers::{check_skill_perm, require_admin, require_org_member, ApiState};
+use super::helpers::{
+    check_skill_perm, require_admin, require_org_member, resolve_skill_tenant, ApiState,
+};
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use crate::services::agent_plugin;
@@ -179,6 +181,9 @@ pub async fn import_agent_plugin_handler(
         )));
     }
 
+    let tenant_id =
+        resolve_skill_tenant(&state, identity_id, &effective_owner_type, Some(owner_id)).await?;
+
     let mut imported = Vec::new();
     for skill in &parsed.skills {
         let skill_zip = agent_plugin::build_skill_zip(&skill.files)
@@ -191,6 +196,7 @@ pub async fn import_agent_plugin_handler(
                 Some(identity_id),
                 &effective_owner_type,
                 Some(owner_id),
+                tenant_id,
                 &state.registry,
                 &state.search,
                 &state.skill_repo,
@@ -209,9 +215,11 @@ pub async fn import_agent_plugin_handler(
         .manifest
         .get("description")
         .and_then(serde_json::Value::as_str);
+    use sha2::{Digest, Sha256};
+    let package_sha256 = hex::encode(Sha256::digest(&zip_data));
     let plugin_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO agent_plugins (name, version, manifest, mcp_config, owner_type, owner_id, created_by, description, status, package_zip) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending_review', $9) RETURNING id",
+        "INSERT INTO agent_plugins (name, version, manifest, mcp_config, owner_type, owner_id, created_by, description, status, package_zip, package_sha256) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending_review', $9, $10) RETURNING id",
     )
     .bind(&plugin_name)
     .bind(&plugin_version)
@@ -222,6 +230,7 @@ pub async fn import_agent_plugin_handler(
     .bind(identity_id)
     .bind(description)
     .bind(&zip_data)
+    .bind(&package_sha256)
     .fetch_one(state.agent_repo.pool())
     .await
     .map_err(|e| ApiError::InternalError(e.to_string()))?;
@@ -314,6 +323,7 @@ fn plugin_json(row: &sqlx::postgres::PgRow, skills: Vec<serde_json::Value>) -> s
     use sqlx::Row;
     let manifest: serde_json::Value = row.get("manifest");
     let mcp_config: Option<serde_json::Value> = row.get("mcp_config");
+    let package_sha256: Option<String> = row.get("package_sha256");
     let mcp_servers = mcp_config
         .as_ref()
         .and_then(|v| v.get("mcpServers"))
@@ -344,6 +354,8 @@ fn plugin_json(row: &sqlx::postgres::PgRow, skills: Vec<serde_json::Value>) -> s
         "review_comment": row.get::<Option<String>, _>("review_comment"),
         "created_at": row.get::<chrono::DateTime<chrono::Utc>, _>("created_at"),
         "manifest": manifest,
+        "runtime_location": crate::services::agent_plugin::runtime_location(&manifest),
+        "package_sha256": package_sha256,
         "mcp_servers": mcp_servers,
         "skills": skills,
     })
@@ -361,7 +373,7 @@ pub async fn list_plugins_handler(
     let status_filter = query.status.as_deref();
 
     let rows = sqlx::query(
-        "SELECT id, name, version, description, status, marketplace_status, visibility, install_count, owner_type, owner_id, review_comment, created_at, manifest, mcp_config \
+        "SELECT id, name, version, description, status, marketplace_status, visibility, install_count, owner_type, owner_id, review_comment, created_at, manifest, mcp_config, package_sha256 \
          FROM agent_plugins \
          WHERE ($1 OR status = 'listed' OR owner_id = $2) \
            AND ($3::text IS NULL OR status = $3) \
@@ -393,7 +405,7 @@ pub async fn get_plugin_handler(
     let identity_id = agent_context.require_identity()?;
     let admin = is_plugin_admin(&state, identity_id).await?;
     let row = sqlx::query(
-        "SELECT id, name, version, description, status, marketplace_status, visibility, install_count, owner_type, owner_id, review_comment, created_at, manifest, mcp_config \
+        "SELECT id, name, version, description, status, marketplace_status, visibility, install_count, owner_type, owner_id, review_comment, created_at, manifest, mcp_config, package_sha256 \
          FROM agent_plugins WHERE id = $1",
     )
     .bind(plugin_id)
@@ -609,13 +621,19 @@ pub async fn probe_plugin_mcp_handler(
     super::helpers::require_marketplace_admin_only(&state, &agent_context).await?;
     use sqlx::Row;
     let row = sqlx::query(
-        "SELECT name, version, mcp_config, package_zip FROM agent_plugins WHERE id = $1",
+        "SELECT name, version, manifest, mcp_config, package_zip FROM agent_plugins WHERE id = $1",
     )
     .bind(plugin_id)
     .fetch_optional(state.agent_repo.pool())
     .await
     .map_err(|e| ApiError::InternalError(e.to_string()))?
     .ok_or_else(|| ApiError::NotFound("Plugin not found".to_string()))?;
+    let manifest: serde_json::Value = row.get("manifest");
+    if crate::services::agent_plugin::runtime_location(&manifest) != "server" {
+        return Err(ApiError::BadRequest(
+            "Plugin runtime.location is 'client'; server-side execution is disabled".to_string(),
+        ));
+    }
     let package: Option<Vec<u8>> = row.get("package_zip");
     let package =
         package.ok_or_else(|| ApiError::BadRequest("Plugin package is unavailable".to_string()))?;
@@ -642,14 +660,14 @@ pub async fn probe_plugin_mcp_handler(
             "Only stdio MCP servers can be probed locally".to_string(),
         ));
     }
-    let image = std::env::var("AION_HIVE_PLUGIN_RUNTIME_IMAGE").map_err(|_| {
+    let image = std::env::var("SKILLGARDEN_PLUGIN_RUNTIME_IMAGE").map_err(|_| {
         ApiError::BadRequest(
-            "AION_HIVE_PLUGIN_RUNTIME_IMAGE is not configured; refusing to execute plugin code"
+            "SKILLGARDEN_PLUGIN_RUNTIME_IMAGE is not configured; refusing to execute plugin code"
                 .to_string(),
         )
     })?;
 
-    let data_dir = std::env::var("AION_HIVE_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
+    let data_dir = std::env::var("SKILLGARDEN_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
     let base = std::path::PathBuf::from(data_dir)
         .join("plugins")
         .join(plugin_id.to_string());
@@ -683,6 +701,15 @@ pub async fn probe_plugin_mcp_handler(
         std::io::Read::read_to_end(&mut entry, &mut bytes)
             .map_err(|e| ApiError::InternalError(e.to_string()))?;
         std::fs::write(&target, bytes).map_err(|e| ApiError::InternalError(e.to_string()))?;
+        #[cfg(unix)]
+        if entry
+            .unix_mode()
+            .map(|mode| mode & 0o111 != 0)
+            .unwrap_or(false)
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755));
+        }
     }
 
     let root_str = "/plugin";
@@ -778,7 +805,7 @@ pub async fn probe_plugin_mcp_handler(
         "params": {
             "protocolVersion": "2025-06-18",
             "capabilities": {},
-            "clientInfo": { "name": "aionhive", "version": env!("CARGO_PKG_VERSION") }
+            "clientInfo": { "name": "skillgarden", "version": env!("CARGO_PKG_VERSION") }
         }
     });
     use tokio::io::AsyncWriteExt;

@@ -31,15 +31,15 @@ use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use uuid::Uuid;
 
-use aion_hive::api::create_api_router;
-use aion_hive::api::http_state::{
+use skillgarden::api::create_api_router;
+use skillgarden::api::http_state::{
     AppRouterState, HttpState, SseSession, SseState, SSE_IDLE_TIMEOUT_SECS,
 };
-use aion_hive::db::repositories::{
+use skillgarden::db::repositories::{
     AgentRepository, AuditLogRepository, AuditRepository, EvaluationRepository, SkillRepository,
     VersionRepository,
 };
-use aion_hive::{mcp::McpServer, AppState};
+use skillgarden::{mcp::McpServer, AppState};
 
 async fn request_logging_middleware(req: Request, next: Next) -> Response {
     let start = Instant::now();
@@ -56,10 +56,10 @@ async fn request_logging_middleware(req: Request, next: Next) -> Response {
 
 /// 解析 Admin SPA 构建产物目录，默认 ./admin/dist。
 ///
-/// `AION_HIVE_ADMIN_DIST` 为空或纯空白时视为显式关闭静态托管并返回 `None`，
+/// `SKILLGARDEN_ADMIN_DIST` 为空或纯空白时视为显式关闭静态托管并返回 `None`，
 /// 避免空相对路径被解析为 CWD 而误托管仓库根目录。相对路径按 CWD 解析。
 fn admin_dist_path() -> Option<PathBuf> {
-    let configured = match std::env::var("AION_HIVE_ADMIN_DIST") {
+    let configured = match std::env::var("SKILLGARDEN_ADMIN_DIST") {
         Ok(raw) if raw.trim().is_empty() => return None,
         Ok(raw) => raw,
         Err(_) => "admin/dist".to_string(),
@@ -254,7 +254,7 @@ async fn shutdown_signal() {
 async fn run_http_server(state: AppState, port: u16) -> Result<()> {
     let pool = sqlx::PgPool::connect(
         &std::env::var("DATABASE_URL")
-            .unwrap_or_else(|_| "postgres://localhost:5432/aionhive".to_string()),
+            .unwrap_or_else(|_| "postgres://localhost:5432/skillgarden".to_string()),
     )
     .await?;
     let eval_repo = EvaluationRepository::new(pool.clone());
@@ -263,24 +263,24 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
     let audit_repo = AuditRepository::new(audit_log_repo);
     let skill_repo = SkillRepository::new(pool.clone());
     let version_repo = VersionRepository::new(pool.clone());
-    let group_perm_override_repo = aion_hive::db::repositories::group_permission_override::GroupPermissionOverrideRepository::new(pool.clone());
+    let group_perm_override_repo = skillgarden::db::repositories::group_permission_override::GroupPermissionOverrideRepository::new(pool.clone());
     let login_rate_limiter =
-        aion_hive::utils::RateLimiter::new(aion_hive::utils::RateLimitConfig {
+        skillgarden::utils::RateLimiter::new(skillgarden::utils::RateLimitConfig {
             max_per_window: 5,
             window_secs: 300, // 5次/5分钟
         });
     // API Key 限流器：具体上限由每个 Key 的 rate_limit 决定（每分钟），0 = 不限制
     let api_key_rate_limiter =
-        aion_hive::utils::RateLimiter::new(aion_hive::utils::RateLimitConfig {
+        skillgarden::utils::RateLimiter::new(skillgarden::utils::RateLimitConfig {
             max_per_window: 0,
             window_secs: 60,
         });
     let evaluator =
-        aion_hive::services::EvaluatorService::new(state.data_dir.join("evaluations"), eval_repo);
+        skillgarden::services::EvaluatorService::new(state.data_dir.join("evaluations"), eval_repo);
     // Initialize sandbox (isolation network + background cleanup)
     state.sandbox.initialize().await?;
     let sandbox = state.sandbox.clone();
-    let skill_git = aion_hive::services::SkillGitService::new(state.data_dir.clone());
+    let skill_git = skillgarden::services::SkillGitService::new(state.data_dir.clone());
     // Ensure skill git directories exist
     skill_git.ensure_dirs()?;
     let mcp_server = McpServer::new(
@@ -411,7 +411,9 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
             );
         }
         None => {
-            info!("Admin SPA not hosted: AION_HIVE_ADMIN_DIST is empty (static hosting disabled)");
+            info!(
+                "Admin SPA not hosted: SKILLGARDEN_ADMIN_DIST is empty (static hosting disabled)"
+            );
         }
     }
 
@@ -446,7 +448,7 @@ async fn main() -> Result<()> {
 
     info!("Starting SkillGarden v{}", env!("CARGO_PKG_VERSION"));
 
-    let data_dir = std::env::var("AION_HIVE_DATA_DIR")
+    let data_dir = std::env::var("SKILLGARDEN_DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("data"));
     // 转为绝对路径，避免 tokio 线程中当前工作目录变化导致路径错误
@@ -471,7 +473,7 @@ async fn main() -> Result<()> {
         state.registry.count().await.unwrap_or(0)
     );
 
-    let port = std::env::var("AION_HIVE_HTTP_PORT")
+    let port = std::env::var("SKILLGARDEN_HTTP_PORT")
         .unwrap_or_else(|_| "8080".to_string())
         .parse::<u16>()?;
 

@@ -203,9 +203,9 @@ pub async fn download_cli_handler(
     // 3. 找到 CLI 二进制文件
     let is_windows = target.starts_with("windows");
     let binary_name = if is_windows {
-        "skill-garden.exe"
+        "skillgarden.exe"
     } else {
-        "skill-garden"
+        "skillgarden"
     };
 
     let bin_path = std::path::PathBuf::from("cli-dist")
@@ -216,7 +216,7 @@ pub async fn download_cli_handler(
     if !bin_path.exists() {
         return Err(ApiError::NotFound(format!(
             "CLI binary v{}/{} not found on server. \
-             Build it with: cargo build --release --no-default-features --features cli --bin skill-garden, \
+             Build it with: cargo build --release --no-default-features --features cli --bin skillgarden, \
              then place it at cli-dist/{}/{}/{}",
             version, target, version, target, binary_name
         )));
@@ -224,10 +224,10 @@ pub async fn download_cli_handler(
 
     // 4. 读取预填的 config.toml（cli.setup 时写入 token）
     let config_data = token_record.config_data.unwrap_or_else(|| {
-        let server_url = std::env::var("AION_HIVE_PUBLIC_URL").unwrap_or_else(|_| {
+        let server_url = std::env::var("SKILLGARDEN_PUBLIC_URL").unwrap_or_else(|_| {
             format!(
                 "http://localhost:{}",
-                std::env::var("AION_HIVE_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
+                std::env::var("SKILLGARDEN_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
             )
         });
         format!(
@@ -240,10 +240,10 @@ pub async fn download_cli_handler(
     let target_clone = target.clone();
 
     // Compute display labels for SKILL.md template
-    let server_url = std::env::var("AION_HIVE_PUBLIC_URL").unwrap_or_else(|_| {
+    let server_url = std::env::var("SKILLGARDEN_PUBLIC_URL").unwrap_or_else(|_| {
         format!(
             "http://localhost:{}",
-            std::env::var("AION_HIVE_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
+            std::env::var("SKILLGARDEN_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
         )
     });
     let os_label = if target.starts_with("linux") {
@@ -254,9 +254,9 @@ pub async fn download_cli_handler(
         "Windows"
     };
     let verify_cmd = if is_windows {
-        "skill-garden.exe whoami"
+        "skillgarden.exe whoami"
     } else {
-        "skill-garden whoami"
+        "skillgarden whoami"
     };
 
     // 5. 在 blocking 线程池中生成 tar.gz
@@ -265,7 +265,7 @@ pub async fn download_cli_handler(
         let encoder = flate2::write::GzEncoder::new(&mut buf, flate2::Compression::default());
         let mut tar_builder = tar::Builder::new(encoder);
 
-        let prefix = "skill-garden-cli";
+        let prefix = "skillgarden-cli";
 
         // Helper: add a file from bytes
         fn add_bytes<W: std::io::Write>(
@@ -323,7 +323,7 @@ pub async fn download_cli_handler(
             0o644,
         )?;
 
-        // 5e. 添加 skill-garden/SKILL.md（作为独立 Skill 目录，Agent 可直接安装）
+        // 5e. 添加 skillgarden/SKILL.md（作为独立 Skill 目录，Agent 可直接安装）
         let skill_md = include_str!("../../../cli-dist/SKILL.md")
             .replace("{server_url}", &server_url)
             .replace("{os}", os_label)
@@ -331,7 +331,7 @@ pub async fn download_cli_handler(
             .replace("{verify}", verify_cmd);
         add_bytes(
             &mut tar_builder,
-            "skill-garden/SKILL.md",
+            "skillgarden/SKILL.md",
             skill_md.as_bytes(),
             0o644,
         )?;
@@ -351,7 +351,7 @@ pub async fn download_cli_handler(
     .map_err(|e| ApiError::InternalError(e))?;
 
     // 6. 返回 tar.gz 流
-    let archive_name = format!("skill-garden-cli-{}-{}.tar.gz", target_clone, version);
+    let archive_name = format!("skillgarden-cli-{}-{}.tar.gz", target_clone, version);
     let response = axum::response::Response::builder()
         .status(StatusCode::OK)
         .header("Content-Type", "application/gzip")

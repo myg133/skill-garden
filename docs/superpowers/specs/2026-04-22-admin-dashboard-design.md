@@ -1,4 +1,4 @@
-# Admin Dashboard Design - AionHive
+# Admin Dashboard Design - SkillGarden
 
 **Date:** 2026-04-22
 **Status:** Approved
@@ -7,7 +7,7 @@
 
 ## 1. Concept & Vision
 
-A minimalist admin dashboard for reviewing and monitoring Skills in the AionHive platform. The interface prioritizes the review queue as the primary workflow, with audit logs and statistics as supporting views. Clean, functional, no-nonsense — like a well-organized internal tool that gets out of the way.
+A minimalist admin dashboard for reviewing and monitoring Skills in the SkillGarden platform. The interface prioritizes the review queue as the primary workflow, with audit logs and statistics as supporting views. Clean, functional, no-nonsense — like a well-organized internal tool that gets out of the way.
 
 **Style:** Minimalist/Utilitarian — similar to Linear/Basecamp. White backgrounds, clear typography, subtle borders, functional color usage only for status indicators.
 
@@ -56,7 +56,7 @@ Accent Blue:    #3B82F6 (primary actions)
 ### Page Structure
 ```
 ┌─────────────────────────────────────────────────┐
-│  AionHive Admin          [Review] [Audit] [Stats]│
+│  SkillGarden Admin          [Review] [Audit] [Stats]│
 ├─────────────────────────────────────────────────┤
 │                                                  │
 │  [Page Content]                                  │

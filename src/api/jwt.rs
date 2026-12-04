@@ -24,14 +24,14 @@ static JWT_SECRET: OnceLock<String> = OnceLock::new();
 
 fn get_jwt_secret() -> &'static str {
     JWT_SECRET.get_or_init(|| {
-        match std::env::var("AION_HIVE_JWT_SECRET") {
+        match std::env::var("SKILLGARDEN_JWT_SECRET") {
             Ok(secret) if !secret.is_empty() => secret,
             _ => {
                 // 生产环境未设置密钥时使用随机密钥 + 告警日志
                 // 注意：随机密钥意味着服务重启后所有旧 token 失效
                 let fallback = format!("auto_generated_{}", Uuid::new_v4());
                 tracing::error!(
-                    "AION_HIVE_JWT_SECRET 未设置！已生成随机密钥。生产环境请务必通过环境变量配置固定密钥，否则每次重启后所有 JWT token 将失效。"
+                    "SKILLGARDEN_JWT_SECRET 未设置！已生成随机密钥。生产环境请务必通过环境变量配置固定密钥，否则每次重启后所有 JWT token 将失效。"
                 );
                 fallback
             }
@@ -40,7 +40,7 @@ fn get_jwt_secret() -> &'static str {
 }
 
 fn get_jwt_expiry_hours() -> i64 {
-    std::env::var("AION_HIVE_JWT_EXPIRY_HOURS")
+    std::env::var("SKILLGARDEN_JWT_EXPIRY_HOURS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(24)

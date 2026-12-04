@@ -11,7 +11,7 @@ INSERT INTO identities (
 )
 SELECT
     '00000000-0000-0000-0000-000000000001', 'user', 'admin', 'admin', 'Super Admin',
-    'admin@aionhive.local',
+    'admin@skillgarden.local',
     '$2b$12$LJ3m4ys3GZfnYMz8kVsKaOlSiWhU2wZFPm./bCv4xJvK5pTM1XhKm',
     true, 'active', NOW(), NOW()
 WHERE NOT EXISTS (

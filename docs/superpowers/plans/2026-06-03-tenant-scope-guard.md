@@ -296,7 +296,7 @@ $env:CARGO_TARGET_DIR = "D:\MyCodes\Rust\anspire-skillgarden\target"
 cargo check --lib
 ```
 
-Expected: no errors. The macro `sqlx::query!` validates against the DB at compile time — if `DATABASE_URL` is not set, this may fail. If it does, set `DATABASE_URL` to the project default (`postgres://localhost:5432/aionhive`) temporarily, or use `sqlx::query` (runtime-checked) instead. The integration test in Task 13 will exercise this method.
+Expected: no errors. The macro `sqlx::query!` validates against the DB at compile time — if `DATABASE_URL` is not set, this may fail. If it does, set `DATABASE_URL` to the project default (`postgres://localhost:5432/skillgarden`) temporarily, or use `sqlx::query` (runtime-checked) instead. The integration test in Task 13 will exercise this method.
 
 - [ ] **Step 4: Commit**
 
@@ -1348,7 +1348,7 @@ Expected: branch pushed; PR URL printed by GitHub.
 
 Print the compare URL:
 ```
-https://github.com/myg133/skill-garden/pull/new/feat/tenant-scope-guard
+https://github.com/myg133/skillgarden/pull/new/feat/tenant-scope-guard
 ```
 
 ---

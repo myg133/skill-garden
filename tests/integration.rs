@@ -14,9 +14,9 @@ async fn test_search_add_and_search() {
     let temp_dir = TempDir::new().unwrap();
     let search_dir = temp_dir.path().join("search");
 
-    let search = aion_hive::SearchService::new(&search_dir).unwrap();
+    let search = skillgarden::SearchService::new(&search_dir).unwrap();
 
-    let skill = aion_hive::models::skill::Skill {
+    let skill = skillgarden::models::skill::Skill {
         id: "skill-test-v1".to_string(),
         name: "test".to_string(),
         description: "A test skill for searching".to_string(),
@@ -33,7 +33,7 @@ async fn test_search_add_and_search() {
         content: "# Test Content for Searching".to_string(),
         install_count: 10,
         git_url: None,
-        visibility: aion_hive::Visibility::OrgVisible,
+        visibility: skillgarden::Visibility::OrgVisible,
         status: "published".to_string(),
         tools: vec![],
         reviewed_by: None,
@@ -60,9 +60,9 @@ async fn test_search_delete() {
     let temp_dir = TempDir::new().unwrap();
     let search_dir = temp_dir.path().join("search");
 
-    let search = aion_hive::SearchService::new(&search_dir).unwrap();
+    let search = skillgarden::SearchService::new(&search_dir).unwrap();
 
-    let skill = aion_hive::models::skill::Skill {
+    let skill = skillgarden::models::skill::Skill {
         id: "skill-del-v1".to_string(),
         name: "temp-skill".to_string(),
         description: "Will be deleted later".to_string(),
@@ -79,7 +79,7 @@ async fn test_search_delete() {
         content: "# Temporary Skill".to_string(),
         install_count: 0,
         git_url: None,
-        visibility: aion_hive::Visibility::OrgVisible,
+        visibility: skillgarden::Visibility::OrgVisible,
         status: "published".to_string(),
         tools: vec![],
         reviewed_by: None,
@@ -108,7 +108,7 @@ async fn test_search_delete() {
 
 #[tokio::test]
 async fn test_malicious_content_detection() {
-    use aion_hive::schemas::validation::*;
+    use skillgarden::schemas::validation::*;
 
     assert!(validate_skill_content("# Valid content\n## Section", "test").is_ok());
 
@@ -118,8 +118,8 @@ async fn test_malicious_content_detection() {
 
 #[tokio::test]
 async fn test_rate_limiter() {
-    use aion_hive::utils::RateLimitConfig;
-    use aion_hive::utils::RateLimiter;
+    use skillgarden::utils::RateLimitConfig;
+    use skillgarden::utils::RateLimiter;
 
     let limiter = RateLimiter::new(RateLimitConfig {
         max_per_window: 3,
@@ -140,8 +140,8 @@ async fn test_rate_limiter() {
 
 #[tokio::test]
 async fn test_weight_calculation() {
-    use aion_hive::models::Evaluation;
-    use aion_hive::utils::weight::{calculate_weight, EvalContext};
+    use skillgarden::models::Evaluation;
+    use skillgarden::utils::weight::{calculate_weight, EvalContext};
 
     let eval = Evaluation::new(
         "skill-test-v1".to_string(),
@@ -172,7 +172,7 @@ async fn test_weight_calculation() {
 #[tokio::test]
 async fn test_storage_service() {
     let temp_dir = TempDir::new().unwrap();
-    let storage = aion_hive::StorageService::new(temp_dir.path().to_path_buf());
+    let storage = skillgarden::StorageService::new(temp_dir.path().to_path_buf());
 
     let test_path = temp_dir.path().join("test.json");
     let test_data = serde_json::json!({"key": "value"});

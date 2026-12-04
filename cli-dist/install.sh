@@ -3,7 +3,7 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-CLI_NAME="skill-garden"
+CLI_NAME="skillgarden"
 
 install_system() {
     ln -sf "$SCRIPT_DIR/${CLI_NAME}" "/usr/local/bin/${CLI_NAME}"

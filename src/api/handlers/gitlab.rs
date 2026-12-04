@@ -201,7 +201,7 @@ pub async fn gitlab_webhook_handler(
 ) -> Result<impl IntoResponse, ApiError> {
     // 验证 X-Gitlab-Token
     let expected_token = std::env::var("GITLAB_WEBHOOK_SECRET")
-        .unwrap_or_else(|_| "skill-garden-webhook".to_string());
+        .unwrap_or_else(|_| "skillgarden-webhook".to_string());
     let token = headers
         .get("X-Gitlab-Token")
         .and_then(|v| v.to_str().ok())

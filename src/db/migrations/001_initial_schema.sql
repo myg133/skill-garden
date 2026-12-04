@@ -1,4 +1,4 @@
--- Initial database schema for AionHive
+-- Initial database schema for SkillGarden
 -- Migration: 001_initial_schema
 
 -- Enable extensions

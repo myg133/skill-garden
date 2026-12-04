@@ -1,4 +1,4 @@
-# AGENTS.md - AionHive/OpenCode Session Guide
+# AGENTS.md - SkillGarden/OpenCode Session Guide
 
 ## Project Reality Check
 
@@ -21,11 +21,11 @@
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `AION_HIVE_TRANSPORT` | `stdio` | Transport mode: `stdio` or `http` |
-| `AION_HIVE_HTTP_PORT` | `8080` | HTTP server port (only in http mode) |
-| `AION_HIVE_DATA_DIR` | `data` | Data directory path |
-| `AION_HIVE_SKILLS_DIR` | `skills` | Skills assets directory |
-| `DATABASE_URL` | `postgres://localhost:5432/aionhive` | PostgreSQL connection string |
+| `SKILLGARDEN_TRANSPORT` | `stdio` | Transport mode: `stdio` or `http` |
+| `SKILLGARDEN_HTTP_PORT` | `8080` | HTTP server port (only in http mode) |
+| `SKILLGARDEN_DATA_DIR` | `data` | Data directory path |
+| `SKILLGARDEN_SKILLS_DIR` | `skills` | Skills assets directory |
+| `DATABASE_URL` | `postgres://localhost:5432/skillgarden` | PostgreSQL connection string |
 
 ---
 
@@ -42,8 +42,8 @@ cargo build --release
 cargo run
 
 # Run (HTTP mode)
-$env:AION_HIVE_TRANSPORT="http"
-$env:AION_HIVE_HTTP_PORT="8080"
+$env:SKILLGARDEN_TRANSPORT="http"
+$env:SKILLGARDEN_HTTP_PORT="8080"
 cargo run
 
 # Run integration tests (file-based, no DB required)
@@ -153,7 +153,7 @@ Skills are stored in `skills/` directory:
 
 ## Development Workflow (gstack + superpowers)
 
-This project follows the gstack + superpowers combined development pattern. Skills are loaded by the host agent at runtime; this section is the project-level reference for **how** to apply them to AionHive work.
+This project follows the gstack + superpowers combined development pattern. Skills are loaded by the host agent at runtime; this section is the project-level reference for **how** to apply them to SkillGarden work.
 
 ### Division of Labor
 
@@ -259,4 +259,4 @@ Note: README.md incorrectly states 0.2.0
   - `AGENTS.md` (this file) still documents `.\start-http-server.ps1` and `.\start-sse-server.ps1` as canonical PowerShell starters, but those files are deleted in the working tree
   - 5 uncommitted `.ps1` deletions: `run-server.ps1`, `server.err`, `start-http-server.ps1`, `start-http-server-blocking.ps1`, `start-sse-server.ps1`
   - `.zread/wiki/` untracked — 26-section Chinese-language project wiki (项目概述 → 置信度权重机制). Comprehensive doc that is not in the tracked `docs/` tree.
-- Notes: First gstack:health-equivalent run on AionHive SkillGarden v0.3.0 (Rust / Axum / PostgreSQL / Tantivy / MCP). Raw logs: `cargo check` 51 lines (clean), `cargo clippy` 3540 lines (0 errors / 279 warnings), `cargo test --test integration` 57 lines (1 failure).
+- Notes: First gstack:health-equivalent run on SkillGarden SkillGarden v0.3.0 (Rust / Axum / PostgreSQL / Tantivy / MCP). Raw logs: `cargo check` 51 lines (clean), `cargo clippy` 3540 lines (0 errors / 279 warnings), `cargo test --test integration` 57 lines (1 failure).

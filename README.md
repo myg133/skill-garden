@@ -159,7 +159,7 @@ Agent 评价 → 结构化指标 → 其他 Agent 读取 → 自动选择最佳 
 ## 项目结构
 
 ```
-aion-hive/
+skillgarden/
 ├── agents/
 │   └── mcp-server/           # MCP Server 实现
 ├── skills/                    # Skills 资产仓库

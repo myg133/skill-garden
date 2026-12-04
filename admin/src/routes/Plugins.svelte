@@ -225,7 +225,7 @@
                       {$_('plugins.install')}
                     </button>
                   {/if}
-                  {#if canReview && plugin.mcp_servers?.length}
+                  {#if canReview && plugin.mcp_servers?.length && plugin.runtime_location === 'server'}
                     <button on:click={() => handleProbe(plugin)} disabled={busyId === plugin.id}
                       class="px-2.5 py-1 text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 rounded-lg hover:bg-purple-100 disabled:opacity-50">
                       {$_('plugins.testMcp')}
@@ -337,6 +337,9 @@
               <p class="text-xs text-gray-400">{$_('plugins.noMcp')}</p>
             {/if}
           </div>
+          {#if selected.runtime_location}
+            <div class="bg-gray-50 rounded-lg p-3 text-xs text-gray-500">{$_('plugins.runtime')}: <span class="font-semibold text-gray-700">{selected.runtime_location}</span></div>
+          {/if}
           {#if selected.review_comment}
             <div class="bg-rose-50 text-rose-700 rounded-lg p-3 text-xs">{$_('plugins.reviewReason')}: {selected.review_comment}</div>
           {/if}

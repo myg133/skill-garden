@@ -17,17 +17,17 @@ cli-dist/                   ← CLI 分发目录（构建产物 + 资源模板�
 ├── install.ps1             ← Windows 安装脚本模板
 └── {version}/              ← 构建产物
     ├── windows-x86_64/
-    │   └── skill-garden.exe
+    │   └── skillgarden.exe
     ├── windows-aarch64/
-    │   └── skill-garden.exe
+    │   └── skillgarden.exe
     ├── linux-x86_64/
-    │   └── skill-garden
+    │   └── skillgarden
     ├── linux-aarch64/
-    │   └── skill-garden
+    │   └── skillgarden
     ├── macos-x86_64/
-    │   └── skill-garden
+    │   └── skillgarden
     └── macos-aarch64/
-        └── skill-garden
+        └── skillgarden
 ```
 
 ## 重要提醒
@@ -46,12 +46,12 @@ cargo build --release --features cli
 
 | 目标名 | Rust triple | 二进制名 |
 |--------|-------------|----------|
-| `windows-x86_64` | `x86_64-pc-windows-msvc` | `skill-garden.exe` |
-| `windows-aarch64` | `aarch64-pc-windows-msvc` | `skill-garden.exe` |
-| `linux-x86_64` | `x86_64-unknown-linux-gnu` | `skill-garden` |
-| `linux-aarch64` | `aarch64-unknown-linux-gnu` | `skill-garden` |
-| `macos-x86_64` | `x86_64-apple-darwin` | `skill-garden` |
-| `macos-aarch64` | `aarch64-apple-darwin` | `skill-garden` |
+| `windows-x86_64` | `x86_64-pc-windows-msvc` | `skillgarden.exe` |
+| `windows-aarch64` | `aarch64-pc-windows-msvc` | `skillgarden.exe` |
+| `linux-x86_64` | `x86_64-unknown-linux-gnu` | `skillgarden` |
+| `linux-aarch64` | `aarch64-unknown-linux-gnu` | `skillgarden` |
+| `macos-x86_64` | `x86_64-apple-darwin` | `skillgarden` |
+| `macos-aarch64` | `aarch64-apple-darwin` | `skillgarden` |
 
 ## 使用方法
 
@@ -110,7 +110,7 @@ rustup target add aarch64-pc-windows-msvc     # Windows ARM64
 Agent 请求 cli.setup(platform="linux-x86_64", arch="x86_64")
                 │
                 ▼
-服务端读取 cli-dist/{version}/linux-x86_64/skill-garden
+服务端读取 cli-dist/{version}/linux-x86_64/skillgarden
                 │
                 ▼
 打成 tar.gz（包含: binary + config.toml + install.sh + SKILL.md）
@@ -119,7 +119,7 @@ Agent 请求 cli.setup(platform="linux-x86_64", arch="x86_64")
 返回 download_url 给 Agent
 ```
 
-`cli-dist/` 是一个独立目录，不依赖 `AION_HIVE_DATA_DIR` 环境变量。服务端始终从项目根目录的 `cli-dist/` 读取 CLI 二进制文件。
+`cli-dist/` 是一个独立目录，不依赖 `SKILLGARDEN_DATA_DIR` 环境变量。服务端始终从项目根目录的 `cli-dist/` 读取 CLI 二进制文件。
 
 ## 本地开发测试
 
@@ -128,16 +128,16 @@ Agent 请求 cli.setup(platform="linux-x86_64", arch="x86_64")
 ```powershell
 # Windows
 cargo build --release --no-default-features --features cli
-.\target\release\skill-garden.exe whoami
+.\target\release\skillgarden.exe whoami
 ```
 
 ```bash
 # Linux/macOS
 cargo build --release --no-default-features --features cli
-./target/release/skill-garden whoami
+./target/release/skillgarden whoami
 ```
 
-首次使用需要登录或手动配置 `~/.skill-garden/config.toml`：
+首次使用需要登录或手动配置 `~/.skillgarden/config.toml`：
 
 ```toml
 server = "https://your-server.com"

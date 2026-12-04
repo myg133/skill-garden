@@ -1138,6 +1138,7 @@
     "sandbox": "Sandbox",
     "tools": "Tools",
     "pluginData": "PLUGIN_DATA",
-    "noTools": "No tools returned."
+    "noTools": "No tools returned.",
+    "runtime": "Runtime location"
   }
 }

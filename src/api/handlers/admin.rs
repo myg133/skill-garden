@@ -62,7 +62,7 @@ pub async fn get_admin_status_handler(
     let db_connected = sqlx::query("SELECT 1").execute(pool).await.is_ok();
 
     let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://localhost:5432/aionhive".to_string());
+        .unwrap_or_else(|_| "postgres://localhost:5432/skillgarden".to_string());
     let sanitized_url = db_url
         .split('@')
         .enumerate()
@@ -80,15 +80,15 @@ pub async fn get_admin_status_handler(
         .collect::<Vec<_>>()
         .join("@");
 
-    let port: u16 = std::env::var("AION_HIVE_HTTP_PORT")
+    let port: u16 = std::env::var("SKILLGARDEN_HTTP_PORT")
         .unwrap_or_else(|_| "8080".to_string())
         .parse()
         .unwrap_or(8080);
 
     let transport_mode =
-        std::env::var("AION_HIVE_TRANSPORT").unwrap_or_else(|_| "http".to_string());
+        std::env::var("SKILLGARDEN_TRANSPORT").unwrap_or_else(|_| "http".to_string());
 
-    let data_dir = std::env::var("AION_HIVE_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
+    let data_dir = std::env::var("SKILLGARDEN_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
 
     let releases_dir = format!("{}/releases", data_dir);
 

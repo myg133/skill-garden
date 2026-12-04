@@ -249,7 +249,7 @@ impl ApiKeyService {
     /// 使用 SHA-256 + salt 对 API Key 进行安全哈希
     fn hash_key(&self, key: &str) -> String {
         let salt = std::env::var("API_KEY_SALT")
-            .unwrap_or_else(|_| "aion_hive_api_key_default_salt".to_string());
+            .unwrap_or_else(|_| "skillgarden_api_key_default_salt".to_string());
         let mut hasher = Sha256::new();
         hasher.update(salt.as_bytes());
         hasher.update(key.as_bytes());

@@ -217,7 +217,7 @@ tools.execute(cmd="browse", args={url: "..."})
 ```yaml
 # 工具执行镜像
 sandbox:
-  image: "aion-hive/tool-executor:latest"
+  image: "skillgarden/tool-executor:latest"
   
   # 容器资源配置
   resources:
@@ -243,17 +243,17 @@ sandbox:
 # 平台工具注册表
 platform_tools:
   browse:
-    image: "aion-hive/tool-browse:latest"
+    image: "skillgarden/tool-browse:latest"
     sandbox_required: true
     timeout: 30
     
   qa:
-    image: "aion-hive/tool-qa:latest"
+    image: "skillgarden/tool-qa:latest"
     sandbox_required: true
     timeout: 60
     
   exec:
-    image: "aion-hive/tool-exec:latest"
+    image: "skillgarden/tool-exec:latest"
     sandbox_required: true
     timeout: 120
 ```
@@ -794,7 +794,7 @@ Headers:
   "session_id": "session-yyy",
   "org_id": "org-zzz",
   "container_id": "container-abc",
-  "image": "aion-hive/tool-executor:latest",
+  "image": "skillgarden/tool-executor:latest",
   "status": "ready",
   "tools": ["browse", "qa"],
   "created_at": "2024-01-15T10:30:00Z",
@@ -881,20 +881,20 @@ Headers:
 
 | 变量 | 默认值 | 描述 |
 |------|--------|------|
-| AION_HIVE_TRANSPORT | stdio | 传输模式 |
-| AION_HIVE_HTTP_PORT | 8080 | HTTP 端口 |
-| AION_HIVE_DATA_DIR | data | 数据目录 |
-| AION_HIVE_EVAL_WEBHOOK_URLS | - | Evaluator Webhook URL（逗号分隔） |
+| SKILLGARDEN_TRANSPORT | stdio | 传输模式 |
+| SKILLGARDEN_HTTP_PORT | 8080 | HTTP 端口 |
+| SKILLGARDEN_DATA_DIR | data | 数据目录 |
+| SKILLGARDEN_EVAL_WEBHOOK_URLS | - | Evaluator Webhook URL（逗号分隔） |
 
 ### 7.4 Sandbox 配置
 
 | 变量 | 默认值 | 描述 |
 |------|--------|------|
-| AION_HIVE_SANDBOX_IMAGE | aion-hive/tool-executor:latest | 工具执行镜像 |
-| AION_HIVE_SANDBOX_REUSE_ENABLED | true | 是否复用 Sandbox 容器 |
-| AION_HIVE_SANDBOX_MAX_IDLE_SECONDS | 300 | 容器最大空闲时间（秒） |
-| AION_HIVE_SANDBOX_MAX_EXECUTION_SECONDS | 300 | 单次执行最大时间（秒） |
-| AION_HIVE_SANDBOX_MAX_LIFETIME_SECONDS | 3600 | 容器最大生命周期（秒） |
+| SKILLGARDEN_SANDBOX_IMAGE | skillgarden/tool-executor:latest | 工具执行镜像 |
+| SKILLGARDEN_SANDBOX_REUSE_ENABLED | true | 是否复用 Sandbox 容器 |
+| SKILLGARDEN_SANDBOX_MAX_IDLE_SECONDS | 300 | 容器最大空闲时间（秒） |
+| SKILLGARDEN_SANDBOX_MAX_EXECUTION_SECONDS | 300 | 单次执行最大时间（秒） |
+| SKILLGARDEN_SANDBOX_MAX_LIFETIME_SECONDS | 3600 | 容器最大生命周期（秒） |
 
 ---
 
@@ -1232,7 +1232,7 @@ const ROUTE_CACHE_TTL: u64 = 300;
    └─ 始终在本地执行
 
 2. Platform Tools
-   └─ 检查 AION_HIVE_PLATFORM_TOOLS 白名单
+   └─ 检查 SKILLGARDEN_PLATFORM_TOOLS 白名单
 
 3. Org Tools
    └─ 检查 Organization.org_tools 授权

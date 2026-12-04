@@ -5,7 +5,7 @@
 
 ## Overview
 
-Phase 4 adds Admin API capabilities including Skills review workflow and audit logging to the AionHive platform.
+Phase 4 adds Admin API capabilities including Skills review workflow and audit logging to the SkillGarden platform.
 
 ## Architecture
 

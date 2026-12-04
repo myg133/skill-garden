@@ -17,7 +17,7 @@ use crate::services::skill_git::{parse_skill_md_frontmatter, sanitize_path};
 
 pub const PLUGIN_SCHEMA: &str = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
 pub const MCP_SCHEMA: &str = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
-pub const EXTENSION_NAMESPACE: &str = "com.aionhive";
+pub const EXTENSION_NAMESPACE: &str = "com.skillgarden";
 
 const MAX_PACKAGE_BYTES: usize = 50 * 1024 * 1024;
 const MAX_FILES: usize = 5000;
@@ -134,13 +134,13 @@ fn ensure_frontmatter_name(content: &str, name: &str, description: &str) -> Stri
 
 fn guess_author_name(skill: &Skill) -> String {
     if skill.author_agent_id.trim().is_empty() {
-        "AionHive".to_string()
+        "SkillGarden".to_string()
     } else {
         skill.author_agent_id.clone()
     }
 }
 
-/// Build a standards-compliant plugin package from a single AionHive skill.
+/// Build a standards-compliant plugin package from a single SkillGarden skill.
 pub fn build_export_zip(
     skill: &Skill,
     files: Vec<(String, Vec<u8>)>,
@@ -428,6 +428,59 @@ fn validate_optional_skill_fields(content: &str, skill_name: &str) -> Result<(),
     Ok(())
 }
 
+/// Runtime placement declared under `extensions.com.skillgarden.runtime.location`.
+/// Client-side is the safe default: the server must not execute plugin code.
+pub fn runtime_location(manifest: &Value) -> &str {
+    for namespace in [EXTENSION_NAMESPACE, "com.aionhive"] {
+        if let Some(location) = manifest
+            .get("extensions")
+            .and_then(|v| v.get(namespace))
+            .and_then(|v| v.get("runtime"))
+            .and_then(|v| v.get("location"))
+            .and_then(|v| v.as_str())
+        {
+            return location;
+        }
+    }
+    "client"
+}
+
+fn validate_runtime_extension(manifest: &Value) -> Result<(), AppError> {
+    let runtime = manifest
+        .get("extensions")
+        .and_then(|v| v.get(EXTENSION_NAMESPACE).or_else(|| v.get("com.aionhive")))
+        .and_then(|v| v.get("runtime"));
+    let Some(runtime) = runtime else {
+        return Ok(());
+    };
+    let runtime = runtime
+        .as_object()
+        .ok_or_else(|| validation("extensions.com.skillgarden.runtime must be an object"))?;
+    if let Some(location) = runtime.get("location") {
+        let location = location
+            .as_str()
+            .ok_or_else(|| validation("runtime.location must be a string"))?;
+        if location != "client" && location != "server" {
+            return Err(validation("runtime.location must be 'client' or 'server'"));
+        }
+    }
+    if let Some(platforms) = runtime.get("platforms") {
+        if !platforms
+            .as_array()
+            .map(|items| items.iter().all(Value::is_string))
+            .unwrap_or(false)
+        {
+            return Err(validation("runtime.platforms must be an array of strings"));
+        }
+    }
+    if let Some(entrypoint) = runtime.get("entrypoint") {
+        if !entrypoint.is_string() {
+            return Err(validation("runtime.entrypoint must be a string"));
+        }
+    }
+    Ok(())
+}
+
 fn validate_manifest(value: &Value) -> Result<(), AppError> {
     let obj = value
         .as_object()
@@ -491,6 +544,7 @@ fn validate_manifest(value: &Value) -> Result<(), AppError> {
             return Err(validation("plugin.json: extensions must be an object"));
         }
     }
+    validate_runtime_extension(value)?;
     Ok(())
 }
 

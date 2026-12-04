@@ -303,7 +303,7 @@ pub async fn forgot_password_handler(
 
     // 仅在配置了投递通道且账号存在时签发并投递 Token
     if let Some(user) = user {
-        let webhook_url = std::env::var("AION_HIVE_PASSWORD_RESET_WEBHOOK")
+        let webhook_url = std::env::var("SKILLGARDEN_PASSWORD_RESET_WEBHOOK")
             .ok()
             .map(|url| url.trim().to_string())
             .filter(|url| !url.is_empty());

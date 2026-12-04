@@ -26,7 +26,7 @@ pub struct EvaluatorService {
 impl EvaluatorService {
     pub fn new(data_dir: PathBuf, eval_repo: EvaluationRepository) -> Self {
         // Support multiple webhook URLs via comma-separated env var
-        let webhook_urls = std::env::var("AION_HIVE_EVAL_WEBHOOK_URLS")
+        let webhook_urls = std::env::var("SKILLGARDEN_EVAL_WEBHOOK_URLS")
             .map(|s| s.split(',').map(str::trim).map(String::from).collect())
             .unwrap_or_default();
 

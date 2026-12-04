@@ -1,6 +1,6 @@
 //! CLI 配置管理
 //!
-//! 配置存储在 `~/.skill-garden/config.toml`
+//! 配置存储在 `~/.skillgarden/config.toml`
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 /// 全局 CLI 配置
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CliConfig {
-    /// 服务端地址（例：https://skill-garden.example.com）
+    /// 服务端地址（例：https://skillgarden.example.com）
     pub server: Option<String>,
     /// API Key（sk_ 前缀）
     pub token: Option<String>,
@@ -60,8 +60,8 @@ impl CliConfig {
     }
 }
 
-/// 配置文件路径：~/.skill-garden/config.toml
+/// 配置文件路径：~/.skillgarden/config.toml
 fn config_path() -> PathBuf {
     let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
-    base.join(".skill-garden").join("config.toml")
+    base.join(".skillgarden").join("config.toml")
 }

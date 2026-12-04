@@ -102,15 +102,15 @@ impl McpServer {
         }
     }
 
-    /// Extract and verify JWT or API key from environment variable AION_HIVE_AUTH_TOKEN
+    /// Extract and verify JWT or API key from environment variable SKILLGARDEN_AUTH_TOKEN
     /// (for stdio transport). If the token starts with `sk_`, treat it as API key and
     /// validate. Otherwise treat as JWT.
     fn extract_auth_from_env(
         api_key: &ApiKeyService,
         identity: &IdentityService,
     ) -> Option<AgentContext> {
-        let token = std::env::var("AION_HIVE_JWT_TOKEN")
-            .or_else(|_| std::env::var("AION_HIVE_AUTH_TOKEN"))
+        let token = std::env::var("SKILLGARDEN_JWT_TOKEN")
+            .or_else(|_| std::env::var("SKILLGARDEN_AUTH_TOKEN"))
             .ok()?;
 
         if is_api_key_format(&token) {
@@ -371,7 +371,7 @@ impl McpServer {
                         "protocolVersion": "2024-11-05",
                         "capabilities": {},
                         "serverInfo": {
-                            "name": "aion-hive",
+                            "name": "skillgarden",
                             "version": env!("CARGO_PKG_VERSION")
                         }
                     }
@@ -788,7 +788,45 @@ impl McpServer {
                             },
                         };
 
+                        let tenant_id = match (owner_type.as_str(), owner_id) {
+                            ("organization", Some(org_id)) => self
+                                .organization
+                                .get_org(org_id)
+                                .await
+                                .ok()
+                                .and_then(|org| org.tenant_id),
+                            _ => {
+                                let mut tenant = None;
+                                if let Some(identity_id) = author_identity_id {
+                                    tenant = self
+                                        .permission
+                                        .get_user_tenant_id(identity_id)
+                                        .await
+                                        .ok()
+                                        .flatten();
+                                    if tenant.is_none() {
+                                        tenant = sqlx::query_scalar(
+                                            "SELECT o.tenant_id FROM org_memberships om JOIN organizations o ON o.id = om.organization_id \
+                                             WHERE om.identity_id = $1 AND o.tenant_id IS NOT NULL ORDER BY om.joined_at ASC LIMIT 1",
+                                        )
+                                        .bind(identity_id)
+                                        .fetch_optional(self.skill_repo.pool())
+                                        .await
+                                        .ok()
+                                        .flatten();
+                                    }
+                                }
+                                tenant
+                            }
+                        };
+                        let Some(tenant_id) = tenant_id.or_else(|| None) else {
+                            return serde_json::to_value(&Self::json_error(
+                                "A tenant context is required to create a skill".to_string(),
+                            ))
+                            .unwrap_or_default();
+                        };
                         let new_skill = NewSkill {
+                            tenant_id,
                             name: name.to_string(),
                             description: description.to_string(),
                             tags,
@@ -1668,8 +1706,8 @@ impl McpServer {
                 // 优先从 HTTP 请求上下文获取原始 API key（HTTP/SSE 模式），
                 // 其次从环境变量获取（stdio 模式），最后回退到占位符
                 let api_key_token = agent_ctx.and_then(|c| c.raw_api_key.clone()).or_else(|| {
-                    std::env::var("AION_HIVE_JWT_TOKEN")
-                        .or_else(|_| std::env::var("AION_HIVE_AUTH_TOKEN"))
+                    std::env::var("SKILLGARDEN_JWT_TOKEN")
+                        .or_else(|_| std::env::var("SKILLGARDEN_AUTH_TOKEN"))
                         .ok()
                 });
 
@@ -1682,9 +1720,9 @@ impl McpServer {
                         let is_windows = target.starts_with("windows");
 
                         let filename = if is_windows {
-                            "skill-garden.exe"
+                            "skillgarden.exe"
                         } else {
-                            "skill-garden"
+                            "skillgarden"
                         };
 
                         // 加密 API key 写入 config.toml（如果密钥已配置）
@@ -1709,8 +1747,8 @@ impl McpServer {
 server = "{base_url}"
 token = "{token}"
 
-# Optional: Skill 安装目录（skill-garden install 默认下载到此目录）
-# 设置方法: skill-garden config set skills_dir <路径>
+# Optional: Skill 安装目录（skillgarden install 默认下载到此目录）
+# 设置方法: skillgarden config set skills_dir <路径>
 # skills_dir = "~/.agent/skills"
 "#,
                             base_url = base_url,
@@ -1718,9 +1756,9 @@ token = "{token}"
                         );
 
                         let verify_cmd = if is_windows {
-                            "skill-garden.exe whoami"
+                            "skillgarden.exe whoami"
                         } else {
-                            "skill-garden whoami"
+                            "skillgarden whoami"
                         };
 
                         // 检查二进制文件是否存在
@@ -1748,9 +1786,9 @@ token = "{token}"
                                     );
 
                                     let install_step = if is_windows {
-                                        "cd skill-garden-cli && .\\install.ps1"
+                                        "cd skillgarden-cli && .\\install.ps1"
                                     } else {
-                                        "cd skill-garden-cli && chmod +x install.sh && ./install.sh"
+                                        "cd skillgarden-cli && chmod +x install.sh && ./install.sh"
                                     };
 
                                     let instructions =
@@ -1943,11 +1981,11 @@ token = "{token}"
 
     /// 构建 CLI 下载 URL（token 保护）
     fn build_cli_download_url(version: &str, target: &str, token: &str) -> String {
-        let base = std::env::var("AION_HIVE_PUBLIC_URL")
+        let base = std::env::var("SKILLGARDEN_PUBLIC_URL")
             .unwrap_or_else(|_| {
                 format!(
                     "http://localhost:{}",
-                    std::env::var("AION_HIVE_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
+                    std::env::var("SKILLGARDEN_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
                 )
             })
             .trim_end_matches('/')
@@ -1961,10 +1999,10 @@ token = "{token}"
 
     /// 构建当前服务器的对外 URL
     fn build_server_url() -> String {
-        std::env::var("AION_HIVE_PUBLIC_URL").unwrap_or_else(|_| {
+        std::env::var("SKILLGARDEN_PUBLIC_URL").unwrap_or_else(|_| {
             format!(
                 "http://localhost:{}",
-                std::env::var("AION_HIVE_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
+                std::env::var("SKILLGARDEN_HTTP_PORT").unwrap_or_else(|_| "8080".to_string())
             )
         })
     }
@@ -2161,7 +2199,7 @@ token = "{token}"
             ),
             Tool::new(
                 "cli.setup",
-                "安装 Skill Garden CLI。返回 tar.gz 下载链接，解压后得到两个顶层目录：\n1. skill-garden-cli/ — 内含 skill-garden 二进制、预填 API Key 的 config.toml、install.sh、install.ps1\n2. skill-garden/ — 独立目录，内含 SKILL.md，作为本地 Skill 定义\n\n操作流程：\n1. cli.setup(platform, arch) → 获取 download_url\n2. 下载 tar.gz 并解压\n3. 运行 skill-garden-cli/install.sh（Linux/macOS）或 install.ps1（Windows）完成二进制安装和 PATH 配置\n4. 将 skill-garden-cli/config.toml 写入 ~/.skill-garden/config.toml\n5. 将解压出的 skill-garden/ 目录整个移动到你的 Skills 管理目录中，作为本地 Skill 被发现和加载\n6. 执行 skill-garden config set skills_dir <你的Skills目录路径>，此后 skill-garden install 会自动安装到该目录\n\nCLI 支持：search、list、info、install、versions、popular、stats、whoami、config。",
+                "安装 Skill Garden CLI。返回 tar.gz 下载链接，解压后得到两个顶层目录：\n1. skillgarden-cli/ — 内含 skillgarden 二进制、预填 API Key 的 config.toml、install.sh、install.ps1\n2. skillgarden/ — 独立目录，内含 SKILL.md，作为本地 Skill 定义\n\n操作流程：\n1. cli.setup(platform, arch) → 获取 download_url\n2. 下载 tar.gz 并解压\n3. 运行 skillgarden-cli/install.sh（Linux/macOS）或 install.ps1（Windows）完成二进制安装和 PATH 配置\n4. 将 skillgarden-cli/config.toml 写入 ~/.skillgarden/config.toml\n5. 将解压出的 skillgarden/ 目录整个移动到你的 Skills 管理目录中，作为本地 Skill 被发现和加载\n6. 执行 skillgarden config set skills_dir <你的Skills目录路径>，此后 skillgarden install 会自动安装到该目录\n\nCLI 支持：search、list、info、install、versions、popular、stats、whoami、config。",
                 Arc::new(serde_json::json!({
                     "type": "object",
                     "properties": {
@@ -2242,7 +2280,10 @@ impl ServerHandler for McpServer {
     fn get_info(&self) -> ServerInfo {
         let capabilities = ServerCapabilities::builder().enable_prompts().build();
         rmcp::model::InitializeResult::new(capabilities)
-            .with_server_info(Implementation::new("aion-hive", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new(
+                "skillgarden",
+                env!("CARGO_PKG_VERSION"),
+            ))
             .with_instructions("Enterprise Skills Sharing Platform for AI Agents")
     }
 
@@ -2425,7 +2466,7 @@ impl ServerHandler for McpServer {
                         2. 从返回结果中获取 download_url 和文件信息（file_count、tarball_size）\n\
                         3. 下载 tar.gz 压缩包\n\
                         4. 解压后得到一个以 Skill 名称命名的目录\n\
-                        5. 将该目录**整体移动**到你的 Skills 管理目录中（与 skill-garden/ SKILL.md 同级）\n\
+                        5. 将该目录**整体移动**到你的 Skills 管理目录中（与 skillgarden/ SKILL.md 同级）\n\
                         6. 确认目录结构正确：Skills 目录下有该 Skill 的 SKILL.md 及其他资源文件\n\n\
                         ### 注意\n\
                         - 下载链接 300 秒内有效，尽快下载\n\

@@ -7,7 +7,9 @@ use axum::{
     Json,
 };
 
-use super::helpers::{check_skill_perm, require_marketplace_admin, require_org_member, ApiState};
+use super::helpers::{
+    check_skill_perm, require_marketplace_admin, require_org_member, resolve_skill_tenant, ApiState,
+};
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use crate::models::{NewSkill, SkillUpdate};
@@ -28,18 +30,17 @@ pub async fn list_skills_handler(
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
-    // 租户上下文：仅保留该租户下组织拥有的 Skill
-    let tenant_org_ids: Option<Vec<uuid::Uuid>> = match query.tenant_id {
-        Some(tenant_id) => Some(
-            state
-                .organization
-                .list_orgs_by_tenant(tenant_id, 10_000, 0)
-                .await
-                .map_err(|e| ApiError::InternalError(e.to_string()))?
-                .into_iter()
-                .map(|org| org.id)
-                .collect(),
-        ),
+    // 租户上下文：只保留 tenant_id 匹配的 Skill（含个人 Skill 与组织 Skill）
+    let tenant_skill_ids: Option<std::collections::HashSet<String>> = match query.tenant_id {
+        Some(tenant_id) => {
+            let rows =
+                sqlx::query_scalar::<_, String>("SELECT id FROM skills WHERE tenant_id = $1")
+                    .bind(tenant_id)
+                    .fetch_all(state.agent_repo.pool())
+                    .await
+                    .map_err(|e| ApiError::InternalError(e.to_string()))?;
+            Some(rows.into_iter().collect())
+        }
         None => None,
     };
 
@@ -75,14 +76,8 @@ pub async fn list_skills_handler(
         skills
     };
 
-    let scoped: Vec<_> = if let Some(org_ids) = tenant_org_ids {
-        scoped
-            .into_iter()
-            .filter(|s| {
-                s.owner_type == "organization"
-                    && s.owner_id.map(|id| org_ids.contains(&id)).unwrap_or(false)
-            })
-            .collect()
+    let scoped: Vec<_> = if let Some(ids) = tenant_skill_ids {
+        scoped.into_iter().filter(|s| ids.contains(&s.id)).collect()
     } else {
         scoped
     };
@@ -235,7 +230,9 @@ pub async fn create_skill_handler(
         _ => default_visibility,
     };
 
+    let tenant_id = resolve_skill_tenant(&state, identity_id, &owner_type, owner_id).await?;
     let new_skill = NewSkill {
+        tenant_id,
         name: body.name,
         description: body.description,
         tags: body.tags,

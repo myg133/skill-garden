@@ -1137,6 +1137,7 @@
     "sandbox": "沙箱",
     "tools": "工具",
     "pluginData": "PLUGIN_DATA",
-    "noTools": "未返回工具。"
+    "noTools": "未返回工具。",
+    "runtime": "运行位置"
   }
 }

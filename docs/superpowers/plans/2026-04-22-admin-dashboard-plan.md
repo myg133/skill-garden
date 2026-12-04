@@ -59,7 +59,7 @@ admin/
 
 ```json
 {
-  "name": "aion-hive-admin",
+  "name": "skillgarden-admin",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -107,7 +107,7 @@ export default defineConfig({
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AionHive Admin</title>
+    <title>SkillGarden Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
   </head>
   <body>
@@ -290,7 +290,7 @@ git commit -m "feat(admin): add Svelte stores"
 <nav class="bg-white border-b border-gray-200 px-6 py-3">
   <div class="flex items-center justify-between">
     <div class="flex items-center gap-8">
-      <Link to="/" class="text-lg font-semibold text-gray-900">AionHive Admin</Link>
+      <Link to="/" class="text-lg font-semibold text-gray-900">SkillGarden Admin</Link>
       <div class="flex gap-6">
         <Link to="/review" class="text-gray-600 hover:text-gray-900">Review Queue</Link>
         <Link to="/audit" class="text-gray-600 hover:text-gray-900">Audit Logs</Link>
