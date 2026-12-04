@@ -204,6 +204,7 @@
             <Route path="/" component={UserDashboard} />
             <Route path="/user" component={UserDashboard} />
             <Route path="/user/marketplace" component={Marketplace} />
+            <Route path="/user/plugins" component={Plugins} />
             <Route path="/user/skills/:id" let:params>
               <SkillDetail id={params.id} />
             </Route>

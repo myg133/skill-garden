@@ -124,6 +124,7 @@ export const userNavItems = [
   { href: '/user',             labelKey: 'nav.dashboard',   icon: 'dashboard' },
   { href: '/user/marketplace', labelKey: 'nav.marketplace', icon: 'marketplace' },
   { href: '/user/skills',      labelKey: 'nav.mySkills',    icon: 'skills' },
+  { href: '/user/plugins',     labelKey: 'nav.plugins',     icon: 'plugins' },
   { href: '/user/submissions', labelKey: 'nav.submissions', icon: 'review' },
   { href: '/profile',          labelKey: 'nav.myProfile',   icon: 'profile' },
   { href: '/my-api-keys',      labelKey: 'nav.myApiKeys',   icon: 'my-api-keys' },

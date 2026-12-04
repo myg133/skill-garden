@@ -23,6 +23,7 @@
   $: isMarketplaceAdmin = systemRoles.includes('marketplace_admin');
   $: canReview = isSuper || isMarketplaceAdmin;
   $: canImport = isSuper || ($permissionStore.tenantRoles || []).some(t => t.role === 'tenant_admin');
+  $: skillBase = typeof window !== 'undefined' && window.location.pathname.startsWith('/user/') ? '/user/skills' : '/skills';
 
   onMount(loadPlugins);
 
@@ -317,7 +318,7 @@
             {#if selected.skills?.length}
               <div class="flex flex-wrap gap-2">
                 {#each selected.skills as skill}
-                  <Link to="/skills/{skill.skill_id}" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">{skill.skill_id}</Link>
+                  <Link to="{skillBase}/{skill.skill_id}" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">{skill.skill_id}</Link>
                 {/each}
               </div>
             {:else}
