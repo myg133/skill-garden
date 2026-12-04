@@ -4,7 +4,7 @@
 |------|---|
 | **REQ** | REQ-013 |
 | **标题** | License fail-closed 与配额执行 |
-| **状态** | 已验证（已合并，E2E 待跑） |
+| **状态** | 已完成（已合并并 E2E） |
 | **创建日期** | 2026-12-04 |
 | **优先级** | P1 |
 | **Worktree** | feature-REQ-013 |
@@ -32,3 +32,8 @@
 - TOCTOU：count→create 无事务/约束，并发可超额。
 - `skill_repo.count()` 含所有 current 非 rejected 版本行，耗尽后已有 Skill 发新版本也会被拒；后续按 is_new_skill 区分。
 - MCP 配额拒绝为 JSON-RPC error，HTTP 仍 200（协议约定）。
+
+## E2E
+
+- E2E：非法 License 三条写路径 503；紧配额 upload/identity/register 400。
+日志：`.aw/tmp/p1-verify/logs/`；回归 46/46 PASS。

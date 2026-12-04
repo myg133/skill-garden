@@ -4,7 +4,7 @@
 |------|---|
 | **REQ** | REQ-015 |
 | **标题** | MCP 审计/授权对称性与 admin 静态托管 |
-| **状态** | 已验证（已合并，E2E 待跑） |
+| **状态** | 已完成（已合并并 E2E） |
 | **创建日期** | 2026-12-04 |
 | **优先级** | P1 |
 | **Worktree** | feature-REQ-015 |
@@ -31,3 +31,8 @@
 
 - 显式 `AION_HIVE_ADMIN_DIST=.` 仍会托管 CWD（操作者显式配置）。
 - dist 内符号链接可指向外部；未知 `/assets/*` 回退 index。
+
+## E2E
+
+- E2E：`/`、`/login`、`/assets` 200；`/api`、`/mcp` 未匹配 404 JSON。
+日志：`.aw/tmp/p1-verify/logs/`；回归 46/46 PASS。

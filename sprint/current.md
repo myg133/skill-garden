@@ -21,7 +21,7 @@
 
 - develop：`8060c44`，已推送 origin（`344db73..8060c44`）。
 - CI：`bash scripts/ci.sh --full` 本机全绿（130 lib tests / 6 integration / admin build / fmt）。
-- E2E：第一轮 23/23；第二轮 46/46 ×2（REQ-005/006/007/008/010）。
+- E2E：第一轮 23/23；第二轮 46/46 ×2；P1：回归 46/46 + 新增 26/26（REQ-013/014/015）。
 - 基线：3 个历史单测失败已修复；`cargo test --lib` 130/0。
 - REQ-012 P0 QA 实测：上传 201、重复 400、approve/rollback/并发/失败重试全 PASS；CI full 绿。
 - 第二轮 worktree 已回收（~10.9G）；本地 8080/5174 环境已用新二进制恢复。
