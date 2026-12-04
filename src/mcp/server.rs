@@ -942,27 +942,27 @@ impl McpServer {
                                         );
                                     }
 
-                                    if let Err(e) = self
+                                    // 条件迁移: listed/pending_update -> pending_update，
+                                    // draft 与状态同一条 SQL 原子写入
+                                    match self
                                         .skill_repo
-                                        .save_draft_content(id, &serde_json::Value::Object(draft))
+                                        .begin_marketplace_update(
+                                            id,
+                                            &serde_json::Value::Object(draft),
+                                        )
                                         .await
                                     {
-                                        return serde_json::to_value(&Self::json_error(format!(
-                                            "Failed to save draft: {}",
-                                            e
-                                        )))
-                                        .unwrap_or_default();
-                                    }
-
-                                    if skill.marketplace_status.as_deref() != Some("pending_update")
-                                    {
-                                        if let Err(e) = self
-                                            .skill_repo
-                                            .update_marketplace_status(id, Some("pending_update"))
-                                            .await
-                                        {
+                                        Ok(true) => {}
+                                        Ok(false) => {
                                             return serde_json::to_value(&Self::json_error(
-                                                format!("Failed to set pending_update: {}", e),
+                                                "Skill is no longer listed or pending update review"
+                                                    .to_string(),
+                                            ))
+                                            .unwrap_or_default();
+                                        }
+                                        Err(e) => {
+                                            return serde_json::to_value(&Self::json_error(
+                                                format!("Failed to save draft: {}", e),
                                             ))
                                             .unwrap_or_default();
                                         }

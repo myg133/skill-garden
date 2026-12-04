@@ -333,34 +333,21 @@ pub async fn admin_unpublish_skill_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("listed") {
-        return Err(ApiError::BadRequest(
+    // 条件迁移: listed -> delisted，同一条 SQL 恢复 pre_marketplace_visibility。
+    // 与作者直接下架共用 delist_marketplace；admin_unpublished 不再写入（保留列与读兼容）。
+    let delisted = skill_repo
+        .delist_marketplace(&skill_id, skill.pre_marketplace_visibility.as_deref())
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to delist skill: {}", e)))?;
+    if !delisted {
+        return Err(ApiError::Conflict(
             "Only listed marketplace skills can be delisted".to_string(),
         ));
     }
-
-    // 下架: 改 marketplace_status 为 delisted，恢复原始 visibility
     let pre_visibility = skill
         .pre_marketplace_visibility
         .as_deref()
         .unwrap_or("private");
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("delisted"))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to delist skill: {}", e)))?;
-
-    skill_repo
-        .update(&skill_id, None, None, None, Some(pre_visibility))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to restore visibility: {}", e)))?;
-
-    // 向后兼容：同时设置 admin_unpublished 标记
-    skill_repo
-        .set_admin_unpublished(&skill_id, true)
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to set admin unpublished flag: {}", e))
-        })?;
 
     state
         .audit_repo

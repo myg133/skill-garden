@@ -48,32 +48,17 @@ pub async fn submit_to_marketplace_handler(
         ));
     }
 
-    // 涓嶈兘閲嶅鎻愪氦
-    if skill.marketplace_status.as_deref() == Some("pending_review") {
-        return Err(ApiError::BadRequest(
-            "Skill is already pending marketplace review".to_string(),
-        ));
-    }
-
-    if skill.marketplace_status.as_deref() == Some("listed") {
-        return Err(ApiError::BadRequest(
-            "Skill is already listed on marketplace".to_string(),
-        ));
-    }
-
-    // 淇濆瓨鎻愪氦鍓嶇殑 visibility
-    skill_repo
-        .set_pre_marketplace_visibility(&skill_id, Some(&skill.visibility))
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to save pre-marketplace visibility: {}", e))
-        })?;
-
-    // 设置 marketplace_status = pending_review
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("pending_review"))
+    // 条件迁移：同时保存提交前的 visibility 并置为 pending_review。
+    // 0 行表示状态已被并发修改（待审核/已上架等），映射为 409。
+    let submitted = skill_repo
+        .submit_to_marketplace(&skill_id, Some(&skill.visibility))
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to submit to marketplace: {}", e)))?;
+    if !submitted {
+        return Err(ApiError::Conflict(
+            "Skill is already pending marketplace review or listed".to_string(),
+        ));
+    }
 
     state
         .audit_repo
@@ -119,24 +104,16 @@ pub async fn marketplace_review_approve_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("pending_review") {
-        return Err(ApiError::BadRequest(
+    // 条件迁移: pending_review -> listed，同一条 SQL 设置 visibility=marketplace
+    let approved = skill_repo
+        .approve_marketplace(&skill_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to approve: {}", e)))?;
+    if !approved {
+        return Err(ApiError::Conflict(
             "Skill is not pending marketplace review".to_string(),
         ));
     }
-
-    // 审核通过: 设置 marketplace_status=listed, visibility=marketplace
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("listed"))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to approve: {}", e)))?;
-
-    skill_repo
-        .update(&skill_id, None, None, None, Some("marketplace"))
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to set marketplace visibility: {}", e))
-        })?;
 
     state
         .audit_repo
@@ -182,27 +159,16 @@ pub async fn marketplace_review_reject_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("pending_review") {
-        return Err(ApiError::BadRequest(
+    // 条件迁移: pending_review -> rejected，同一条 SQL 恢复提交前可见性
+    let rejected = skill_repo
+        .reject_marketplace(&skill_id, skill.pre_marketplace_visibility.as_deref())
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to reject: {}", e)))?;
+    if !rejected {
+        return Err(ApiError::Conflict(
             "Skill is not pending marketplace review".to_string(),
         ));
     }
-
-    // 驳回: 设置 marketplace_status=rejected, 恢复原始 visibility
-    let pre_visibility = skill
-        .pre_marketplace_visibility
-        .as_deref()
-        .unwrap_or("private");
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("rejected"))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to reject: {}", e)))?;
-
-    skill_repo
-        .update(&skill_id, None, None, None, Some(pre_visibility))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to restore visibility: {}", e)))?;
-
     state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
@@ -247,31 +213,16 @@ pub async fn marketplace_relist_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("delisted") {
-        return Err(ApiError::BadRequest(
-            "Only delisted skills can be relisted".to_string(),
-        ));
-    }
-
-    // 閲嶆柊涓婃灦: 璁剧疆 marketplace_status=listed, visibility=marketplace
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("listed"))
+    // 条件迁移: delisted/unlisted -> listed，同一条 SQL 设置 visibility=marketplace
+    let relisted = skill_repo
+        .relist_marketplace(&skill_id)
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to relist: {}", e)))?;
-
-    skill_repo
-        .update(&skill_id, None, None, None, Some("marketplace"))
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to set marketplace visibility: {}", e))
-        })?;
-
-    skill_repo
-        .set_admin_unpublished(&skill_id, false)
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to clear admin unpublished flag: {}", e))
-        })?;
+    if !relisted {
+        return Err(ApiError::Conflict(
+            "Only delisted or unlisted skills can be relisted".to_string(),
+        ));
+    }
 
     state
         .audit_repo
@@ -317,34 +268,21 @@ pub async fn marketplace_delist_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("listed") {
-        return Err(ApiError::BadRequest(
-            "Only currently listed skills can be delisted".to_string(),
-        ));
-    }
-
-    // 下架: 设置 marketplace_status=delisted, visibility 回退到 pre_marketplace_visibility
     let pre_visibility = skill
         .pre_marketplace_visibility
         .as_deref()
         .unwrap_or("private");
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("delisted"))
+
+    // 条件迁移: listed -> delisted，同一条 SQL 恢复 pre_marketplace_visibility
+    let delisted = skill_repo
+        .delist_marketplace(&skill_id, skill.pre_marketplace_visibility.as_deref())
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to delist: {}", e)))?;
-
-    // Revert visibility from marketplace using pre_marketplace_visibility
-    skill_repo
-        .update(&skill_id, None, None, None, Some(pre_visibility))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to revert visibility: {}", e)))?;
-
-    skill_repo
-        .set_admin_unpublished(&skill_id, true)
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to set admin unpublished flag: {}", e))
-        })?;
+    if !delisted {
+        return Err(ApiError::Conflict(
+            "Only currently listed skills can be delisted".to_string(),
+        ));
+    }
 
     state
         .audit_repo
@@ -444,24 +382,15 @@ pub async fn request_marketplace_delist_handler(
         ));
     }
 
-    // 只有上架中的 Skill 可以申请下架
-    if skill.marketplace_status.as_deref() != Some("listed") {
-        return Err(ApiError::BadRequest(
-            "Only listed marketplace skills can request delisting".to_string(),
-        ));
-    }
-
-    // 璁剧疆 marketplace_status = pending_delist锛屽悓鏃朵繚瀛樹笅鏋跺師鍥犲埌 review_comment
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("pending_delist"))
+    // 条件迁移: listed -> pending_delist，原因与状态同一条 SQL 写入 review_comment
+    let requested = skill_repo
+        .request_marketplace_delist(&skill_id, body.reason.as_deref())
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to request delist: {}", e)))?;
-
-    if let Some(ref reason) = body.reason {
-        skill_repo
-            .update_status(&skill_id, &skill.status, None, Some(reason))
-            .await
-            .map_err(|e| ApiError::BadRequest(format!("Failed to save delist reason: {}", e)))?;
+    if !requested {
+        return Err(ApiError::Conflict(
+            "Only listed marketplace skills can request delisting".to_string(),
+        ));
     }
 
     state
@@ -509,33 +438,21 @@ pub async fn marketplace_approve_delist_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("pending_delist") {
-        return Err(ApiError::BadRequest(
-            "Skill is not pending delist review".to_string(),
-        ));
-    }
-
-    // 批准下架：设置 marketplace_status=delisted，恢复 pre_marketplace_visibility
     let pre_visibility = skill
         .pre_marketplace_visibility
         .as_deref()
         .unwrap_or("private");
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("delisted"))
+
+    // 条件迁移: pending_delist -> delisted，同一条 SQL 恢复 pre_marketplace_visibility
+    let delisted = skill_repo
+        .approve_marketplace_delist(&skill_id, skill.pre_marketplace_visibility.as_deref())
         .await
         .map_err(|e| ApiError::BadRequest(format!("Failed to approve delist: {}", e)))?;
-
-    skill_repo
-        .update(&skill_id, None, None, None, Some(pre_visibility))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to revert visibility: {}", e)))?;
-
-    skill_repo
-        .set_admin_unpublished(&skill_id, true)
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to set admin unpublished flag: {}", e))
-        })?;
+    if !delisted {
+        return Err(ApiError::Conflict(
+            "Skill is not pending delist review".to_string(),
+        ));
+    }
 
     state
         .audit_repo
@@ -582,17 +499,16 @@ pub async fn marketplace_reject_delist_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("pending_delist") {
-        return Err(ApiError::BadRequest(
+    // 条件迁移: pending_delist -> listed
+    let rejected = skill_repo
+        .reject_marketplace_delist(&skill_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to reject delist: {}", e)))?;
+    if !rejected {
+        return Err(ApiError::Conflict(
             "Skill is not pending delist review".to_string(),
         ));
     }
-
-    // 驳回下架申请：恢复 marketplace_status = listed
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("listed"))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to reject delist: {}", e)))?;
 
     state
         .audit_repo
@@ -642,27 +558,16 @@ pub async fn marketplace_approve_update_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("pending_update") {
-        return Err(ApiError::BadRequest(
+    // 事务迁移: 锁定 pending_update 行，应用 description/tags 草稿并置回 listed、清空草稿
+    let approved = skill_repo
+        .approve_marketplace_update(&skill_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to apply update: {}", e)))?;
+    if !approved {
+        return Err(ApiError::Conflict(
             "Skill is not pending update review".to_string(),
         ));
     }
-
-    let draft = skill
-        .draft_content
-        .ok_or_else(|| ApiError::BadRequest("No draft content to apply".to_string()))?;
-
-    // 搴旂敤 draft 鍒颁富瀛楁
-    skill_repo
-        .apply_draft_content(&skill_id, &draft)
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to apply update: {}", e)))?;
-
-    // 鎭㈠ marketplace_status = listed
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("listed"))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to restore listed status: {}", e)))?;
 
     // 鏇存柊鎼滅储绱㈠紩
     if let Ok(updated) = state.registry.get_skill(&skill_id).await {
@@ -715,22 +620,16 @@ pub async fn marketplace_reject_update_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() != Some("pending_update") {
-        return Err(ApiError::BadRequest(
+    // 条件迁移: pending_update -> listed，同一条 SQL 清空 draft
+    let discarded = skill_repo
+        .discard_marketplace_update(&skill_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to clear draft: {}", e)))?;
+    if !discarded {
+        return Err(ApiError::Conflict(
             "Skill is not pending update review".to_string(),
         ));
     }
-
-    // 清空 draft，恢复 listed
-    skill_repo
-        .clear_draft_content(&skill_id)
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to clear draft: {}", e)))?;
-
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("listed"))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to restore listed status: {}", e)))?;
 
     state
         .audit_repo
@@ -784,21 +683,16 @@ pub async fn cancel_update_handler(
     )
     .await?;
 
-    if skill.marketplace_status.as_deref() != Some("pending_update") {
-        return Err(ApiError::BadRequest(
+    // 条件迁移: pending_update -> listed，同一条 SQL 清空 draft
+    let discarded = skill_repo
+        .discard_marketplace_update(&skill_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to clear draft: {}", e)))?;
+    if !discarded {
+        return Err(ApiError::Conflict(
             "Skill is not pending update review".to_string(),
         ));
     }
-
-    skill_repo
-        .clear_draft_content(&skill_id)
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to clear draft: {}", e)))?;
-
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("listed"))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to restore listed status: {}", e)))?;
 
     state
         .audit_repo

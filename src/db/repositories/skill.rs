@@ -706,7 +706,7 @@ impl SkillRepository {
             .map_err(|e| DbError::QueryError(e.to_string()))?;
 
         let result = sqlx::query(
-            "UPDATE skills SET status = 'published', marketplace_status = 'listed', visibility = 'marketplace', pre_marketplace_visibility = $1, admin_unpublished = false, is_current = true, updated_at = NOW() WHERE id = $2 AND marketplace_status IS DISTINCT FROM 'listed'",
+            "UPDATE skills SET status = 'published', marketplace_status = 'listed', visibility = 'marketplace', pre_marketplace_visibility = $1, is_current = true, updated_at = NOW() WHERE id = $2 AND marketplace_status IS DISTINCT FROM 'listed'",
         )
         .bind(pre_visibility)
         .bind(skill_id)
@@ -733,147 +733,263 @@ impl SkillRepository {
         Ok(true)
     }
 
-    /// 设置 admin 下架标记（DEPRECATED: 使用 update_marketplace_status 替代）
-    pub async fn set_admin_unpublished(&self, skill_id: &str, value: bool) -> DbResult<()> {
-        let result = sqlx::query(
-            "UPDATE skills SET admin_unpublished = $1, updated_at = NOW() WHERE id = $2",
-        )
-        .bind(value)
-        .bind(skill_id)
-        .execute(&self.pool)
-        .await
-        .map_err(|e| DbError::QueryError(e.to_string()))?;
+    // =========================================================================
+    // 市场状态机：每个动作一条带 `WHERE` 期望状态的条件 UPDATE（或一个事务）。
+    //
+    // 返回 `Ok(false)` 表示没有行满足期望状态（已被并发修改或状态非法），
+    // 调用方应映射为 409 Conflict，且此时不会产生任何写入。
+    // 迁移规则见 `marketplace_state::MarketplaceAction`。
+    // =========================================================================
 
-        if result.rows_affected() == 0 {
-            return Err(DbError::NotFound(format!("Skill {} not found", skill_id)));
-        }
-        Ok(())
-    }
-
-    /// 更新市场状态
-    pub async fn update_marketplace_status(
+    /// 提交市场审核：`NULL/rejected/delisted/unlisted -> pending_review`。
+    /// 同一条 SQL 保存提交前的可见性，供驳回/下架时恢复。
+    pub async fn submit_to_marketplace(
         &self,
         skill_id: &str,
-        marketplace_status: Option<&str>,
-    ) -> DbResult<()> {
+        pre_visibility: Option<&str>,
+    ) -> DbResult<bool> {
         let result = sqlx::query(
-            "UPDATE skills SET marketplace_status = $1, updated_at = NOW() WHERE id = $2",
+            "UPDATE skills SET marketplace_status = 'pending_review', pre_marketplace_visibility = $1, updated_at = NOW() \
+             WHERE id = $2 AND (marketplace_status IS NULL OR marketplace_status IN ('rejected', 'delisted', 'unlisted'))",
         )
-        .bind(marketplace_status)
+        .bind(pre_visibility)
         .bind(skill_id)
         .execute(&self.pool)
         .await
         .map_err(|e| DbError::QueryError(e.to_string()))?;
 
-        if result.rows_affected() == 0 {
-            return Err(DbError::NotFound(format!("Skill {} not found", skill_id)));
-        }
-        Ok(())
+        Ok(result.rows_affected() > 0)
     }
 
-    /// 保存提交市场前的原始可见性
-    pub async fn set_pre_marketplace_visibility(
+    /// 市场审核通过：`pending_review -> listed`，同时设置可见性为 marketplace。
+    pub async fn approve_marketplace(&self, skill_id: &str) -> DbResult<bool> {
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'listed', visibility = 'marketplace', updated_at = NOW() \
+             WHERE id = $1 AND marketplace_status = 'pending_review'",
+        )
+        .bind(skill_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// 市场审核驳回：`pending_review -> rejected`，恢复提交前可见性（默认 private）。
+    pub async fn reject_marketplace(
         &self,
         skill_id: &str,
-        visibility: Option<&str>,
-    ) -> DbResult<()> {
+        pre_visibility: Option<&str>,
+    ) -> DbResult<bool> {
         let result = sqlx::query(
-            "UPDATE skills SET pre_marketplace_visibility = $1, updated_at = NOW() WHERE id = $2",
+            "UPDATE skills SET marketplace_status = 'rejected', visibility = COALESCE($1, 'private'), updated_at = NOW() \
+             WHERE id = $2 AND marketplace_status = 'pending_review'",
         )
-        .bind(visibility)
+        .bind(pre_visibility)
         .bind(skill_id)
         .execute(&self.pool)
         .await
         .map_err(|e| DbError::QueryError(e.to_string()))?;
 
-        if result.rows_affected() == 0 {
-            return Err(DbError::NotFound(format!("Skill {} not found", skill_id)));
-        }
-        Ok(())
+        Ok(result.rows_affected() > 0)
     }
 
-    /// 保存更新草稿（用于 pending_update 流程）
-    pub async fn save_draft_content(
+    /// 作者申请下架：`listed -> pending_delist`，原因写入 `review_comment`。
+    pub async fn request_marketplace_delist(
+        &self,
+        skill_id: &str,
+        reason: Option<&str>,
+    ) -> DbResult<bool> {
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'pending_delist', review_comment = $1, updated_at = NOW() \
+             WHERE id = $2 AND marketplace_status = 'listed'",
+        )
+        .bind(reason)
+        .bind(skill_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// 批准下架申请：`pending_delist -> delisted`，恢复提交前可见性（默认 private）。
+    pub async fn approve_marketplace_delist(
+        &self,
+        skill_id: &str,
+        pre_visibility: Option<&str>,
+    ) -> DbResult<bool> {
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'delisted', visibility = COALESCE($1, 'private'), updated_at = NOW() \
+             WHERE id = $2 AND marketplace_status = 'pending_delist'",
+        )
+        .bind(pre_visibility)
+        .bind(skill_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// 驳回下架申请：`pending_delist -> listed`。
+    pub async fn reject_marketplace_delist(&self, skill_id: &str) -> DbResult<bool> {
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'listed', updated_at = NOW() \
+             WHERE id = $1 AND marketplace_status = 'pending_delist'",
+        )
+        .bind(skill_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// 直接下架（owner/admin）：`listed -> delisted`，恢复提交前可见性（默认 private）。
+    ///
+    /// 与「批准下架」共用同一目标状态与副作用，避免多套重复实现漂移。
+    pub async fn delist_marketplace(
+        &self,
+        skill_id: &str,
+        pre_visibility: Option<&str>,
+    ) -> DbResult<bool> {
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'delisted', visibility = COALESCE($1, 'private'), updated_at = NOW() \
+             WHERE id = $2 AND marketplace_status = 'listed'",
+        )
+        .bind(pre_visibility)
+        .bind(skill_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// 重新上架：`delisted/unlisted -> listed`，设置可见性为 marketplace。
+    pub async fn relist_marketplace(&self, skill_id: &str) -> DbResult<bool> {
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'listed', visibility = 'marketplace', updated_at = NOW() \
+             WHERE id = $1 AND marketplace_status IN ('delisted', 'unlisted')",
+        )
+        .bind(skill_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// 开始内容更新：`listed/pending_update -> pending_update`，同一条 SQL 写入草稿。
+    pub async fn begin_marketplace_update(
         &self,
         skill_id: &str,
         draft: &serde_json::Value,
-    ) -> DbResult<()> {
-        let result =
-            sqlx::query("UPDATE skills SET draft_content = $1, updated_at = NOW() WHERE id = $2")
-                .bind(draft)
-                .bind(skill_id)
-                .execute(&self.pool)
-                .await
-                .map_err(|e| DbError::QueryError(e.to_string()))?;
+    ) -> DbResult<bool> {
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'pending_update', draft_content = $1, updated_at = NOW() \
+             WHERE id = $2 AND marketplace_status IN ('listed', 'pending_update')",
+        )
+        .bind(draft)
+        .bind(skill_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
 
-        if result.rows_affected() == 0 {
-            return Err(DbError::NotFound(format!("Skill {} not found", skill_id)));
-        }
-        Ok(())
+        Ok(result.rows_affected() > 0)
     }
 
-    /// 清空更新草稿
-    pub async fn clear_draft_content(&self, skill_id: &str) -> DbResult<()> {
-        let result =
-            sqlx::query("UPDATE skills SET draft_content = NULL, updated_at = NOW() WHERE id = $1")
-                .bind(skill_id)
-                .execute(&self.pool)
-                .await
-                .map_err(|e| DbError::QueryError(e.to_string()))?;
+    /// 批准内容更新：在事务中锁定 `pending_update` 行，应用草稿的
+    /// description/tags（重建 skill_tags），并置回 listed、清空草稿。
+    ///
+    /// 无 `pending_update` 行时返回 `Ok(false)`，不产生任何写入。
+    pub async fn approve_marketplace_update(&self, skill_id: &str) -> DbResult<bool> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
 
-        if result.rows_affected() == 0 {
-            return Err(DbError::NotFound(format!("Skill {} not found", skill_id)));
-        }
-        Ok(())
-    }
+        let row = sqlx::query_scalar::<_, Option<serde_json::Value>>(
+            "SELECT draft_content FROM skills WHERE id = $1 AND marketplace_status = 'pending_update' FOR UPDATE",
+        )
+        .bind(skill_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
 
-    /// 应用 draft_content 到主字段（审核通过时调用）
-    pub async fn apply_draft_content(
-        &self,
-        skill_id: &str,
-        draft: &serde_json::Value,
-    ) -> DbResult<()> {
-        if let Some(desc) = draft.get("description").and_then(|v| v.as_str()) {
-            sqlx::query("UPDATE skills SET description = $1, updated_at = NOW() WHERE id = $2")
-                .bind(desc)
-                .bind(skill_id)
-                .execute(&self.pool)
+        let Some(draft) = row else {
+            tx.rollback()
                 .await
                 .map_err(|e| DbError::QueryError(e.to_string()))?;
-        }
-        if let Some(tags) = draft.get("tags").and_then(|v| v.as_array()) {
-            sqlx::query("DELETE FROM skill_tags WHERE skill_id = $1")
-                .bind(skill_id)
-                .execute(&self.pool)
-                .await
-                .map_err(|e| DbError::QueryError(e.to_string()))?;
-            for tag in tags {
-                if let Some(t) = tag.as_str() {
-                    sqlx::query("INSERT INTO skill_tags (skill_id, tag) VALUES ($1, $2)")
-                        .bind(skill_id)
-                        .bind(t)
-                        .execute(&self.pool)
-                        .await
-                        .map_err(|e| DbError::QueryError(e.to_string()))?;
+            return Ok(false);
+        };
+
+        if let Some(draft) = draft {
+            if let Some(desc) = draft.get("description").and_then(|v| v.as_str()) {
+                sqlx::query("UPDATE skills SET description = $1, updated_at = NOW() WHERE id = $2")
+                    .bind(desc)
+                    .bind(skill_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| DbError::QueryError(e.to_string()))?;
+            }
+
+            if let Some(tags) = draft.get("tags").and_then(|v| v.as_array()) {
+                sqlx::query("DELETE FROM skill_tags WHERE skill_id = $1")
+                    .bind(skill_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+                for tag in tags.iter().filter_map(|v| v.as_str()) {
+                    sqlx::query(
+                        "INSERT INTO skill_tags (skill_id, tag) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                    )
+                    .bind(skill_id)
+                    .bind(tag)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| DbError::QueryError(e.to_string()))?;
                 }
             }
-            sqlx::query("UPDATE skills SET updated_at = NOW() WHERE id = $1")
-                .bind(skill_id)
-                .execute(&self.pool)
+        }
+
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'listed', draft_content = NULL, updated_at = NOW() \
+             WHERE id = $1 AND marketplace_status = 'pending_update'",
+        )
+        .bind(skill_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        if result.rows_affected() == 0 {
+            tx.rollback()
                 .await
                 .map_err(|e| DbError::QueryError(e.to_string()))?;
+            return Ok(false);
         }
-        if let Some(content) = draft.get("content").and_then(|v| v.as_str()) {
-            sqlx::query("UPDATE skills SET content = $1, updated_at = NOW() WHERE id = $2")
-                .bind(content)
-                .bind(skill_id)
-                .execute(&self.pool)
-                .await
-                .map_err(|e| DbError::QueryError(e.to_string()))?;
-        }
-        // 清空 draft_content
-        self.clear_draft_content(skill_id).await?;
-        Ok(())
+
+        tx.commit()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(true)
+    }
+
+    /// 放弃内容更新（驳回/作者取消）：`pending_update -> listed` 并清空草稿。
+    pub async fn discard_marketplace_update(&self, skill_id: &str) -> DbResult<bool> {
+        let result = sqlx::query(
+            "UPDATE skills SET marketplace_status = 'listed', draft_content = NULL, updated_at = NOW() \
+             WHERE id = $1 AND marketplace_status = 'pending_update'",
+        )
+        .bind(skill_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
     }
 
     /// 按市场状态列出 Skill（用于市场审核队列等）

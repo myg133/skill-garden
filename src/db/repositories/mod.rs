@@ -12,6 +12,7 @@ pub mod group_permission_override;
 pub mod group_skill;
 pub mod identity;
 pub mod licenses;
+pub mod marketplace_state;
 pub mod org_join_request;
 pub mod org_membership;
 pub mod org_tool;

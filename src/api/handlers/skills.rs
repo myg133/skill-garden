@@ -419,18 +419,15 @@ pub async fn update_skill_handler(
             );
         }
 
-        skill_repo
-            .save_draft_content(&skill_id, &serde_json::Value::Object(draft))
+        // 条件迁移: listed/pending_update -> pending_update，draft 与状态同一条 SQL 原子写入
+        let begun = skill_repo
+            .begin_marketplace_update(&skill_id, &serde_json::Value::Object(draft))
             .await
             .map_err(|e| ApiError::BadRequest(format!("Failed to save draft: {}", e)))?;
-
-        if skill.marketplace_status.as_deref() != Some("pending_update") {
-            skill_repo
-                .update_marketplace_status(&skill_id, Some("pending_update"))
-                .await
-                .map_err(|e| {
-                    ApiError::BadRequest(format!("Failed to set pending_update: {}", e))
-                })?;
+        if !begun {
+            return Err(ApiError::Conflict(
+                "Skill is no longer listed or pending update review".to_string(),
+            ));
         }
 
         state
