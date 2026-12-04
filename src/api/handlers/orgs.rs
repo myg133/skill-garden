@@ -53,9 +53,10 @@ pub async fn create_org_handler(
 
 pub async fn get_org_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(org_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_org_member(&state, &agent_context, org_id, None).await?;
     let org = state
         .organization
         .get_org(org_id)

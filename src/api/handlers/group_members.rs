@@ -16,12 +16,19 @@ use crate::api::jwt::AgentContext;
 
 pub async fn list_group_members_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(group_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::db::repositories::group::GroupRepository;
     let pool = state.agent_repo.pool().clone();
     let repo = GroupRepository::new(pool);
+
+    let group = repo
+        .find_by_id(group_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", group_id)))?;
+    require_org_member(&state, &agent_context, group.organization_id, None).await?;
 
     let members = repo
         .list_members(group_id)

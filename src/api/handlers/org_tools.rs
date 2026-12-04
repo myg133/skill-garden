@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, require_org_member, ApiState};
+use super::helpers::{require_org_member, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -48,11 +48,13 @@ pub async fn register_org_tool_handler(
 
 pub async fn list_org_tools_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(id): Path<Uuid>,
     Query(query): Query<crate::api::models::ListOrgToolsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     if let Some(approved_only) = query.approved_only {
+        // Path id is the organization id here.
+        require_org_member(&state, &agent_context, id, None).await?;
         let tools = if approved_only {
             state.org_tool.list_approved_tools(id).await?
         } else {
@@ -60,9 +62,13 @@ pub async fn list_org_tools_handler(
         };
         Ok((StatusCode::OK, Json(serde_json::json!({ "data": tools }))))
     } else {
+        // Path id is a tool id here.
         let tool = state.org_tool.get_tool(id).await?;
         match tool {
-            Some(t) => Ok((StatusCode::OK, Json(serde_json::json!({ "data": [t] })))),
+            Some(t) => {
+                require_org_member(&state, &agent_context, t.org_id, None).await?;
+                Ok((StatusCode::OK, Json(serde_json::json!({ "data": [t] }))))
+            }
             None => Err(ApiError::NotFound("Tool not found".to_string())),
         }
     }
@@ -70,8 +76,9 @@ pub async fn list_org_tools_handler(
 
 pub async fn list_all_org_tools_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
     let tools = state
         .org_tool
         .list_all()
@@ -116,9 +123,23 @@ pub async fn approve_org_tool_handler(
 
 pub async fn reject_org_tool_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(tool_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
+    let tool = state
+        .org_tool
+        .get_tool(tool_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Tool {} not found", tool_id)))?;
+    require_org_member(
+        &state,
+        &agent_context,
+        tool.org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
+
     state
         .org_tool
         .reject_tool(tool_id)
@@ -136,7 +157,19 @@ pub async fn delete_org_tool_handler(
     Path(tool_id): Path<Uuid>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    let tool = state
+        .org_tool
+        .get_tool(tool_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Tool {} not found", tool_id)))?;
+    require_org_member(
+        &state,
+        &agent_context,
+        tool.org_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
 
     state
         .org_tool

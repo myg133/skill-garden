@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::{require_org_member, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -17,7 +17,11 @@ pub async fn list_groups_handler(
     agent_context: AgentContext,
     Query(query): Query<crate::api::models::ListGroupsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    if let Some(org_id) = query.organization_id {
+        require_org_member(&state, &agent_context, org_id, None).await?;
+    } else {
+        require_super_admin(&state, &agent_context).await?;
+    }
     let org_id = query.organization_id;
     let groups = if let Some(org_id) = org_id {
         state
@@ -40,7 +44,13 @@ pub async fn create_group_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::CreateGroupBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_org_member(
+        &state,
+        &agent_context,
+        body.organization_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
     let subject = agent_context.subject;
     let permission_overrides = body.permission_overrides.clone();
     let new_group: crate::models::group::NewGroup = body.into();
@@ -95,13 +105,13 @@ pub async fn get_group_handler(
     agent_context: AgentContext,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
     let group = state
         .group
         .get(id)
         .await
         .map_err(|e| ApiError::NotFound(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound("Group not found".to_string()))?;
+    require_org_member(&state, &agent_context, group.organization_id, None).await?;
     Ok((StatusCode::OK, Json(serde_json::to_value(group).unwrap())))
 }
 
@@ -111,7 +121,19 @@ pub async fn update_group_handler(
     Path(id): Path<Uuid>,
     Json(body): Json<crate::api::models::UpdateGroupBody>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    let group = state
+        .group
+        .get(id)
+        .await
+        .map_err(|e| ApiError::NotFound(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound("Group not found".to_string()))?;
+    require_org_member(
+        &state,
+        &agent_context,
+        group.organization_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
     let group = state
         .group
         .update(id, body.into())
@@ -125,7 +147,19 @@ pub async fn delete_group_handler(
     agent_context: AgentContext,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    let group = state
+        .group
+        .get(id)
+        .await
+        .map_err(|e| ApiError::NotFound(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound("Group not found".to_string()))?;
+    require_org_member(
+        &state,
+        &agent_context,
+        group.organization_id,
+        Some(crate::models::org_membership::OrgRole::Admin),
+    )
+    .await?;
     state
         .group
         .delete(id)

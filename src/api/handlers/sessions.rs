@@ -8,10 +8,22 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::ApiState;
 use crate::api::error::ApiError;
 use crate::api::http_state::AppRouterState;
 use crate::api::jwt::AgentContext;
+
+/// DB 全局超级管理员判定；任何解析/查询失败均按非 super 处理。
+async fn is_super_admin(state: &ApiState, agent_context: &AgentContext) -> bool {
+    let Ok(identity_id) = agent_context.require_identity() else {
+        return false;
+    };
+    state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .unwrap_or(false)
+}
 
 /// Session handlers
 pub async fn get_session_handler(
@@ -27,9 +39,9 @@ pub async fn get_session_handler(
 
     match session {
         Some(s) => {
-            // Check ownership: only the session owner or admin can view
-            let is_admin = require_admin(&state, &agent_context).await.is_ok();
-            if !is_admin {
+            // Check ownership: only the session owner or super admin can view
+            let is_super = is_super_admin(&state, &agent_context).await;
+            if !is_super {
                 let identity_id = agent_context.require_identity()?;
                 if s.identity_id != identity_id {
                     return Err(ApiError::Unauthorized(
@@ -60,8 +72,8 @@ pub async fn list_sessions_handler(
     let offset = query.offset.unwrap_or(0);
     let status = query.status.as_deref();
 
-    let is_admin = require_admin(&state, &agent_context).await.is_ok();
-    let own_identity_id = if !is_admin {
+    let is_super = is_super_admin(&state, &agent_context).await;
+    let own_identity_id = if !is_super {
         Some(agent_context.require_identity()?)
     } else {
         None
@@ -104,7 +116,7 @@ pub async fn end_session_handler(
     agent_context: AgentContext,
     Path(session_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    // Check ownership: only session owner or admin can end a session
+    // Check ownership: only session owner or super admin can end a session
     let session = state
         .session
         .get_session(session_id)
@@ -112,8 +124,8 @@ pub async fn end_session_handler(
         .map_err(|e| ApiError::InternalError(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Session {} not found", session_id)))?;
 
-    let is_admin = require_admin(&state, &agent_context).await.is_ok();
-    if !is_admin {
+    let is_super = is_super_admin(&state, &agent_context).await;
+    if !is_super {
         let identity_id = agent_context.require_identity()?;
         if session.identity_id != identity_id {
             return Err(ApiError::Unauthorized(
@@ -136,10 +148,28 @@ pub async fn end_session_handler(
 
 pub async fn session_declare_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(session_id): Path<Uuid>,
     Json(body): Json<crate::api::models::SessionDeclareBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    let session = state
+        .session
+        .get_session(session_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Session {} not found", session_id)))?;
+
+    // Check ownership: only the session owner or super admin can declare
+    let is_super = is_super_admin(&state, &agent_context).await;
+    if !is_super {
+        let identity_id = agent_context.require_identity()?;
+        if session.identity_id != identity_id {
+            return Err(ApiError::Unauthorized(
+                "Not authorized to declare for this session".to_string(),
+            ));
+        }
+    }
+
     let router = state
         .session
         .declare_capabilities(session_id, body.capabilities)

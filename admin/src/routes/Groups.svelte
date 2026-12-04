@@ -1,10 +1,12 @@
 ﻿<script>
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { Link } from 'svelte-routing';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
   import { hasPermission } from '../stores/permission.js';
+  import { selectedOrg } from '../stores/org.js';
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -15,6 +17,9 @@
   let loading = true;
   let error = '';
   let showCreateModal = false;
+  let selectedOrgId = '';
+  let lastLoadedOrgId = null;
+  let unsubscribeOrg = () => {};
   let newGroup = { organization_id: '', name: '', slug: '', description: '', group_type: 'team' };
   let creating = false;
 
@@ -47,20 +52,46 @@
 
   const groupTypes = ['team', 'project', 'department'];
 
-  onMount(async () => {
-    await Promise.all([loadGroups(), loadOrganizations(), loadDefaultPermissions()]);
+  onMount(() => {
+    void init();
+    return () => unsubscribeOrg();
   });
 
+  async function init() {
+    await loadOrganizations();
+    await Promise.all([loadGroups(), loadDefaultPermissions()]);
+    unsubscribeOrg = selectedOrg.subscribe(org => {
+      const id = resolveOrgId(org);
+      if (id && id !== lastLoadedOrgId) {
+        selectedOrgId = id;
+        loadGroups();
+      }
+    });
+  }
+
+  function resolveOrgId(org) {
+    const match = org && organizations.find(o => o.id === org.id);
+    return match ? match.id : (organizations[0]?.id || '');
+  }
+
   async function loadGroups() {
-    loading = true;
+    const orgId = selectedOrgId;
+    lastLoadedOrgId = orgId;
     error = '';
+    if (!orgId) {
+      groups = [];
+      loading = false;
+      return;
+    }
+    loading = true;
     try {
-      const res = await api.listGroups({ limit: 100 });
+      const res = await api.listGroups({ organization_id: orgId, limit: 100 });
+      if (orgId !== selectedOrgId) return;
       groups = res.data || [];
     } catch (e) {
-      error = e.message;
+      if (orgId === selectedOrgId) error = e.message;
     } finally {
-      loading = false;
+      if (orgId === selectedOrgId) loading = false;
     }
   }
 
@@ -68,6 +99,7 @@
     try {
       const res = await api.listOrganizations({ limit: 100 });
       organizations = res.data || [];
+      selectedOrgId = resolveOrgId(get(selectedOrg));
     } catch (e) {
       addToast('组织列表加载失败', 'warning');
     }
@@ -98,6 +130,7 @@
   }
 
   function openCreateModal() {
+    if (selectedOrgId) newGroup.organization_id = selectedOrgId;
     showCreateModal = true;
     showPermissionConfig = false;
     resetPermissionToggles();
