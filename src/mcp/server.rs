@@ -28,7 +28,7 @@ use crate::models::skill::NewSkill;
 use crate::services::admin::{ApiKeyService, AuditService, IdentityService};
 use crate::services::{
     EvaluatorService, OrgToolService, OrganizationService, PermissionService, RegistryService,
-    SandboxService, SearchScope, SearchService, SessionService, SkillAction, ToolRouterService,
+    SandboxService, SearchService, SessionService, SkillAction, ToolRouterService,
 };
 use crate::utils::{cli_token, RateLimiter};
 
@@ -521,25 +521,17 @@ impl McpServer {
                 });
                 let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
 
-                // 构建搜索 scope（Tantivy 层面过滤，无需回 DB 查询）
-                let scope = {
-                    let identity_id = agent_ctx.and_then(|c| c.identity_id);
-                    let api_key_org = Self::api_key_org_id(agent_ctx);
-                    match (identity_id, api_key_org) {
-                        (Some(id), None) => Some(SearchScope::Personal { identity_id: id }),
-                        (Some(_), Some(org)) => Some(SearchScope::Organization { org_id: org }),
-                        _ => None,
-                    }
-                };
-                // Tantivy scope 负责粗召回，最终可见性统一走 can_read_skill 后过滤
+                // Tantivy 索引只包含已发布的 Skill（status == "published"），
+                // 因此召回范围天然限定在已发布集合内；这里不再按 API Key 的
+                // owner/org 做前置过滤，召回后逐条加载 Skill 用 can_read_skill
+                // 判定，保证 group/tenant 可见性与 REST 一致。
                 let fetch_limit = limit.saturating_mul(4).max(limit).min(1000);
                 match self
                     .search
-                    .search(&query, tags.as_deref(), fetch_limit, scope.as_ref())
+                    .search(&query, tags.as_deref(), fetch_limit, None)
                 {
                     Ok(results) => {
                         let identity_id = agent_ctx.and_then(|c| c.identity_id);
-                        let api_key_org = Self::api_key_org_id(agent_ctx);
                         let access = match identity_id {
                             Some(id_id) => {
                                 match self.permission.build_skill_read_access(id_id).await {
@@ -569,12 +561,7 @@ impl McpServer {
                                 Ok(skill) => {
                                     let fields = crate::services::SkillReadFields::from(&skill);
                                     if self
-                                        .mcp_skill_visible(
-                                            identity_id,
-                                            api_key_org,
-                                            access.as_ref(),
-                                            &fields,
-                                        )
+                                        .mcp_skill_visible(identity_id, access.as_ref(), &fields)
                                         .await
                                     {
                                         filtered.push(result);
@@ -603,20 +590,20 @@ impl McpServer {
                     .and_then(|v| v.as_str())
                     .unwrap_or("created");
 
-                match self
-                    .registry
-                    .list_skills_sorted(limit, offset, sort_by)
-                    .await
-                {
+                // 与 REST 对齐：先做可见性过滤，再按 offset/limit 分页，
+                // total 为过滤后的总数。
+                match self.registry.list_skills_sorted(i64::MAX, 0, sort_by).await {
                     Ok(skills) => {
                         let identity_id = agent_ctx.and_then(|c| c.identity_id);
-                        let api_key_org = Self::api_key_org_id(agent_ctx);
-                        let filtered = self
-                            .filter_skills_visible_mcp(skills, identity_id, api_key_org)
-                            .await;
+                        let filtered = self.filter_skills_visible_mcp(skills, identity_id).await;
                         let total = filtered.len();
+                        let paginated: Vec<_> = filtered
+                            .into_iter()
+                            .skip(offset.max(0) as usize)
+                            .take(limit.max(0) as usize)
+                            .collect();
                         Self::json_success(serde_json::json!({
-                            "skills": filtered,
+                            "skills": paginated,
                             "total": total,
                             "limit": limit,
                             "offset": offset,
@@ -669,12 +656,10 @@ impl McpServer {
                 match name {
                     Some(n) => match self.registry.list_versions(n).await {
                         Ok(versions) => {
-                            // 可见性过滤：只返回当前 API key 范围内可见的版本
+                            // 可见性过滤：与 list 一致，只返回当前身份可读的版本
                             let identity_id = agent_ctx.and_then(|c| c.identity_id);
-                            let api_key_org = Self::api_key_org_id(agent_ctx);
-                            let filtered = self
-                                .filter_skills_visible_mcp(versions, identity_id, api_key_org)
-                                .await;
+                            let filtered =
+                                self.filter_skills_visible_mcp(versions, identity_id).await;
                             Self::json_success(serde_json::to_value(filtered).unwrap_or_default())
                         }
                         Err(e) => Self::json_error(format!("List versions failed: {}", e)),
@@ -686,14 +671,18 @@ impl McpServer {
             "skills.popular" => {
                 let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as i64;
 
-                match self.registry.list_skills_sorted(limit, 0, "installs").await {
+                // 与 list 对齐：先过滤可见性，再取前 limit 个
+                match self
+                    .registry
+                    .list_skills_sorted(i64::MAX, 0, "installs")
+                    .await
+                {
                     Ok(skills) => {
                         let identity_id = agent_ctx.and_then(|c| c.identity_id);
-                        let api_key_org = Self::api_key_org_id(agent_ctx);
-                        let filtered = self
-                            .filter_skills_visible_mcp(skills, identity_id, api_key_org)
-                            .await;
-                        Self::json_success(serde_json::to_value(filtered).unwrap_or_default())
+                        let filtered = self.filter_skills_visible_mcp(skills, identity_id).await;
+                        let items: Vec<_> =
+                            filtered.into_iter().take(limit.max(0) as usize).collect();
+                        Self::json_success(serde_json::to_value(items).unwrap_or_default())
                     }
                     Err(e) => Self::json_error(format!("List popular failed: {}", e)),
                 }
@@ -1782,43 +1771,18 @@ token = "{token}"
             .unwrap_or(serde_json::json!({"error": "serialization failed"}))
     }
 
-    /// API Key 作用域前置约束（在统一可见性判定之前，不得放宽）：
-    /// - 已发布的市场 Skill → 所有 key 可见；
-    /// - 个人 key：仅本人所有/创建的 Skill；
-    /// - 组织 key：仅该组织的 Skill（不能看到成员的个人 Skill）。
-    fn api_key_scope_allows(
-        identity_id: Uuid,
-        api_key_org_id: Option<Uuid>,
-        skill: &crate::services::SkillReadFields<'_>,
-    ) -> bool {
-        if skill.status == "published" && skill.visibility == "marketplace" {
-            return true;
-        }
-        match api_key_org_id {
-            None => {
-                skill.owner_type == "user"
-                    && (skill.owner_id == Some(identity_id)
-                        || skill.author_identity_id == Some(identity_id))
-            }
-            Some(org_id) => skill.owner_type == "organization" && skill.owner_id == Some(org_id),
-        }
-    }
-
-    /// MCP 可见性：API Key scope 前置约束 + `PermissionService::can_read_skill` 统一判定。
+    /// MCP 可见性：统一走 `PermissionService::can_read_skill`。
     async fn mcp_skill_visible(
         &self,
         identity_id: Option<Uuid>,
-        api_key_org_id: Option<Uuid>,
         access: Option<&crate::services::SkillReadAccess>,
         skill: &crate::services::SkillReadFields<'_>,
     ) -> bool {
         match (identity_id, access) {
-            (Some(id_id), Some(access)) => {
-                Self::api_key_scope_allows(id_id, api_key_org_id, skill)
-                    && self
-                        .permission
-                        .can_read_skill_with_access(access, skill)
-                        .await
+            (Some(_), Some(access)) => {
+                self.permission
+                    .can_read_skill_with_access(access, skill)
+                    .await
             }
             // 未认证：仅已发布的市场 Skill
             _ => skill.status == "published" && skill.visibility == "marketplace",
@@ -1829,7 +1793,6 @@ token = "{token}"
         &self,
         skills: Vec<crate::models::skill::SkillMetadata>,
         identity_id: Option<Uuid>,
-        api_key_org_id: Option<Uuid>,
     ) -> Vec<crate::models::skill::SkillMetadata> {
         let access = match identity_id {
             Some(id_id) => match self.permission.build_skill_read_access(id_id).await {
@@ -1850,7 +1813,7 @@ token = "{token}"
         for skill in skills {
             let fields = crate::services::SkillReadFields::from(&skill);
             if self
-                .mcp_skill_visible(identity_id, api_key_org_id, access.as_ref(), &fields)
+                .mcp_skill_visible(identity_id, access.as_ref(), &fields)
                 .await
             {
                 visible.push(skill);
@@ -1976,7 +1939,7 @@ token = "{token}"
             ),
             Tool::new(
                 "skills.search",
-                "Search skills by query and optional tags",
+                "Search skills by query and optional tags. Only published skills are indexed; results are filtered by read visibility (permission-based, same as REST).",
                 Arc::new(serde_json::json!({
                     "type": "object",
                     "properties": {

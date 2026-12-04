@@ -268,12 +268,9 @@ impl AppState {
                     created: s.created_at,
                     updated: s.updated_at,
                     // fields from repositories::Skill mapped to models::Skill
-                    visibility: match s.visibility.as_str() {
-                        "private" => crate::models::skill_policy::Visibility::Private,
-                        "shared" => crate::models::skill_policy::Visibility::Shared,
-                        "marketplace" => crate::models::skill_policy::Visibility::Marketplace,
-                        _ => crate::models::skill_policy::Visibility::OrgVisible,
-                    },
+                    visibility: crate::models::skill_policy::Visibility::from(
+                        s.visibility.as_str(),
+                    ),
                     tools: s.tools,
                     reviewed_by: s.reviewed_by,
                     reviewed_at: s.reviewed_at,
