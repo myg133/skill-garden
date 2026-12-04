@@ -3,6 +3,7 @@
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
   import { hasPermission, permissionStore } from '../stores/permission.js';
+  import { isOrgAdminRole } from '../lib/roles.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import { _ } from 'svelte-i18n';
@@ -21,7 +22,7 @@
 
   // 获取用户所属的组织列表
   $: orgRoles = $permissionStore.orgRoles || [];
-  $: orgAdminOrgs = orgRoles.filter(r => r.role === 'org_admin' || r.role === 'owner');
+  $: orgAdminOrgs = orgRoles.filter(r => isOrgAdminRole(r.role));
 
   onMount(async () => {
     // 如果只有一个组织，直接加载

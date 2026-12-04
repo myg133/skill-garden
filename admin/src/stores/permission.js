@@ -1,4 +1,5 @@
 import { writable, get } from 'svelte/store';
+import { isOrgAdminRole } from '../lib/roles.js';
 
 function createPermissionStore() {
   const { subscribe, set, update } = writable({
@@ -185,7 +186,7 @@ export function isTenantAdmin() {
 /** 判断当前用户是否为组织管理员（在任何组织中） */
 export function isOrgAdmin() {
   const s = get(permissionStore);
-  return s.orgRoles.some(r => r.role === 'org_admin' || r.role === 'owner');
+  return s.orgRoles.some(r => isOrgAdminRole(r.role));
 }
 
 /**
@@ -211,7 +212,7 @@ export function getDefaultRoute() {
 
   // org_admin → 第一个组织详情页
   if (isOrgAdmin()) {
-    const orgId = s.orgRoles.find(r => r.role === 'org_admin' || r.role === 'owner')?.org_id;
+    const orgId = s.orgRoles.find(r => isOrgAdminRole(r.role))?.org_id;
     if (orgId) {
       return `/organizations/${orgId}`;
     }
@@ -237,6 +238,6 @@ export function getFirstTenantId() {
  */
 export function getFirstOrgId() {
   const s = get(permissionStore);
-  const adminRole = s.orgRoles.find(r => r.role === 'org_admin' || r.role === 'owner');
+  const adminRole = s.orgRoles.find(r => isOrgAdminRole(r.role));
   return adminRole?.org_id || null;
 }

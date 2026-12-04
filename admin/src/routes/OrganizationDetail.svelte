@@ -5,6 +5,7 @@
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
   import { hasPermission, hasOrgRole, permissionStore } from '../stores/permission.js';
+  import { isOrgAdminRole } from '../lib/roles.js';
   import { getQuickActionsForRole, ROLE_ORG_ADMIN } from '../config/nav-routes.js';
   import { ACTIONS } from '../config/actions.js';
   import { selectedOrg } from '../stores/org.js';
@@ -69,8 +70,8 @@
     || ($permissionStore.systemRoles || []).some(r => r === 'super_admin');
 
   // Quick actions for org_admin (when user is viewing their own org)
-  $: isOrgAdminRole = ($permissionStore.orgRoles || []).some(r => r.org_id === id && (r.role === 'org_admin' || r.role === 'owner'));
-  $: quickActions = isOrgAdminRole ? getQuickActionsForRole(ROLE_ORG_ADMIN) : [];
+  $: isOrgAdminOfCurrent = ($permissionStore.orgRoles || []).some(r => r.org_id === id && isOrgAdminRole(r.role));
+  $: quickActions = isOrgAdminOfCurrent ? getQuickActionsForRole(ROLE_ORG_ADMIN) : [];
 
   // --- Reactive tab loading ---
   $: if (activeTab === 'members' && organization) { loadMembers(); }

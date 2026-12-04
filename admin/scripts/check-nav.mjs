@@ -15,6 +15,7 @@ import {
   userNavItems,
   filterNavRoutesByRole,
 } from '../src/config/nav-routes.js';
+import { isOrgAdminRole } from '../src/lib/roles.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = resolve(here, '../../src/db/migrations');
@@ -93,5 +94,30 @@ if (failed) {
   process.exit(1);
 }
 
+// ---------- AC-007: 组织管理员角色识别 ----------
+const orgRoleCases = [
+  ['owner', true],
+  ['admin', true],
+  ['org_admin', true],
+  ['reviewer', false],
+  ['developer', false],
+  ['member', false],
+  ['', false],
+  [undefined, false],
+];
+
+for (const [role, expected] of orgRoleCases) {
+  try {
+    assert.equal(isOrgAdminRole(role), expected);
+  } catch (error) {
+    fail(`AC-007 断言失败: isOrgAdminRole(${JSON.stringify(role)}) 应为 ${expected} — ${error.message}`);
+  }
+}
+
+if (failed) {
+  process.exit(1);
+}
+
 info(`通过：${needs.length} 个 need 均存在于权限种子（${seedFiles.length} 个迁移文件，${seedCodes.size} 个权限码）`);
 info(`通过：AC-002 多角色并集 ${cases.length}/${cases.length}`);
+info(`通过：AC-007 组织管理员角色识别 ${orgRoleCases.length}/${orgRoleCases.length}`);
