@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use anyhow::Result;
 use chrono::Utc;
 use tracing::info;
-use uuid::Uuid;
 
 use crate::db::repositories::download_token::DownloadTokenRepository;
 use crate::db::repositories::skill::{NewSkill as DbNewSkill, SkillRepository};
@@ -145,12 +144,7 @@ impl RegistryService {
             tags: db_skill.tags,
             install_count: db_skill.install_count as u32,
             git_url: db_skill.git_url,
-            visibility: match db_skill.visibility.as_str() {
-                "private" => crate::models::skill_policy::Visibility::Private,
-                "shared" => crate::models::skill_policy::Visibility::Shared,
-                "marketplace" => crate::models::skill_policy::Visibility::Marketplace,
-                _ => crate::models::skill_policy::Visibility::OrgVisible,
-            },
+            visibility: crate::models::skill_policy::Visibility::from(db_skill.visibility.as_str()),
             tools: db_skill.tools,
             status: db_skill.status,
             reviewed_by: db_skill.reviewed_by,
@@ -405,12 +399,7 @@ impl RegistryService {
             tags: db_skill.tags,
             install_count: db_skill.install_count as u32,
             git_url: db_skill.git_url,
-            visibility: match db_skill.visibility.as_str() {
-                "private" => crate::models::skill_policy::Visibility::Private,
-                "shared" => crate::models::skill_policy::Visibility::Shared,
-                "marketplace" => crate::models::skill_policy::Visibility::Marketplace,
-                _ => crate::models::skill_policy::Visibility::OrgVisible,
-            },
+            visibility: crate::models::skill_policy::Visibility::from(db_skill.visibility.as_str()),
             tools: db_skill.tools,
             status: db_skill.status,
             reviewed_by: db_skill.reviewed_by,
@@ -457,12 +446,9 @@ impl RegistryService {
                     install_count: row.install_count as u32,
                     status: row.status,
                     git_url: row.git_url,
-                    visibility: match row.visibility.as_str() {
-                        "private" => crate::models::skill_policy::Visibility::Private,
-                        "shared" => crate::models::skill_policy::Visibility::Shared,
-                        "marketplace" => crate::models::skill_policy::Visibility::Marketplace,
-                        _ => crate::models::skill_policy::Visibility::OrgVisible,
-                    },
+                    visibility: crate::models::skill_policy::Visibility::from(
+                        row.visibility.as_str(),
+                    ),
                     reviewed_by: row.reviewed_by,
                     reviewed_at: row.reviewed_at,
                     review_comment: row.review_comment,
@@ -656,12 +642,7 @@ impl RegistryService {
                 install_count: m.install_count as u32,
                 status: m.status,
                 git_url: m.git_url,
-                visibility: match m.visibility.as_str() {
-                    "private" => crate::models::skill_policy::Visibility::Private,
-                    "shared" => crate::models::skill_policy::Visibility::Shared,
-                    "marketplace" => crate::models::skill_policy::Visibility::Marketplace,
-                    _ => crate::models::skill_policy::Visibility::OrgVisible,
-                },
+                visibility: crate::models::skill_policy::Visibility::from(m.visibility.as_str()),
                 reviewed_by: m.reviewed_by,
                 reviewed_at: m.reviewed_at,
                 review_comment: m.review_comment,
@@ -676,62 +657,6 @@ impl RegistryService {
     pub async fn count(&self) -> Result<u32, AppError> {
         let count = self.skill_repo.count().await?;
         Ok(count as u32)
-    }
-
-    /// 根据可见性规则过滤 Skills 列表（供 MCP 和 REST API 共用）
-    ///
-    /// 规则（与 `permission::check_skill_permission` Read 一致）：
-    /// - `published + marketplace` → 所有人可见
-    /// - 个人所有者的 Skill → 所有者可见（任何状态）
-    /// - 组织所有者的 Skill → 同组织成员可见（任何状态）
-    /// - 无身份 → 仅 `published + marketplace`
-    pub fn filter_skills_visible_to(
-        skills: Vec<SkillMetadata>,
-        identity_id: Option<Uuid>,
-        member_org_ids: &[Uuid],
-    ) -> Vec<SkillMetadata> {
-        let Some(id_id) = identity_id else {
-            return skills
-                .into_iter()
-                .filter(|s| {
-                    s.status == "published"
-                        && matches!(
-                            s.visibility,
-                            crate::models::skill_policy::Visibility::Marketplace
-                        )
-                })
-                .collect();
-        };
-
-        skills
-            .into_iter()
-            .filter(|s| {
-                // published + marketplace → 所有人可见
-                if s.status == "published"
-                    && matches!(
-                        s.visibility,
-                        crate::models::skill_policy::Visibility::Marketplace
-                    )
-                {
-                    return true;
-                }
-                // 个人所有者的 Skill（任何状态）→ 所有者可见
-                if s.owner_type == "user"
-                    && (s.owner_id == Some(id_id) || s.author_identity_id == Some(id_id))
-                {
-                    return true;
-                }
-                // 组织 Skill → 同组织成员可见（任何状态）
-                if s.owner_type == "organization" {
-                    if let Some(org_id) = s.owner_id {
-                        if member_org_ids.contains(&org_id) {
-                            return true;
-                        }
-                    }
-                }
-                false
-            })
-            .collect()
     }
 
     /// 递增 Skill 安装计数（每次 pull 时调用）
@@ -763,12 +688,7 @@ impl RegistryService {
                 install_count: m.install_count as u32,
                 status: m.status,
                 git_url: m.git_url,
-                visibility: match m.visibility.as_str() {
-                    "private" => crate::models::skill_policy::Visibility::Private,
-                    "shared" => crate::models::skill_policy::Visibility::Shared,
-                    "marketplace" => crate::models::skill_policy::Visibility::Marketplace,
-                    _ => crate::models::skill_policy::Visibility::OrgVisible,
-                },
+                visibility: crate::models::skill_policy::Visibility::from(m.visibility.as_str()),
                 reviewed_by: m.reviewed_by,
                 reviewed_at: m.reviewed_at,
                 review_comment: m.review_comment,

@@ -15,14 +15,7 @@ pub(crate) async fn check_skill_perm(
     skill: &crate::models::Skill,
     action: crate::services::SkillAction,
 ) -> Result<(), ApiError> {
-    let vis_str = match &skill.visibility {
-        crate::models::skill_policy::Visibility::Private => "private",
-        crate::models::skill_policy::Visibility::GroupVisible => "group_visible",
-        crate::models::skill_policy::Visibility::OrgVisible => "org_visible",
-        crate::models::skill_policy::Visibility::TenantVisible => "tenant_visible",
-        crate::models::skill_policy::Visibility::Marketplace => "marketplace",
-        crate::models::skill_policy::Visibility::Shared => "shared",
-    };
+    let vis_str = skill.visibility.as_str();
     check_skill_perm_raw(
         state,
         identity_id,
@@ -32,6 +25,7 @@ pub(crate) async fn check_skill_perm(
         &skill.status,
         vis_str,
         skill.marketplace_status.as_deref(),
+        Some(&skill.id),
         action,
     )
     .await
@@ -53,6 +47,7 @@ pub(crate) async fn check_skill_perm_db(
         &skill.status,
         &skill.visibility,
         skill.marketplace_status.as_deref(),
+        Some(&skill.id),
         action,
     )
     .await
@@ -68,6 +63,7 @@ pub(crate) async fn check_skill_perm_raw(
     skill_status: &str,
     visibility: &str,
     marketplace_status: Option<&str>,
+    skill_id: Option<&str>,
     action: crate::services::SkillAction,
 ) -> Result<(), ApiError> {
     let id_id = identity_id.ok_or_else(|| {
@@ -109,6 +105,7 @@ pub(crate) async fn check_skill_perm_raw(
             visibility,
             marketplace_status,
             skill_tenant_id,
+            skill_id,
             action,
         )
         .await

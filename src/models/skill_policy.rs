@@ -30,6 +30,20 @@ impl Default for Visibility {
     }
 }
 
+impl Visibility {
+    /// 数据库/API 中使用的可见性字符串
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Visibility::Private => "private",
+            Visibility::GroupVisible => "group_visible",
+            Visibility::OrgVisible => "org_visible",
+            Visibility::TenantVisible => "tenant_visible",
+            Visibility::Marketplace => "marketplace",
+            Visibility::Shared => "shared",
+        }
+    }
+}
+
 impl From<&str> for Visibility {
     fn from(s: &str) -> Self {
         match s.to_lowercase().as_str() {

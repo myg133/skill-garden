@@ -28,37 +28,14 @@ pub async fn list_skills_handler(
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
-    // RBAC: build permission context
-    let is_super = if let Some(id_id) = identity_id {
-        state
-            .permission
-            .is_super_admin(id_id)
-            .await
-            .unwrap_or(false)
-    } else {
-        false
-    };
-
-    // 获取用户所属的 groups（用于 group_visible 过滤）
-    let user_group_ids: Vec<uuid::Uuid> = if let Some(_id_id) = identity_id {
-        sqlx::query_scalar::<_, uuid::Uuid>(
-            "SELECT group_id FROM memberships WHERE identity_id = $1",
-        )
-        .fetch_all(state.agent_repo.pool())
-        .await
-        .unwrap_or_default()
-    } else {
-        vec![]
-    };
-
-    // Apply scope filters (Phase 6: role-based views)
-    let mut filtered: Vec<_> = if let Some(org_id) = query.org_id {
+    // 先按查询 scope 收窄（个人空间/组织/市场状态），再统一做读取可见性判定
+    let scoped: Vec<_> = if let Some(org_id) = query.org_id {
         // Org member view: only skills owned by this org
         skills
             .into_iter()
             .filter(|s| s.owner_type == "organization" && s.owner_id == Some(org_id))
             .collect()
-    } else if let Some(ref mkt_status) = query.marketplace_status {
+    } else if let Some(mkt_status) = &query.marketplace_status {
         // Marketplace admin view: filter by marketplace_status
         skills
             .into_iter()
@@ -70,7 +47,7 @@ pub async fn list_skills_handler(
             })
             .collect()
     } else if query.scope_personal.unwrap_or(false) {
-        // Personal scope view: 浠呬釜浜鸿嚜宸辩殑 Skill
+        // Personal scope view: 仅个人自己的 Skill
         skills
             .into_iter()
             .filter(|s| {
@@ -79,117 +56,39 @@ pub async fn list_skills_handler(
                     && (s.owner_id == identity_id || s.author_identity_id == identity_id)
             })
             .collect()
-    } else if is_super {
-        skills
     } else {
-        // 检查是否为市场管理员（需要看到待审核的市场 Skill）
-        let is_market_admin = if let Some(id_id) = identity_id {
-            state
-                .permission
-                .has_any_system_role(
-                    id_id,
-                    &["super_admin", "marketplace_admin", "marketplace_reviewer"],
-                )
-                .await
-                .unwrap_or(false)
-        } else {
-            false
-        };
-
-        // 获取用户的 org_id（用于 org_visible 和 tenant_visible 过滤）
-        let user_org_id = if let Some(id_id) = identity_id {
-            state.permission.get_user_org_id(id_id).await.ok().flatten()
-        } else {
-            None
-        };
-
-        // 获取用户的租户 ID（用于 tenant_visible 过滤）
-        let user_tenant_id = if let Some(id_id) = identity_id {
-            state
-                .permission
-                .get_user_tenant_id(id_id)
-                .await
-                .ok()
-                .flatten()
-        } else {
-            None
-        };
-
-        // 检查用户是否是租户管理员
-        let is_tenant_admin = if let Some(id_id) = identity_id {
-            state
-                .permission
-                .has_any_tenant_role(id_id, &["tenant_admin", "tenant_reviewer"])
-                .await
-                .unwrap_or(false)
-        } else {
-            false
-        };
-
-        // 获取用户所属的所有组织 ID（用于快速判断）
-        let user_org_ids = if let Some(id_id) = identity_id {
-            state
-                .permission
-                .get_user_org_ids(id_id)
-                .await
-                .unwrap_or_default()
-        } else {
-            vec![]
-        };
-
         skills
+    };
+
+    // 统一读取可见性：与 MCP/DETAIL 共用同一判定，过滤后再分页
+    let mut filtered: Vec<_> = if let Some(id_id) = identity_id {
+        let access = state
+            .permission
+            .build_skill_read_access(id_id)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        let mut visible = Vec::with_capacity(scoped.len());
+        for skill in scoped {
+            let fields = crate::services::SkillReadFields::from(&skill);
+            if state
+                .permission
+                .can_read_skill_with_access(&access, &fields)
+                .await
+            {
+                visible.push(skill);
+            }
+        }
+        visible
+    } else {
+        // 未登录仅可见已发布的市场 Skill
+        scoped
             .into_iter()
             .filter(|s| {
-                // 作者能看到自己任何状态的技能（包括 approved 待发布的）
-                let is_author = s.author_identity_id == identity_id;
-
-                // 租户管理员可以看到组织内待发布的技能
-                // 或者用户是其所属组织内的成员
-                let is_org_member = s.owner_type == "organization"
-                    && s.owner_id.is_some()
-                    && user_org_ids.contains(&s.owner_id.unwrap());
-
-                let is_own = is_author || is_tenant_admin || is_org_member;
-
-                // 非作者/管理员：必须已发布
-                if !is_own && s.status != "published" {
-                    return false;
-                }
-
-                // Published marketplace skills visible to all
-                let is_marketplace_published = matches!(
-                    s.visibility,
-                    crate::models::skill_policy::Visibility::Marketplace
-                );
-
-                // 根据 visibility scope 过滤
-                let in_visible_scope = match &s.visibility {
-                    crate::models::skill_policy::Visibility::GroupVisible => {
-                        // group_visible: 需要用户在对应的 group 内
-                        // 技能需要关联到 group，这需要从 skill_groups 表查询
-                        // 暂时先检查用户是否属于任何 group（后续完善 group 关联）
-                        !user_group_ids.is_empty()
-                    }
-                    crate::models::skill_policy::Visibility::OrgVisible => {
-                        // org_visible: 需要用户在对应的组织内
-                        user_org_id.is_some() && s.owner_id == user_org_id
-                    }
-                    crate::models::skill_policy::Visibility::TenantVisible => {
-                        // tenant_visible: 需要用户在对应的租户内
-                        user_tenant_id.is_some() && s.owner_id == user_tenant_id
-                    }
-                    crate::models::skill_policy::Visibility::Private => {
-                        // private: 只有作者能看到
-                        s.author_identity_id == identity_id
-                    }
-                    crate::models::skill_policy::Visibility::Marketplace
-                    | crate::models::skill_policy::Visibility::Shared => true,
-                };
-
-                // 市场管理员可以看到所有已提交市场的 Skill（任何 marketplace_status）
-                let is_market_admin_visible = is_market_admin && s.marketplace_status.is_some();
-
-                is_marketplace_published || is_own || is_market_admin_visible || in_visible_scope
+                s.status == "published"
+                    && matches!(
+                        s.visibility,
+                        crate::models::skill_policy::Visibility::Marketplace
+                    )
             })
             .collect()
     };
