@@ -178,6 +178,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "043_drop_evaluations_agent_fk",
         include_str!("migrations/043_drop_evaluations_agent_fk.sql"),
     ),
+    (
+        "044_expand_pre_marketplace_visibility_check",
+        include_str!("migrations/044_expand_pre_marketplace_visibility_check.sql"),
+    ),
 ];
 
 /// Split SQL statements by semicolons, filtering out empty statements and comments.

@@ -78,7 +78,7 @@ impl EvaluationRepository {
             SELECT
                 COUNT(*) as total,
                 COUNT(*) FILTER (WHERE success = true) as success_count,
-                AVG(duration_ms) as avg_duration,
+                AVG(duration_ms)::float8 as avg_duration,
                 COUNT(DISTINCT agent_id) as unique_agents
             FROM evaluations
             WHERE skill_id = $1
@@ -164,7 +164,7 @@ impl EvaluationRepository {
         let tags: Vec<(String, i64)> = sqlx::query_as(
             r#"
             SELECT tag, COUNT(*) as cnt
-            FROM evaluations, UNEST(evaluations.tags) as tag
+            FROM evaluations, UNNEST(evaluations.tags) as tag
             WHERE skill_id = $1
             GROUP BY tag
             ORDER BY cnt DESC

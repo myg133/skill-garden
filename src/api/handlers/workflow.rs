@@ -409,6 +409,14 @@ pub async fn admin_publish_skill_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
+    // 已在市场则直接拒绝：避免无谓的 tag/版本 upsert。
+    if skill.marketplace_status.as_deref() == Some("listed") {
+        return Err(ApiError::BadRequest(format!(
+            "Skill {} is already listed on marketplace",
+            skill.name
+        )));
+    }
+
     // 顺序：先确保 Git tag / 版本记录，再单事务上架，最后尽力写审计。
     // 仓库或 tag 失败直接返回，状态（status/marketplace_status/visibility）保持不变。
     let repo_dir = state.skill_git.repo_path(&skill.name);
@@ -464,18 +472,16 @@ pub async fn admin_publish_skill_handler(
         )));
     }
 
-    // tarball 尽力而为，失败不阻断上架
-    if let Err(e) = state
+    // tarball 生成失败即 fail-closed：在状态事务之前返回，上架状态保持不变。
+    state
         .skill_git
         .generate_release_tarball(&skill.name, &skill.version)
-    {
-        tracing::warn!(
-            "Failed to generate release tarball for {} v{}: {}",
-            skill.name,
-            skill.version,
-            e
-        );
-    }
+        .map_err(|e| {
+            ApiError::InternalError(format!(
+                "Failed to generate release tarball for {} v{}: {}",
+                skill.name, skill.version, e
+            ))
+        })?;
 
     // 单事务切换 status/marketplace_status/visibility/pre_marketplace_visibility
     // 并下线同名旧版本；0 行说明已被并发上架。
