@@ -215,37 +215,49 @@
         {@const expanded = expandedGroups[group.key]}
         {@const groupActive = groupActiveMap[group.key]}
         <div class="mb-1">
-          {#if sidebarCollapsed}
+          {#if group.children.length === 1}
+            {@const child = group.children[0]}
             <button
-              on:click={() => toggleGroup(group.key)}
-              class="w-full flex items-center justify-center py-2.5 rounded-lg transition-all duration-200 {groupActive ? 'text-blue-600 bg-blue-50' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
-              title="{$_(group.labelKey)}{expanded ? '' : ' (click to expand)'}">
-              <Icon name={group.icon} size="w-[18px] h-[18px]" className={groupActive ? 'text-blue-600' : 'text-gray-400'} />
+              on:click={() => handleNavigate(child.href)}
+              class="w-full flex items-center {sidebarCollapsed ? 'justify-center py-2.5' : 'gap-3 px-3 py-2.5'} rounded-lg text-[13px] font-semibold transition-all duration-200 {groupActive ? 'nav-item-active text-blue-600' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
+              title={sidebarCollapsed ? $_(child.labelKey) : undefined}
+            >
+              <Icon name={child.icon} size="w-[18px] h-[18px]" className={groupActive ? 'text-blue-600' : 'text-gray-400'} />
+              {#if !sidebarCollapsed}<span class="flex-1 text-left">{$_(child.labelKey)}</span>{/if}
             </button>
           {:else}
-            <button
-              on:click={() => toggleGroup(group.key)}
-              class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-semibold transition-all duration-200 group {groupActive && !expanded ? 'text-blue-600 bg-blue-50' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
-            >
-              <Icon name={group.icon} size="w-[18px] h-[18px]" className={groupActive ? 'text-blue-600' : 'text-gray-400'} />
-              <span class="flex-1 text-left">{$_(group.labelKey)}</span>
-              <Icon name="chevron-down" size="w-[14px] h-[14px]" className={"text-gray-400 transition-transform duration-200" + (expanded ? ' rotate-180' : '')} />
-            </button>
-          {/if}
+            {#if sidebarCollapsed}
+              <button
+                on:click={() => toggleGroup(group.key)}
+                class="w-full flex items-center justify-center py-2.5 rounded-lg transition-all duration-200 {groupActive ? 'text-blue-600 bg-blue-50' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
+                title="{$_(group.labelKey)}{expanded ? '' : ' (click to expand)'}">
+                <Icon name={group.icon} size="w-[18px] h-[18px]" className={groupActive ? 'text-blue-600' : 'text-gray-400'} />
+              </button>
+            {:else}
+              <button
+                on:click={() => toggleGroup(group.key)}
+                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-semibold transition-all duration-200 group {groupActive && !expanded ? 'text-blue-600 bg-blue-50' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
+              >
+                <Icon name={group.icon} size="w-[18px] h-[18px]" className={groupActive ? 'text-blue-600' : 'text-gray-400'} />
+                <span class="flex-1 text-left">{$_(group.labelKey)}</span>
+                <Icon name="chevron-down" size="w-[14px] h-[14px]" className={"text-gray-400 transition-transform duration-200" + (expanded ? ' rotate-180' : '')} />
+              </button>
+            {/if}
 
-          {#if expanded && !sidebarCollapsed}
-            <div class="mt-0.5 ml-2 space-y-0.5 border-l-2 border-gray-100 ml-[23px]">
-              {#each group.children as child}
-                {@const active = activeMap[child.href]}
-                <button
-                  on:click={() => handleNavigate(child.href)}
-                  class="w-full relative flex items-center gap-3 pl-5 pr-3 py-2 rounded-r-lg text-[13px] font-medium transition-all duration-200 group {active ? 'nav-item-active' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
-                >
-                  <Icon name={child.icon} size="w-[16px] h-[16px]" className={active ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'} />
-                  <span>{$_(child.labelKey)}</span>
-                </button>
-              {/each}
-            </div>
+            {#if expanded && !sidebarCollapsed}
+              <div class="mt-0.5 space-y-0.5 border-l-2 border-gray-100 ml-[23px]">
+                {#each group.children as child}
+                  {@const active = activeMap[child.href]}
+                  <button
+                    on:click={() => handleNavigate(child.href)}
+                    class="w-full relative flex items-center gap-3 pl-5 pr-3 py-2 rounded-r-lg text-[13px] font-medium transition-all duration-200 group {active ? 'nav-item-active' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}"
+                  >
+                    <Icon name={child.icon} size="w-[16px] h-[16px]" className={active ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'} />
+                    <span>{$_(child.labelKey)}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
           {/if}
         </div>
       {/each}
