@@ -137,9 +137,7 @@ pub async fn get_evaluation_handler(
         .registry
         .get_skill(&eval.skill_id)
         .await
-        .map_err(|e| {
-            ApiError::NotFound(format!("Skill {} not found: {}", eval.skill_id, e))
-        })?;
+        .map_err(|e| ApiError::NotFound(format!("Skill {} not found: {}", eval.skill_id, e)))?;
     check_skill_perm(
         &state,
         identity_id,
