@@ -384,6 +384,7 @@ pub struct ListSessionsQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     pub status: Option<String>,
+    pub tenant_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -886,6 +887,7 @@ impl From<CreateMyApiKeyBody> for crate::models::api_key::UserCreateApiKeyReques
 pub struct ListApiKeysQuery {
     pub identity_id: Option<Uuid>,
     pub organization_id: Option<Uuid>,
+    pub tenant_id: Option<Uuid>,
 }
 
 /// 更新 API Key 状态的请求体（禁用 / 启用）
@@ -913,6 +915,13 @@ pub struct ListAuditEntriesQuery {
 pub struct PaginationQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ListIdentitiesQuery {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+    pub tenant_id: Option<Uuid>,
 }
 
 // Marketplace query models

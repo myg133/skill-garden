@@ -18,7 +18,13 @@ pub async fn list_api_keys_handler(
     axum::extract::Query(query): axum::extract::Query<crate::api::models::ListApiKeysQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     require_super_admin(&state, &agent_context).await?;
-    let keys = if let Some(identity_id) = query.identity_id {
+    let keys = if let Some(tenant_id) = query.tenant_id {
+        state
+            .api_key
+            .list_with_names_by_tenant(tenant_id)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?
+    } else if let Some(identity_id) = query.identity_id {
         state
             .api_key
             .list_with_names_by_identity(identity_id)

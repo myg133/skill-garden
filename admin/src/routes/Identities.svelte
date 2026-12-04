@@ -3,6 +3,7 @@
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
+  import { selectedTenant, onTenantChange } from '../stores/tenant.js';
   import { hasPermission, hasSystemRole } from '../stores/permission.js';
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
@@ -25,16 +26,21 @@
 
   const identityTypes = ['user', 'agent', 'system'];
 
-  onMount(async () => {
-    await loadAll();
+  onMount(() => {
+    void loadAll();
+    return onTenantChange(() => {
+      void loadAll();
+    });
   });
 
   async function loadAll() {
     loading = true;
     error = '';
     try {
+      const params = { limit: 100 };
+      if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
       const [identRes, rolesRes] = await Promise.all([
-        api.listIdentities({ limit: 100 }),
+        api.listIdentities(params),
         api.listSystemRoleAssignments()
       ]);
       identities = identRes.data || [];

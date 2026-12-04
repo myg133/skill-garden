@@ -148,6 +148,46 @@ impl ApiKeyRepository {
         Ok(rows.into_iter().map(|r| r.into()).collect())
     }
 
+    pub async fn list_with_names_by_tenant(
+        &self,
+        tenant_id: Uuid,
+    ) -> DbResult<Vec<ApiKeyListItem>> {
+        let rows = sqlx::query_as::<_, ApiKeyWithNamesRow>(
+            r#"
+            SELECT
+                ak.id, ak.identity_id, ak.organization_id,
+                ak.key_prefix, ak.name, ak.scopes,
+                ak.rate_limit, ak.status, ak.expires_at, ak.created_at, ak.last_used_at,
+                COALESCE(i.display_name, i.username, i.name) AS identity_name,
+                o.name AS organization_name
+            FROM api_keys ak
+            LEFT JOIN identities i ON i.id = ak.identity_id
+            LEFT JOIN organizations o ON o.id = ak.organization_id
+            WHERE
+                EXISTS (
+                    SELECT 1 FROM organizations org
+                    WHERE org.id = ak.organization_id AND org.tenant_id = $1
+                )
+                OR EXISTS (
+                    SELECT 1 FROM org_memberships om
+                    JOIN organizations org ON org.id = om.organization_id
+                    WHERE om.identity_id = ak.identity_id AND org.tenant_id = $1
+                )
+                OR EXISTS (
+                    SELECT 1 FROM tenant_role_assignments tra
+                    WHERE tra.identity_id = ak.identity_id AND tra.tenant_id = $1
+                )
+            ORDER BY ak.created_at DESC
+            "#,
+        )
+        .bind(tenant_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(rows.into_iter().map(|r| r.into()).collect())
+    }
+
     pub async fn list_with_names_by_identity(
         &self,
         identity_id: Uuid,

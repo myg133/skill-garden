@@ -211,6 +211,24 @@ impl ApiKeyService {
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
 
+    pub async fn list_with_names_by_tenant(
+        &self,
+        tenant_id: Uuid,
+    ) -> Result<Vec<ApiKeyListItem>, AppError> {
+        self.repo
+            .list_with_names_by_tenant(tenant_id)
+            .await
+            .map(|keys| {
+                keys.into_iter()
+                    .map(|mut k| {
+                        k.status = ApiKeyStatus::compute_effective(k.status, k.expires_at);
+                        k
+                    })
+                    .collect()
+            })
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
+
     pub async fn revoke(&self, id: Uuid) -> Result<(), AppError> {
         self.repo
             .revoke(id)

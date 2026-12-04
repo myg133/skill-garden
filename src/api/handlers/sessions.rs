@@ -71,6 +71,7 @@ pub async fn list_sessions_handler(
     let limit = query.limit.unwrap_or(100);
     let offset = query.offset.unwrap_or(0);
     let status = query.status.as_deref();
+    let tenant_id = query.tenant_id;
 
     let is_super = is_super_admin(&state, &agent_context).await;
     let own_identity_id = if !is_super {
@@ -81,7 +82,7 @@ pub async fn list_sessions_handler(
 
     let sessions = state
         .session
-        .list_sessions(limit, offset, status)
+        .list_sessions(limit, offset, status, tenant_id)
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 

@@ -36,3 +36,24 @@ export const hasTenantContext = derived(selectedTenant, $t => !!$t?.id);
 export function selectTenant(tenant) {
   selectedTenant.set(tenant ? { id: tenant.id, name: tenant.name, slug: tenant.slug } : null);
 }
+
+/**
+ * 订阅租户切换，跳过首次当前值。
+ * 返回取消订阅函数，适合在组件 onMount 中返回。
+ */
+export function onTenantChange(callback) {
+  let initialized = false;
+  let lastId = null;
+  return selectedTenant.subscribe(tenant => {
+    const id = tenant?.id || null;
+    if (!initialized) {
+      initialized = true;
+      lastId = id;
+      return;
+    }
+    if (id !== lastId) {
+      lastId = id;
+      callback(tenant);
+    }
+  });
+}

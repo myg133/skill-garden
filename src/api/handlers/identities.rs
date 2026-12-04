@@ -16,16 +16,23 @@ use crate::services::LicenseService;
 pub async fn list_identities_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
-    Query(query): Query<crate::api::models::PaginationQuery>,
+    Query(query): Query<crate::api::models::ListIdentitiesQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     require_super_admin(&state, &agent_context).await?;
     let limit = query.limit.unwrap_or(20).min(100);
     let offset = query.offset.unwrap_or(0);
-    let identities = state
-        .identity
-        .list(limit, offset, None)
-        .await
-        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    let identities = match query.tenant_id {
+        Some(tenant_id) => state
+            .identity
+            .list_by_tenant(tenant_id, limit, offset, None)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?,
+        None => state
+            .identity
+            .list(limit, offset, None)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?,
+    };
     Ok((
         StatusCode::OK,
         Json(serde_json::json!({ "data": identities })),

@@ -7,6 +7,7 @@
   import { addToast } from '../stores/app.js';
   import { hasPermission } from '../stores/permission.js';
   import { selectedOrg } from '../stores/org.js';
+  import { selectedTenant, onTenantChange } from '../stores/tenant.js';
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -20,6 +21,7 @@
   let selectedOrgId = '';
   let lastLoadedOrgId = null;
   let unsubscribeOrg = () => {};
+  let unsubscribeTenant = () => {};
   let newGroup = { organization_id: '', name: '', slug: '', description: '', group_type: 'team' };
   let creating = false;
 
@@ -54,7 +56,10 @@
 
   onMount(() => {
     void init();
-    return () => unsubscribeOrg();
+    return () => {
+      unsubscribeOrg();
+      unsubscribeTenant();
+    };
   });
 
   async function init() {
@@ -66,6 +71,10 @@
         selectedOrgId = id;
         loadGroups();
       }
+    });
+    unsubscribeTenant = onTenantChange(async () => {
+      await loadOrganizations();
+      await loadGroups();
     });
   }
 
@@ -97,7 +106,9 @@
 
   async function loadOrganizations() {
     try {
-      const res = await api.listOrganizations({ limit: 100 });
+      const params = { limit: 100 };
+      if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
+      const res = await api.listOrganizations(params);
       organizations = res.data || [];
       selectedOrgId = resolveOrgId(get(selectedOrg));
     } catch (e) {

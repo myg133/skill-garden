@@ -5,6 +5,7 @@
   import AuditTable from '../components/AuditTable.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
+  import { selectedTenant, onTenantChange } from '../stores/tenant.js';
 
   let logs = [];
   let loading = true;
@@ -21,6 +22,7 @@
     loading = true;
     try {
       const params = {};
+      if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
       if (filters.action) params.action = filters.action;
       if (filters.agent_id) params.agent_id = filters.agent_id;
       params.limit = 50;
@@ -48,7 +50,12 @@
     fetchLogs();
   }
 
-  onMount(fetchLogs);
+  onMount(() => {
+    void fetchLogs();
+    return onTenantChange(() => {
+      void fetchLogs();
+    });
+  });
 </script>
 
 <div class="p-8">

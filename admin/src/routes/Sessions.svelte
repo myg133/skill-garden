@@ -8,6 +8,7 @@
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Badge from '../components/Badge.svelte';
+  import { selectedTenant, onTenantChange } from '../stores/tenant.js';
 
   const ACT = ACTIONS.Sessions;
 
@@ -16,8 +17,11 @@
   let error = '';
   let filter = 'all';
 
-  onMount(async () => {
-    await loadSessions();
+  onMount(() => {
+    void loadSessions();
+    return onTenantChange(() => {
+      void loadSessions();
+    });
   });
 
   async function loadSessions() {
@@ -25,6 +29,7 @@
     error = '';
     try {
       const params = filter !== 'all' ? { status: filter } : {};
+      if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
       const res = await api.listSessions(params);
       sessions = res.data || [];
     } catch (e) {

@@ -91,53 +91,31 @@ impl SessionRepository {
         limit: i64,
         offset: i64,
         status: Option<&str>,
+        tenant_id: Option<Uuid>,
     ) -> DbResult<Vec<Session>> {
-        let sessions = match status {
-            Some("active") => {
-                sqlx::query_as::<_, SessionRow>(
-                    r#"
-                    SELECT id, identity_id, org_id, status, tool_router, capabilities, created_at, last_active_at, ended_at
-                    FROM sessions
-                    WHERE status = 'active'
-                    ORDER BY last_active_at DESC
-                    LIMIT $1 OFFSET $2
-                    "#,
-                )
-                .bind(limit)
-                .bind(offset)
-                .fetch_all(&self.pool)
-                .await
-            }
-            Some("ended") => {
-                sqlx::query_as::<_, SessionRow>(
-                    r#"
-                    SELECT id, identity_id, org_id, status, tool_router, capabilities, created_at, last_active_at, ended_at
-                    FROM sessions
-                    WHERE status = 'ended'
-                    ORDER BY ended_at DESC
-                    LIMIT $1 OFFSET $2
-                    "#,
-                )
-                .bind(limit)
-                .bind(offset)
-                .fetch_all(&self.pool)
-                .await
-            }
-            _ => {
-                sqlx::query_as::<_, SessionRow>(
-                    r#"
-                    SELECT id, identity_id, org_id, status, tool_router, capabilities, created_at, last_active_at, ended_at
-                    FROM sessions
-                    ORDER BY last_active_at DESC
-                    LIMIT $1 OFFSET $2
-                    "#,
-                )
-                .bind(limit)
-                .bind(offset)
-                .fetch_all(&self.pool)
-                .await
-            }
-        }.map_err(|e| DbError::QueryError(e.to_string()))?;
+        let sessions = sqlx::query_as::<_, SessionRow>(
+            r#"
+            SELECT s.id, s.identity_id, s.org_id, s.status, s.tool_router,
+                   s.capabilities, s.created_at, s.last_active_at, s.ended_at
+            FROM sessions s
+            WHERE ($1::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM organizations o
+                WHERE o.id = s.org_id AND o.tenant_id = $1
+            ))
+            AND ($2::text IS NULL OR s.status = $2)
+            ORDER BY
+                CASE WHEN $2 = 'ended' THEN s.ended_at ELSE s.last_active_at END DESC NULLS LAST,
+                s.created_at DESC
+            LIMIT $3 OFFSET $4
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(status)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
 
         Ok(sessions.into_iter().map(|s| s.into()).collect())
     }

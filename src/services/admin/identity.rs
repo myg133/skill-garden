@@ -57,6 +57,19 @@ impl IdentityService {
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
 
+    pub async fn list_by_tenant(
+        &self,
+        tenant_id: Uuid,
+        limit: i64,
+        offset: i64,
+        identity_type: Option<&str>,
+    ) -> Result<Vec<Identity>, AppError> {
+        self.repo
+            .list_all_by_tenant(tenant_id, limit, offset, identity_type)
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
+
     pub async fn update(&self, id: Uuid, update: IdentityUpdate) -> Result<Identity, AppError> {
         self.repo
             .update(id, update)

@@ -3,6 +3,7 @@
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
+  import { selectedTenant, onTenantChange } from '../stores/tenant.js';
   import { hasPermission } from '../stores/permission.js';
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
@@ -21,15 +22,20 @@
 
   let createdKey = null;
 
-  onMount(async () => {
-    await Promise.all([loadApiKeys(), loadIdentities(), loadOrganizations()]);
+  onMount(() => {
+    void Promise.all([loadApiKeys(), loadIdentities(), loadOrganizations()]);
+    return onTenantChange(() => {
+      void Promise.all([loadApiKeys(), loadIdentities(), loadOrganizations()]);
+    });
   });
 
   async function loadApiKeys() {
     loading = true;
     error = '';
     try {
-      const res = await api.listApiKeys({ limit: 100 });
+      const params = { limit: 100 };
+      if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
+      const res = await api.listApiKeys(params);
       apiKeys = res.data || [];
     } catch (e) {
       error = e.message;
@@ -40,7 +46,9 @@
 
   async function loadIdentities() {
     try {
-      const res = await api.listIdentities({ limit: 100 });
+      const params = { limit: 100 };
+      if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
+      const res = await api.listIdentities(params);
       identities = res.data || [];
     } catch (e) {
       addToast($_('apiKeys.identityListLoadFailed'), 'warning');
@@ -49,7 +57,9 @@
 
   async function loadOrganizations() {
     try {
-      const res = await api.listOrganizations({ limit: 100 });
+      const params = { limit: 100 };
+      if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
+      const res = await api.listOrganizations(params);
       organizations = res.data || [];
     } catch (e) {
       addToast($_('apiKeys.organizationListLoadFailed'), 'warning');

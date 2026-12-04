@@ -91,9 +91,10 @@ impl SessionService {
         limit: i64,
         offset: i64,
         status: Option<&str>,
+        tenant_id: Option<Uuid>,
     ) -> Result<Vec<SessionRepo>, AppError> {
         self.session_repo
-            .list_all(limit, offset, status)
+            .list_all(limit, offset, status, tenant_id)
             .await
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
