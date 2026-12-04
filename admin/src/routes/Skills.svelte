@@ -589,15 +589,10 @@
   async function handleConfirmUpload() {
     confirming = true;
     try {
-      // 默认使用 organization 类型，使用当前选中的组织
-      const data = {
-        owner_type: 'organization',
-      };
-      if (selectedOrgId) {
-        data.organization_id = selectedOrgId;
-      } else if (userOrgs.length > 0) {
-        data.organization_id = userOrgs[0].id;
-      }
+      // 有可用组织时归属组织；super admin 等无组织用户回退为个人 Skill
+      const data = selectedOrgId
+        ? { owner_type: 'organization', organization_id: selectedOrgId }
+        : { owner_type: 'user' };
       const res = await api.confirmSkillUpload(previewId, data);
       addToast(res.message || 'Skill uploaded successfully', 'success');
       closeCreateModal();
