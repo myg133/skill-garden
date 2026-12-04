@@ -220,6 +220,35 @@ impl OrgMembershipRepository {
         Ok(orgs.into_iter().map(|o| (o.id, o.role)).collect())
     }
 
+    /// 获取组织所属的租户 ID
+    pub async fn get_org_tenant_id(&self, organization_id: Uuid) -> DbResult<Option<Uuid>> {
+        sqlx::query_scalar::<_, Uuid>(
+            r#"
+            SELECT tenant_id FROM organizations WHERE id = $1
+            "#,
+        )
+        .bind(organization_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))
+    }
+
+    /// 列出用户作为成员的所有组织所属的租户 ID（tenant_visible 鉴权用）
+    pub async fn list_user_tenant_ids(&self, identity_id: Uuid) -> DbResult<Vec<Uuid>> {
+        sqlx::query_scalar::<_, Uuid>(
+            r#"
+            SELECT DISTINCT o.tenant_id
+            FROM org_memberships om
+            JOIN organizations o ON o.id = om.organization_id
+            WHERE om.identity_id = $1 AND o.tenant_id IS NOT NULL
+            "#,
+        )
+        .bind(identity_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))
+    }
+
     /// 检查用户是否是指定组织的成员
     pub async fn is_member(&self, identity_id: Uuid, org_id: Uuid) -> DbResult<bool> {
         let result: (bool,) = sqlx::query_as(

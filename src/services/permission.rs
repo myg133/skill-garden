@@ -66,6 +66,118 @@ pub enum SkillAction {
     PublishToMarketplace,
 }
 
+/// 读取可见性判定所需的调用者快照（一次构建，可批量评估多个 Skill）。
+#[derive(Debug, Clone)]
+pub struct SkillReadAccess {
+    pub identity_id: Uuid,
+    pub is_super_admin: bool,
+    pub is_market_admin: bool,
+    pub org_ids: HashSet<Uuid>,
+    pub group_ids: HashSet<Uuid>,
+    /// 用户所属组织所属的 tenant
+    pub tenant_ids: HashSet<Uuid>,
+    /// 用户作为 tenant_admin 管理的 tenant
+    pub tenant_admin_ids: HashSet<Uuid>,
+}
+
+/// 读取可见性判定所需的 Skill 字段。
+#[derive(Debug, Clone, Copy)]
+pub struct SkillReadFields<'a> {
+    pub id: &'a str,
+    pub owner_type: &'a str,
+    pub owner_id: Option<Uuid>,
+    pub author_identity_id: Option<Uuid>,
+    pub status: &'a str,
+    pub visibility: &'a str,
+    pub marketplace_status: Option<&'a str>,
+}
+
+impl<'a> From<&'a crate::models::Skill> for SkillReadFields<'a> {
+    fn from(skill: &'a crate::models::Skill) -> Self {
+        Self {
+            id: &skill.id,
+            owner_type: &skill.owner_type,
+            owner_id: skill.owner_id,
+            author_identity_id: skill.author_identity_id,
+            status: &skill.status,
+            visibility: skill.visibility.as_str(),
+            marketplace_status: skill.marketplace_status.as_deref(),
+        }
+    }
+}
+
+impl<'a> From<&'a crate::models::skill::SkillMetadata> for SkillReadFields<'a> {
+    fn from(skill: &'a crate::models::skill::SkillMetadata) -> Self {
+        Self {
+            id: &skill.id,
+            owner_type: &skill.owner_type,
+            owner_id: skill.owner_id,
+            author_identity_id: skill.author_identity_id,
+            status: &skill.status,
+            visibility: skill.visibility.as_str(),
+            marketplace_status: skill.marketplace_status.as_deref(),
+        }
+    }
+}
+
+/// Skill 读取可见性的纯判定（不做 DB 查询）。
+///
+/// 规则：
+/// - super_admin；
+/// - `status=published && visibility=marketplace`；
+/// - 个人 Skill 的 owner/author；
+/// - 组织 Skill 的组织成员；
+/// - 该 Skill 所属租户的 tenant_admin；
+/// - `group_visible`：用户与 Skill 关联的 group 有交集；
+/// - `tenant_visible`：Skill 所属组织的 tenant 与用户任一组织所属 tenant 相同；
+/// - `shared`：已发布（调用者已登录）；
+/// - 市场管理员可读已提交市场的 Skill（任意 marketplace_status）。
+pub(crate) fn evaluate_skill_read(
+    access: &SkillReadAccess,
+    skill: &SkillReadFields<'_>,
+    skill_group_ids: &[Uuid],
+    skill_tenant_id: Option<Uuid>,
+) -> bool {
+    if access.is_super_admin {
+        return true;
+    }
+    if skill.status == "published" && skill.visibility == "marketplace" {
+        return true;
+    }
+    if skill.owner_type == "user"
+        && (skill.owner_id == Some(access.identity_id)
+            || skill.author_identity_id == Some(access.identity_id))
+    {
+        return true;
+    }
+    if skill.owner_type == "organization" {
+        if let Some(org_id) = skill.owner_id {
+            if access.org_ids.contains(&org_id) {
+                return true;
+            }
+        }
+    }
+    if let Some(tenant_id) = skill_tenant_id {
+        if access.tenant_admin_ids.contains(&tenant_id) {
+            return true;
+        }
+    }
+    if access.is_market_admin && skill.marketplace_status.is_some() {
+        return true;
+    }
+
+    match skill.visibility {
+        "group_visible" => skill_group_ids
+            .iter()
+            .any(|group_id| access.group_ids.contains(group_id)),
+        "tenant_visible" => skill_tenant_id
+            .map(|tenant_id| access.tenant_ids.contains(&tenant_id))
+            .unwrap_or(false),
+        "shared" => skill.status == "published",
+        _ => false,
+    }
+}
+
 #[derive(Clone)]
 pub struct PermissionService {
     system_role_repo: SystemRoleAssignmentRepository,
@@ -269,6 +381,124 @@ impl PermissionService {
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
 
+    /// 构建 Skill 读取可见性判定所需的调用者快照。
+    ///
+    /// 复用 `build_context` 的 5 秒缓存；额外查询用户组织所属的 tenant。
+    pub async fn build_skill_read_access(
+        &self,
+        identity_id: Uuid,
+    ) -> Result<SkillReadAccess, AppError> {
+        let ctx = self.build_context(identity_id).await?;
+
+        let org_ids: HashSet<Uuid> = ctx.org_roles.iter().map(|(id, _)| *id).collect();
+        let group_ids: HashSet<Uuid> = ctx.group_roles.iter().map(|(id, _)| *id).collect();
+        let tenant_admin_ids: HashSet<Uuid> = ctx
+            .tenant_roles
+            .iter()
+            .filter(|(_, role)| role == "tenant_admin")
+            .map(|(id, _)| *id)
+            .collect();
+        let tenant_ids: HashSet<Uuid> = self
+            .org_membership_repo
+            .list_user_tenant_ids(identity_id)
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))?
+            .into_iter()
+            .collect();
+
+        Ok(SkillReadAccess {
+            identity_id,
+            is_super_admin: ctx.system_roles.contains("super_admin"),
+            is_market_admin: ctx.system_roles.contains("marketplace_admin")
+                || ctx.system_roles.contains("marketplace_reviewer"),
+            org_ids,
+            group_ids,
+            tenant_ids,
+            tenant_admin_ids,
+        })
+    }
+
+    /// 使用已构建的调用者快照判断 Skill 是否可读（仅按需查询 group/tenant 关联）。
+    pub async fn can_read_skill_with_access(
+        &self,
+        access: &SkillReadAccess,
+        skill: &SkillReadFields<'_>,
+    ) -> bool {
+        if access.is_super_admin {
+            return true;
+        }
+
+        let needs_group = skill.visibility == "group_visible" && !access.group_ids.is_empty();
+        let skill_group_ids = if needs_group {
+            match self.group_repo.list_group_ids_for_skill(skill.id).await {
+                Ok(ids) => ids,
+                Err(e) => {
+                    tracing::error!(
+                        identity_id = %access.identity_id,
+                        skill_id = skill.id,
+                        error = %e,
+                        "Failed to load group associations for Read permission"
+                    );
+                    Vec::new()
+                }
+            }
+        } else {
+            Vec::new()
+        };
+
+        let needs_tenant = skill.owner_type == "organization"
+            && ((skill.visibility == "tenant_visible" && !access.tenant_ids.is_empty())
+                || !access.tenant_admin_ids.is_empty());
+        let skill_tenant_id = if needs_tenant {
+            match skill.owner_id {
+                Some(org_id) => match self.org_membership_repo.get_org_tenant_id(org_id).await {
+                    Ok(tenant_id) => tenant_id,
+                    Err(e) => {
+                        tracing::error!(
+                            identity_id = %access.identity_id,
+                            org_id = %org_id,
+                            error = %e,
+                            "Failed to resolve organization tenant for Read permission"
+                        );
+                        None
+                    }
+                },
+                None => None,
+            }
+        } else {
+            None
+        };
+
+        evaluate_skill_read(access, skill, &skill_group_ids, skill_tenant_id)
+    }
+
+    /// 判断身份是否可以读取某个 Skill（REST/MCP 共用的单一判定）。
+    pub async fn can_read_skill(&self, identity_id: Uuid, skill: &crate::models::Skill) -> bool {
+        let fields = SkillReadFields::from(skill);
+        self.can_read_skill_fields(identity_id, &fields).await
+    }
+
+    /// 判断身份是否可以读取给定字段描述的 Skill。
+    ///
+    /// DB 查询失败时按不可见处理并记录日志（不放大可见范围）。
+    pub async fn can_read_skill_fields(
+        &self,
+        identity_id: Uuid,
+        skill: &SkillReadFields<'_>,
+    ) -> bool {
+        match self.build_skill_read_access(identity_id).await {
+            Ok(access) => self.can_read_skill_with_access(&access, skill).await,
+            Err(e) => {
+                tracing::error!(
+                    identity_id = %identity_id,
+                    error = %e,
+                    "Failed to build skill read access; denying read"
+                );
+                false
+            }
+        }
+    }
+
     /// 校验当前用户是否可以对指定 Skill 执行某个操作
     /// 返回 Ok(()) 表示有权限，Err 返回无权限原因描述
     pub async fn check_skill_permission(
@@ -281,6 +511,7 @@ impl PermissionService {
         skill_visibility: &str,
         skill_marketplace_status: Option<&str>,
         skill_tenant_id: Option<Uuid>,
+        skill_id: Option<&str>,
         action: SkillAction,
     ) -> Result<(), String> {
         // 1. 超级管理员（system_role_assignments 表）拥有所有权限
@@ -319,45 +550,20 @@ impl PermissionService {
 
         match action {
             SkillAction::Read => {
-                // 已发布的市场 Skill 所有人可读
-                if skill_status == "published" && skill_visibility == "marketplace" {
-                    return Ok(());
+                let fields = SkillReadFields {
+                    id: skill_id.unwrap_or_default(),
+                    owner_type: skill_owner_type,
+                    owner_id: skill_owner_id,
+                    author_identity_id: skill_author_identity_id,
+                    status: skill_status,
+                    visibility: skill_visibility,
+                    marketplace_status: skill_marketplace_status,
+                };
+                if self.can_read_skill_fields(identity_id, &fields).await {
+                    Ok(())
+                } else {
+                    Err("无权访问此 Skill".to_string())
                 }
-                // 所有者可读
-                if is_owner {
-                    return Ok(());
-                }
-                // 同组织成员可读
-                if skill_owner_type == "organization" {
-                    if let Some(org_id) = skill_owner_id {
-                        match self.is_org_member(identity_id, org_id).await {
-                            Ok(true) => return Ok(()),
-                            Ok(false) => {}
-                            Err(e) => {
-                                tracing::error!(
-                                    identity_id = %identity_id,
-                                    org_id = %org_id,
-                                    error = %e,
-                                    "Failed to check org membership for Read permission"
-                                );
-                            }
-                        }
-                    }
-                }
-                // 市场管理员可读取任何已提交市场的 Skill（marketplace_status 非空）
-                {
-                    let has_market_role = self
-                        .has_any_system_role(
-                            identity_id,
-                            &["super_admin", "marketplace_admin", "marketplace_reviewer"],
-                        )
-                        .await
-                        .unwrap_or(false);
-                    if has_market_role && skill_marketplace_status.is_some() {
-                        return Ok(());
-                    }
-                }
-                Err("无权访问此 Skill".to_string())
             }
             SkillAction::Update => {
                 // 个人所有者可写
@@ -877,8 +1083,189 @@ impl PermissionService {
 
 #[cfg(test)]
 mod tests {
-    use super::tenant_admin_covers;
+    use super::{evaluate_skill_read, tenant_admin_covers, SkillReadAccess, SkillReadFields};
+    use std::collections::HashSet;
     use uuid::Uuid;
+
+    fn access(identity_id: Uuid) -> SkillReadAccess {
+        SkillReadAccess {
+            identity_id,
+            is_super_admin: false,
+            is_market_admin: false,
+            org_ids: HashSet::new(),
+            group_ids: HashSet::new(),
+            tenant_ids: HashSet::new(),
+            tenant_admin_ids: HashSet::new(),
+        }
+    }
+
+    fn skill<'a>(
+        owner_type: &'a str,
+        owner_id: Option<Uuid>,
+        visibility: &'a str,
+        status: &'a str,
+    ) -> SkillReadFields<'a> {
+        SkillReadFields {
+            id: "skill-test-1.0.0",
+            owner_type,
+            owner_id,
+            author_identity_id: None,
+            status,
+            visibility,
+            marketplace_status: None,
+        }
+    }
+
+    #[test]
+    fn super_admin_reads_everything() {
+        let mut ctx = access(Uuid::new_v4());
+        ctx.is_super_admin = true;
+        let private = skill("user", Some(Uuid::new_v4()), "private", "draft");
+        assert!(evaluate_skill_read(&ctx, &private, &[], None));
+    }
+
+    #[test]
+    fn published_marketplace_is_public() {
+        let ctx = access(Uuid::new_v4());
+        let public = skill(
+            "organization",
+            Some(Uuid::new_v4()),
+            "marketplace",
+            "published",
+        );
+        assert!(evaluate_skill_read(&ctx, &public, &[], None));
+
+        let draft = skill("organization", Some(Uuid::new_v4()), "marketplace", "draft");
+        assert!(!evaluate_skill_read(&ctx, &draft, &[], None));
+    }
+
+    #[test]
+    fn personal_owner_and_author_can_read_private() {
+        let owner = Uuid::new_v4();
+        let author = Uuid::new_v4();
+        let stranger = Uuid::new_v4();
+
+        let mut owned = skill("user", Some(owner), "private", "draft");
+        assert!(evaluate_skill_read(&access(owner), &owned, &[], None));
+
+        owned.owner_id = Some(Uuid::new_v4());
+        owned.author_identity_id = Some(author);
+        assert!(evaluate_skill_read(&access(author), &owned, &[], None));
+        assert!(!evaluate_skill_read(&access(stranger), &owned, &[], None));
+    }
+
+    #[test]
+    fn org_member_reads_org_skill_any_visibility() {
+        let org_id = Uuid::new_v4();
+        let member = Uuid::new_v4();
+        let mut ctx = access(member);
+        ctx.org_ids.insert(org_id);
+
+        for visibility in ["private", "org_visible", "group_visible"] {
+            let org_skill = skill("organization", Some(org_id), visibility, "draft");
+            assert!(
+                evaluate_skill_read(&ctx, &org_skill, &[], None),
+                "org member should read {visibility} org skill"
+            );
+        }
+
+        let stranger = access(Uuid::new_v4());
+        let org_skill = skill("organization", Some(org_id), "org_visible", "draft");
+        assert!(!evaluate_skill_read(&stranger, &org_skill, &[], None));
+    }
+
+    #[test]
+    fn group_visible_requires_group_intersection() {
+        let group_id = Uuid::new_v4();
+        let member = Uuid::new_v4();
+        let mut ctx = access(member);
+        ctx.group_ids.insert(group_id);
+
+        let group_skill = skill(
+            "organization",
+            Some(Uuid::new_v4()),
+            "group_visible",
+            "published",
+        );
+        assert!(evaluate_skill_read(&ctx, &group_skill, &[group_id], None));
+
+        let other_group = Uuid::new_v4();
+        assert!(!evaluate_skill_read(
+            &ctx,
+            &group_skill,
+            &[other_group],
+            None
+        ));
+
+        // 非 group_visible 的 Skill 不因 group 关联而可见
+        let private = skill("organization", Some(Uuid::new_v4()), "private", "draft");
+        assert!(!evaluate_skill_read(&ctx, &private, &[group_id], None));
+    }
+
+    #[test]
+    fn tenant_visible_requires_matching_org_tenant() {
+        let tenant_id = Uuid::new_v4();
+        let mut ctx = access(Uuid::new_v4());
+        ctx.tenant_ids.insert(tenant_id);
+
+        let tenant_skill = skill(
+            "organization",
+            Some(Uuid::new_v4()),
+            "tenant_visible",
+            "published",
+        );
+        assert!(evaluate_skill_read(
+            &ctx,
+            &tenant_skill,
+            &[],
+            Some(tenant_id)
+        ));
+
+        let other_tenant = Uuid::new_v4();
+        assert!(!evaluate_skill_read(
+            &ctx,
+            &tenant_skill,
+            &[],
+            Some(other_tenant)
+        ));
+        assert!(!evaluate_skill_read(&ctx, &tenant_skill, &[], None));
+    }
+
+    #[test]
+    fn tenant_admin_reads_skills_in_managed_tenant() {
+        let tenant_id = Uuid::new_v4();
+        let mut ctx = access(Uuid::new_v4());
+        ctx.tenant_admin_ids.insert(tenant_id);
+
+        let org_skill = skill("organization", Some(Uuid::new_v4()), "private", "draft");
+        assert!(evaluate_skill_read(&ctx, &org_skill, &[], Some(tenant_id)));
+
+        let user_skill = skill("user", Some(Uuid::new_v4()), "private", "draft");
+        assert!(!evaluate_skill_read(&ctx, &user_skill, &[], None));
+    }
+
+    #[test]
+    fn shared_requires_published() {
+        let ctx = access(Uuid::new_v4());
+        let shared = skill("organization", Some(Uuid::new_v4()), "shared", "published");
+        assert!(evaluate_skill_read(&ctx, &shared, &[], None));
+
+        let draft = skill("organization", Some(Uuid::new_v4()), "shared", "draft");
+        assert!(!evaluate_skill_read(&ctx, &draft, &[], None));
+    }
+
+    #[test]
+    fn marketplace_admin_reads_submitted_skills() {
+        let mut ctx = access(Uuid::new_v4());
+        ctx.is_market_admin = true;
+
+        let mut submitted = skill("user", Some(Uuid::new_v4()), "private", "draft");
+        submitted.marketplace_status = Some("pending_review");
+        assert!(evaluate_skill_read(&ctx, &submitted, &[], None));
+
+        let not_submitted = skill("user", Some(Uuid::new_v4()), "private", "draft");
+        assert!(!evaluate_skill_read(&ctx, &not_submitted, &[], None));
+    }
 
     #[test]
     fn covers_matching_tenant_admin() {

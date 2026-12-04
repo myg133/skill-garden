@@ -262,6 +262,23 @@ impl GroupRepository {
 
         Ok(rows)
     }
+
+    /// 列出与某个 Skill 关联的所有 group ID（group_visible 鉴权用）
+    pub async fn list_group_ids_for_skill(&self, skill_id: &str) -> DbResult<Vec<Uuid>> {
+        let group_ids = sqlx::query_scalar::<_, Uuid>(
+            r#"
+            SELECT group_id
+            FROM group_skills
+            WHERE skill_id = $1
+            "#,
+        )
+        .bind(skill_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(group_ids)
+    }
 }
 
 #[derive(sqlx::FromRow)]

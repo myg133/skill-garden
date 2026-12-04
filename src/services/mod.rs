@@ -23,7 +23,7 @@ pub use git_proxy::*;
 pub use license::*;
 pub use org_tool::*;
 pub use organization::*;
-pub use permission::{PermissionService, SkillAction};
+pub use permission::{PermissionService, SkillAction, SkillReadAccess, SkillReadFields};
 pub use registry::*;
 pub use sandbox::*;
 pub use search::*;
