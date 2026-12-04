@@ -72,8 +72,12 @@ pub async fn list_orgs_handler(
     Query(query): Query<crate::api::models::ListOrgsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     let identity_id = require_auth(&agent_context).await?;
-    let limit = query.limit.unwrap_or(20).min(100);
-    let offset = query.offset.unwrap_or(0);
+    let limit = query.limit.unwrap_or(20).clamp(0, 100);
+    let offset = query.offset.unwrap_or(0).max(0);
+
+    // 组织总量较少：用大 limit 一次取全量后统一分页计算 total，
+    // 避免依赖 organization repo 的 count 方法（该能力属其他变更）。
+    const SCAN_LIMIT: i64 = 10_000;
 
     let is_super = state
         .permission
@@ -81,22 +85,22 @@ pub async fn list_orgs_handler(
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
-    let orgs = if is_super {
+    let all_orgs = if is_super {
         if let Some(tenant_id) = query.tenant_id {
             state
                 .organization
-                .list_orgs_by_tenant(tenant_id, limit, offset)
+                .list_orgs_by_tenant(tenant_id, SCAN_LIMIT, 0)
                 .await
                 .map_err(|e| ApiError::InternalError(e.to_string()))?
         } else {
             state
                 .organization
-                .list_orgs(limit, offset)
+                .list_orgs(SCAN_LIMIT, 0)
                 .await
                 .map_err(|e| ApiError::InternalError(e.to_string()))?
         }
     } else {
-        // 非 super_admin：仅返回其 tenant_admin 租户下的组织 + 其 org_roles 中的组织（去重）
+        // 非 super_admin：聚合其 tenant_admin 租户下的组织 + 其 org_roles 中的组织（去重）
         let tenant_ids = state
             .permission
             .get_tenant_admin_tenant_ids(identity_id)
@@ -118,7 +122,7 @@ pub async fn list_orgs_handler(
             }
             let tenant_orgs = state
                 .organization
-                .list_orgs_by_tenant(tenant_id, limit, offset)
+                .list_orgs_by_tenant(tenant_id, SCAN_LIMIT, 0)
                 .await
                 .map_err(|e| ApiError::InternalError(e.to_string()))?;
             for org in tenant_orgs {
@@ -145,7 +149,17 @@ pub async fn list_orgs_handler(
         result
     };
 
-    Ok((StatusCode::OK, Json(serde_json::json!({ "data": orgs }))))
+    let total = all_orgs.len() as i64;
+    let data: Vec<_> = all_orgs
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
+
+    Ok((
+        StatusCode::OK,
+        Json(serde_json::json!({ "data": data, "total": total })),
+    ))
 }
 
 pub async fn update_org_handler(
@@ -342,7 +356,7 @@ pub async fn get_org_stats_handler(
 
 pub async fn get_org_by_slug_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context: AgentContext,
     Path(slug): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
     use crate::db::repositories::organization::OrganizationRepository;
@@ -354,6 +368,8 @@ pub async fn get_org_by_slug_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Organization '{}' not found", slug)))?;
+
+    require_org_member(&state, &agent_context, org.id, None).await?;
 
     Ok((StatusCode::OK, Json(serde_json::to_value(org).unwrap())))
 }

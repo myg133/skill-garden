@@ -8,7 +8,7 @@ use axum::{
     Json,
 };
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::{check_skill_perm, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 use crate::models::error::AppError;
@@ -67,7 +67,7 @@ pub async fn create_evaluation_handler(
 
 pub async fn list_evaluations_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    AgentContext { identity_id, .. }: AgentContext,
     Query(query): Query<crate::api::models::ListEvaluationsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     let skill_id = match query.skill_id.as_deref() {
@@ -78,6 +78,19 @@ pub async fn list_evaluations_handler(
             ))
         }
     };
+
+    let skill = state
+        .registry
+        .get_skill(skill_id)
+        .await
+        .map_err(|e| ApiError::NotFound(format!("Skill {} not found: {}", skill_id, e)))?;
+    check_skill_perm(
+        &state,
+        identity_id,
+        &skill,
+        crate::services::SkillAction::Read,
+    )
+    .await?;
 
     let evals = state
         .evaluator
@@ -110,7 +123,7 @@ pub async fn list_evaluations_handler(
 
 pub async fn get_evaluation_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    AgentContext { identity_id, .. }: AgentContext,
     Path(eval_id): Path<uuid::Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
     let eval = state
@@ -119,6 +132,21 @@ pub async fn get_evaluation_handler(
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Evaluation {} not found", eval_id)))?;
+
+    let skill = state
+        .registry
+        .get_skill(&eval.skill_id)
+        .await
+        .map_err(|e| {
+            ApiError::NotFound(format!("Skill {} not found: {}", eval.skill_id, e))
+        })?;
+    check_skill_perm(
+        &state,
+        identity_id,
+        &skill,
+        crate::services::SkillAction::Read,
+    )
+    .await?;
 
     let response = crate::api::models::EvaluationItemResponse {
         id: eval.id,
@@ -139,7 +167,7 @@ pub async fn delete_evaluation_handler(
     agent_context: AgentContext,
     Path(eval_id): Path<uuid::Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    // Check ownership: only evaluation creator or admin can delete
+    // Check ownership: only evaluation creator or super_admin can delete
     let eval = state
         .evaluator
         .get_evaluation(eval_id)
@@ -147,16 +175,20 @@ pub async fn delete_evaluation_handler(
         .map_err(|e| ApiError::InternalError(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Evaluation {} not found", eval_id)))?;
 
-    let is_admin = require_admin(&state, &agent_context).await.is_ok();
-    if !is_admin {
-        let identity_id = agent_context.require_identity()?;
+    let identity_id = agent_context.require_identity()?;
+    let is_super = state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if !is_super {
         let subject_str = identity_id.to_string();
         let agent_str = agent_context
             .agent_id
             .map(|id| id.to_string())
             .unwrap_or_default();
         if eval.agent_id != subject_str && eval.agent_id != agent_str {
-            return Err(ApiError::Unauthorized(
+            return Err(ApiError::Forbidden(
                 "Not authorized to delete this evaluation".to_string(),
             ));
         }
