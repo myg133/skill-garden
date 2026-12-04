@@ -81,8 +81,10 @@ pub struct CreateApiKeyRequest {
     pub identity_id: Uuid,
     pub organization_id: Option<Uuid>,
     pub name: Option<String>,
+    /// 权限范围：`skills:read` / `skills:write` / `tools:execute`；空数组 = 全部允许（兼容旧 Key）
     #[serde(default)]
     pub scopes: Vec<String>,
+    /// 每分钟请求上限；0 = 不限制
     #[serde(default = "default_rate_limit")]
     pub rate_limit: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -99,8 +101,10 @@ pub struct UserCreateApiKeyRequest {
     /// 组织 ID，可为空（个人用户不选组织时）
     pub organization_id: Option<Uuid>,
     pub name: Option<String>,
+    /// 权限范围：`skills:read` / `skills:write` / `tools:execute`；空数组 = 全部允许（兼容旧 Key）
     #[serde(default)]
     pub scopes: Vec<String>,
+    /// 每分钟请求上限；0 = 不限制
     #[serde(default = "default_rate_limit")]
     pub rate_limit: i32,
     #[serde(skip_serializing_if = "Option::is_none")]

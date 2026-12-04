@@ -269,6 +269,12 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
             max_per_window: 5,
             window_secs: 300, // 5次/5分钟
         });
+    // API Key 限流器：具体上限由每个 Key 的 rate_limit 决定（每分钟），0 = 不限制
+    let api_key_rate_limiter =
+        aion_hive::utils::RateLimiter::new(aion_hive::utils::RateLimitConfig {
+            max_per_window: 0,
+            window_secs: 60,
+        });
     let evaluator =
         aion_hive::services::EvaluatorService::new(state.data_dir.join("evaluations"), eval_repo);
     // Initialize sandbox (isolation network + background cleanup)
@@ -293,6 +299,7 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
         PathBuf::from("cli-dist"),
         state.organization.clone(),
         skill_repo.clone(),
+        api_key_rate_limiter.clone(),
     );
     let mcp_server_arc = Arc::new(tokio::sync::RwLock::new(mcp_server));
 
@@ -334,6 +341,7 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
         org_join_request: state.org_join_request.clone(),
         permission: state.permission.clone(),
         login_rate_limiter: login_rate_limiter.clone(),
+        api_key_rate_limiter,
         group_perm_override_repo: group_perm_override_repo.clone(),
         tenant_config: state.tenant_config.clone(),
     });

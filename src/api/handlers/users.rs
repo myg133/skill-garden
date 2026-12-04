@@ -9,7 +9,7 @@ use axum::{
 
 use super::helpers::{build_tenant_role_infos, ApiState};
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ};
 use crate::models::tenant::NewTenant;
 use crate::services::LicenseService;
 use crate::utils::slugify;
@@ -706,9 +706,10 @@ pub async fn get_user_orgs_handler(
 
 pub async fn list_my_skills_handler(
     State(state): State<ApiState>,
-    AgentContext { identity_id, .. }: AgentContext,
+    agent_context @ AgentContext { identity_id, .. }: AgentContext,
     Query(_query): Query<crate::api::models::ListSkillsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let identity_id =
         identity_id.ok_or_else(|| ApiError::Unauthorized("Identity required".to_string()))?;
 

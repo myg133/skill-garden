@@ -102,6 +102,8 @@ pub struct AppRouterState {
     pub org_join_request: OrgJoinRequestService,
     pub permission: PermissionService,
     pub login_rate_limiter: RateLimiter,
+    /// 按 API Key 计数的每分钟限流器（MCP 与 REST 共享）
+    pub api_key_rate_limiter: RateLimiter,
     pub group_perm_override_repo: GroupPermissionOverrideRepository,
     pub tenant_config: TenantConfig,
 }

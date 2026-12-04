@@ -18,7 +18,8 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::api::jwt::{
-    agent_context_from_identity, is_api_key_format, verify_token, AgentContext, AuthSource,
+    is_api_key_format, resolve_api_key_context, verify_token, AgentContext, AuthSource,
+    SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE, SCOPE_TOOLS_EXECUTE,
 };
 use crate::db::repositories::download_token::DownloadTokenRepository;
 use crate::db::repositories::skill::SkillRepository;
@@ -29,7 +30,7 @@ use crate::services::{
     EvaluatorService, OrgToolService, OrganizationService, PermissionService, RegistryService,
     SandboxService, SearchScope, SearchService, SessionService, SkillAction, ToolRouterService,
 };
-use crate::utils::cli_token;
+use crate::utils::{cli_token, RateLimiter};
 
 #[allow(dead_code)]
 pub struct McpServer {
@@ -52,6 +53,8 @@ pub struct McpServer {
     cli_dir: std::path::PathBuf,
     /// CLI token 加密密钥（32 bytes），None 表示未配置则加密 token 功能禁用
     cli_encryption_key: Option<[u8; 32]>,
+    /// API Key 每分钟限流器（与 REST 共享同一实例）
+    api_key_rate_limiter: RateLimiter,
 }
 
 impl McpServer {
@@ -71,6 +74,7 @@ impl McpServer {
         cli_dir: std::path::PathBuf,
         organization: OrganizationService,
         skill_repo: SkillRepository,
+        api_key_rate_limiter: RateLimiter,
     ) -> Self {
         // Try to extract and verify JWT/API key from environment (for stdio transport)
         let agent_context = Self::extract_auth_from_env(&api_key, &identity);
@@ -94,6 +98,7 @@ impl McpServer {
             cli_encryption_key,
             organization,
             skill_repo,
+            api_key_rate_limiter,
         }
     }
 
@@ -152,61 +157,51 @@ impl McpServer {
         identity: &IdentityService,
         api_key_raw: &str,
     ) -> Result<(AgentContext, Option<Uuid>), String> {
-        // 1. Validate API key（含过期时间校验）
-        let key_record = api_key
-            .validate(api_key_raw)
-            .await
-            .map_err(|e| {
-                tracing::warn!("API key validation failed: {}", e);
-                format!("API key validation error: {}", e)
-            })?
-            .ok_or_else(|| {
-                tracing::warn!("API key not found, disabled, revoked, or expired");
-                "Invalid, disabled, revoked, or expired API Key".to_string()
-            })?;
+        let ctx = resolve_api_key_context(api_key, identity, api_key_raw).await?;
 
         tracing::debug!(
-            "API key validated: id={}, org_id={:?}, identity_id={}",
-            key_record.id,
-            key_record.organization_id,
-            key_record.identity_id
+            "API key validated: id={:?}, org_id={:?}, identity_id={:?}",
+            ctx.api_key_id,
+            ctx.org_id,
+            ctx.identity_id
         );
 
-        let identity_id = key_record.identity_id;
-        let org_id = key_record.organization_id;
+        // No agent registration, no JWT, no session yet
+        let org_id = ctx.org_id;
+        Ok((ctx, org_id))
+    }
 
-        // 3. Look up identity name
-        let identity_record = identity
-            .get(identity_id)
+    /// MCP 工具所需的 API Key scope；未列出的工具不做 scope 限制。
+    fn required_scope(tool: &str) -> Option<&'static str> {
+        match tool {
+            "skills.search" | "skills.list" | "skills.info" | "skills.versions"
+            | "skills.install" | "skills.popular" | "skills.stats" => Some(SCOPE_SKILLS_READ),
+            "skills.create" | "skills.update" => Some(SCOPE_SKILLS_WRITE),
+            "tools.list" | "tools.execute" | "tools.platform.execute" => Some(SCOPE_TOOLS_EXECUTE),
+            _ => None,
+        }
+    }
+
+    /// API Key 每分钟限流；0 表示不限制，JWT 上下文不计数。
+    /// 返回 Some(消息) 表示本次请求已超限。
+    async fn rate_limit_violation(&self, ctx: Option<&AgentContext>) -> Option<String> {
+        let ctx = ctx?;
+        let key_id = ctx.api_key_id?;
+        if ctx.api_key_rate_limit == 0 {
+            return None;
+        }
+        if self
+            .api_key_rate_limiter
+            .check_with_limit(&key_id.to_string(), ctx.api_key_rate_limit, 60)
             .await
-            .map_err(|e| {
-                tracing::warn!("Identity lookup error for {}: {}", identity_id, e);
-                format!("Identity lookup error: {}", e)
-            })?
-            .ok_or_else(|| {
-                tracing::warn!("Identity not found: {}", identity_id);
-                "Identity not found".to_string()
-            })?;
-
-        let identity_name = identity_record
-            .display_name
-            .unwrap_or_else(|| identity_record.name);
-
-        // 4. Update API key last_used_at
-        let _ = api_key.mark_used(key_record.id).await;
-
-        // 5. Build AgentContext (no agent registration, no JWT, no session yet)
-        Ok((
-            agent_context_from_identity(
-                identity_id,
-                &identity_name,
-                None,
-                org_id,
-                Some(key_record.id),
-                Some(api_key_raw.to_string()),
-            ),
-            org_id,
-        ))
+        {
+            None
+        } else {
+            Some(format!(
+                "API key rate limit exceeded: {} requests/minute",
+                ctx.api_key_rate_limit
+            ))
+        }
     }
 
     pub async fn run(self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -354,6 +349,19 @@ impl McpServer {
 
         let id = request.get("id");
 
+        // API Key 限流：超限返回 JSON-RPC error（JWT/未认证请求不计数）
+        if let Some(message) = self.rate_limit_violation(agent_ctx.as_ref()).await {
+            return Ok(serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": -32002,
+                    "message": message
+                }
+            })
+            .to_string());
+        }
+
         let result = match method {
             "initialize" => {
                 serde_json::json!({
@@ -396,6 +404,23 @@ impl McpServer {
                     .and_then(|a| a.as_object())
                     .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                     .unwrap_or_default();
+
+                // Scope 检查：缺失所需 scope 时返回 JSON-RPC error
+                if let Some(required) = Self::required_scope(tool_name) {
+                    if let Some(ctx) = agent_ctx.as_ref() {
+                        if let Err(err) = ctx.require_scope(required) {
+                            return Ok(serde_json::json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "error": {
+                                    "code": -32001,
+                                    "message": err.to_string()
+                                }
+                            })
+                            .to_string());
+                        }
+                    }
+                }
 
                 let call_result = self
                     .call_tool_internal(tool_name, args, agent_ctx.as_ref())
@@ -2169,6 +2194,18 @@ impl ServerHandler for McpServer {
         // For stdio transport: use the env-var JWT as agent context (legacy fallback).
         // For HTTP transport: auth is extracted per-request in handle_jsonrpc.
         let agent_ctx = self.agent_context.as_ref();
+
+        // API Key 限流与 scope 检查（stdio 路径）
+        if let Some(message) = self.rate_limit_violation(agent_ctx).await {
+            return Err(rmcp::ErrorData::invalid_request(message, None));
+        }
+        if let Some(required) = Self::required_scope(name) {
+            if let Some(ctx) = agent_ctx {
+                if let Err(err) = ctx.require_scope(required) {
+                    return Err(rmcp::ErrorData::invalid_request(err.to_string(), None));
+                }
+            }
+        }
 
         let value = self.call_tool_internal(name, args, agent_ctx).await;
 

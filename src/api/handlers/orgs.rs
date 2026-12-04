@@ -13,7 +13,7 @@ use super::helpers::{
     require_tenant_admin_scope, ApiState,
 };
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use crate::services::LicenseService;
 
 /// Organization handlers
@@ -390,9 +390,11 @@ pub async fn get_org_by_slug_handler(
 pub async fn create_org_skill_handler(
     State(state): State<ApiState>,
     Path(slug): Path<String>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Json(body): Json<crate::api::models::CreateOrgSkillBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+    let AgentContext { subject, .. } = agent_context;
     use crate::db::repositories::org_membership::OrgMembershipRepository;
     use crate::db::repositories::organization::OrganizationRepository;
     let pool = state.agent_repo.pool().clone();
@@ -832,6 +834,7 @@ pub async fn list_org_skills_handler(
     agent_context: AgentContext,
     Path(slug): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     use crate::db::repositories::organization::OrganizationRepository;
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();

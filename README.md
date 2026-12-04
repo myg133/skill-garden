@@ -109,6 +109,7 @@ mcp__skillgarden__evaluate_skill \
 - [架构文档](docs/ARCHITECTURE.md) - 详细技术架构
 - [MVP 规范](docs/MVP.md) - MVP 分阶段任务列表
 - [安装指南](setup/setup.md) - Agent 接入指南
+- [API Key 与 Scope](docs/API-KEYS.md) - scope 语义、限流与接口对照
 
 ---
 

@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::helpers::{require_org_member, require_super_admin, ApiState};
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_TOOLS_EXECUTE};
 
 pub async fn list_sandboxes_handler(
     State(state): State<ApiState>,
@@ -57,6 +57,8 @@ pub async fn execute_tool_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::ExecuteToolBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_TOOLS_EXECUTE)?;
+
     let org_id_uuid = Uuid::parse_str(&body.org_id)
         .map_err(|_| ApiError::BadRequest("Invalid org_id".to_string()))?;
     require_org_member(&state, &agent_context, org_id_uuid, None).await?;
@@ -129,6 +131,7 @@ pub async fn execute_platform_tool_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::ExecutePlatformToolBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_TOOLS_EXECUTE)?;
     require_super_admin(&state, &agent_context).await?;
     let result = state
         .sandbox

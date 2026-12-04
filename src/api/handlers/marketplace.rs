@@ -12,17 +12,19 @@ use super::helpers::{
     ApiState,
 };
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 
 pub async fn submit_to_marketplace_handler(
     State(state): State<ApiState>,
     Path(skill_id): Path<String>,
-    AgentContext {
+    agent_context: AgentContext,
+) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+    let AgentContext {
         subject,
         identity_id,
         ..
-    }: AgentContext,
-) -> Result<impl IntoResponse, ApiError> {
+    } = agent_context;
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();
     let skill_repo = SkillRepository::new(pool);
@@ -94,6 +96,7 @@ pub async fn marketplace_review_approve_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -151,6 +154,7 @@ pub async fn marketplace_review_reject_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -206,6 +210,7 @@ pub async fn marketplace_relist_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin_only(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -263,6 +268,7 @@ pub async fn marketplace_delist_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     // marketplace_admin and marketplace_reviewer can both delist
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -322,9 +328,10 @@ pub async fn marketplace_delist_handler(
 
 pub async fn marketplace_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Query(query): Query<crate::api::models::MarketplaceQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();
     let skill_repo = SkillRepository::new(pool);
@@ -355,6 +362,7 @@ pub async fn request_marketplace_delist_handler(
     agent_context: AgentContext,
     Json(body): Json<crate::api::models::RequestDelistBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();
     let skill_repo = SkillRepository::new(pool);
@@ -437,6 +445,7 @@ pub async fn marketplace_approve_delist_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -500,6 +509,7 @@ pub async fn marketplace_reject_delist_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -561,6 +571,7 @@ pub async fn marketplace_approve_update_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -619,6 +630,7 @@ pub async fn marketplace_reject_update_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
@@ -676,6 +688,7 @@ pub async fn cancel_update_handler(
     Path(skill_id): Path<String>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();
     let skill_repo = SkillRepository::new(pool);
@@ -740,6 +753,7 @@ pub async fn marketplace_stats_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     require_marketplace_admin(&state, &agent_context).await?;
 
     let pool = state.agent_repo.pool();

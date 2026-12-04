@@ -9,14 +9,17 @@ use axum::{
 
 use super::helpers::{require_admin, require_org_member, ApiState};
 use crate::api::error::ApiError;
-use crate::api::jwt::AgentContext;
+use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 use crate::services::LicenseService;
 
 pub async fn upload_skill_handler(
     State(state): State<ApiState>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     mut multipart: axum::extract::Multipart,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+    let subject = agent_context.subject.clone();
+
     let mut zip_data: Option<Vec<u8>> = None;
     let mut owner_type = "user".to_string();
     let mut owner_id: Option<uuid::Uuid> = None;
@@ -120,9 +123,10 @@ pub async fn upload_skill_handler(
 /// POST /api/v1/skills/upload/preview — 上传 ZIP 仅解压预览，不提交
 pub async fn upload_skill_preview_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     mut multipart: axum::extract::Multipart,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     let mut zip_data: Option<Vec<u8>> = None;
 
     while let Ok(Some(field)) = multipart.next_field().await {
@@ -172,10 +176,11 @@ pub async fn upload_skill_preview_handler(
 /// GET /api/v1/skills/upload/preview/:preview_id/files/*path —  获取预览中文件内容
 pub async fn get_preview_file_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     axum::extract::Path((preview_id,)): axum::extract::Path<(String,)>,
     req: axum::http::Request<axum::body::Body>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     // Parse file_path from the URL path after /files/
     let uri_path = req.uri().path().to_string();
     let file_marker = "/files/";
@@ -232,6 +237,8 @@ pub async fn confirm_skill_upload_handler(
     axum::extract::Path((preview_id,)): axum::extract::Path<(String,)>,
     Json(body): Json<crate::api::models::ConfirmUploadBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
+
     let subject = agent_context.subject.clone();
     let agent_org_id = agent_context.org_id;
 
@@ -337,10 +344,11 @@ pub async fn confirm_skill_upload_handler(
 /// GET /api/v1/skills/:name/versions - list versions for a skill by name
 pub async fn list_skill_versions_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Path(skill_name): Path<String>,
     Query(query): Query<crate::api::models::ListVersionsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let limit = query.limit.unwrap_or(20).min(100);
     let offset = query.offset.unwrap_or(0);
 
@@ -379,10 +387,11 @@ pub async fn list_skill_versions_handler(
 /// GET /api/v1/skills/:name/versions/diff - diff between two versions
 pub async fn get_skill_version_diff_handler(
     State(state): State<ApiState>,
-    AgentContext { subject: _, .. }: AgentContext,
+    agent_context @ AgentContext { subject: _, .. }: AgentContext,
     Path(skill_name): Path<String>,
     Query(query): Query<crate::api::models::VersionDiffQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
+    agent_context.require_scope(SCOPE_SKILLS_READ)?;
     let diff = state
         .skill_git
         .get_version_diff(&skill_name, &query.from, &query.to)
