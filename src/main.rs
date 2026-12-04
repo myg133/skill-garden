@@ -54,17 +54,25 @@ async fn request_logging_middleware(req: Request, next: Next) -> Response {
     response
 }
 
-/// Admin SPA 构建产物目录，默认 ./admin/dist
-fn admin_dist_path() -> PathBuf {
-    let configured =
-        std::env::var("AION_HIVE_ADMIN_DIST").unwrap_or_else(|_| "admin/dist".to_string());
-    let path = PathBuf::from(configured);
+/// 解析 Admin SPA 构建产物目录，默认 ./admin/dist。
+///
+/// `AION_HIVE_ADMIN_DIST` 为空或纯空白时视为显式关闭静态托管并返回 `None`，
+/// 避免空相对路径被解析为 CWD 而误托管仓库根目录。相对路径按 CWD 解析。
+fn admin_dist_path() -> Option<PathBuf> {
+    let configured = match std::env::var("AION_HIVE_ADMIN_DIST") {
+        Ok(raw) if raw.trim().is_empty() => return None,
+        Ok(raw) => raw,
+        Err(_) => "admin/dist".to_string(),
+    };
+    let path = PathBuf::from(configured.trim());
     if path.is_absolute() {
-        path
+        Some(path)
     } else {
-        std::env::current_dir()
-            .unwrap_or_else(|_| PathBuf::from("."))
-            .join(path)
+        Some(
+            std::env::current_dir()
+                .unwrap_or_else(|_| PathBuf::from("."))
+                .join(path),
+        )
     }
 }
 
@@ -368,30 +376,35 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
         .merge(api_router)
         .with_state(app_state);
 
-    // 存在构建产物时直接托管 Admin SPA；未匹配的 API 前缀仍返回 JSON 404
-    let admin_dist = admin_dist_path();
-    if admin_dist.is_dir() {
-        info!("Serving admin SPA from {}", admin_dist.display());
-        let index = admin_dist.join("index.html");
-        let serve_dir = tower_http::services::ServeDir::new(admin_dist)
-            .fallback(tower_http::services::ServeFile::new(index));
-        app = app.fallback_service(tower::service_fn(move |req: Request| {
-            let serve_dir = serve_dir.clone();
-            async move {
-                if is_reserved_route(req.uri().path()) {
-                    return Ok::<_, std::convert::Infallible>(api_not_found_response());
+    // 仅当目录存在且包含 index.html 时才托管 Admin SPA；未匹配的 API 前缀仍返回 JSON 404
+    match admin_dist_path() {
+        Some(admin_dist) if admin_dist.is_dir() && admin_dist.join("index.html").is_file() => {
+            info!("Serving admin SPA from {}", admin_dist.display());
+            let index = admin_dist.join("index.html");
+            let serve_dir = tower_http::services::ServeDir::new(admin_dist)
+                .fallback(tower_http::services::ServeFile::new(index));
+            app = app.fallback_service(tower::service_fn(move |req: Request| {
+                let serve_dir = serve_dir.clone();
+                async move {
+                    if is_reserved_route(req.uri().path()) {
+                        return Ok::<_, std::convert::Infallible>(api_not_found_response());
+                    }
+                    match serve_dir.oneshot(req).await {
+                        Ok(response) => Ok(response.into_response()),
+                        Err(never) => match never {},
+                    }
                 }
-                match serve_dir.oneshot(req).await {
-                    Ok(response) => Ok(response.into_response()),
-                    Err(never) => match never {},
-                }
-            }
-        }));
-    } else {
-        info!(
-            "Admin SPA not hosted: {} does not exist",
-            admin_dist.display()
-        );
+            }));
+        }
+        Some(admin_dist) => {
+            tracing::warn!(
+                "Admin SPA not hosted: {} does not exist or lacks index.html (static hosting skipped)",
+                admin_dist.display()
+            );
+        }
+        None => {
+            info!("Admin SPA not hosted: AION_HIVE_ADMIN_DIST is empty (static hosting disabled)");
+        }
     }
 
     let app = app.layer(middleware::from_fn(request_logging_middleware));

@@ -798,11 +798,16 @@ impl McpServer {
                                     Some(AuthSource::RegisteredAgent | AuthSource::LegacyAgent)
                                 );
                                 // 市场管理员与 REST 一致：可更新任意 Skill
+                                // （super_admin / marketplace_admin / marketplace_reviewer）
                                 let is_marketplace_admin = self
                                     .permission
                                     .has_any_system_role(
                                         identity_id,
-                                        &["super_admin", "marketplace_admin"],
+                                        &[
+                                            "super_admin",
+                                            "marketplace_admin",
+                                            "marketplace_reviewer",
+                                        ],
                                     )
                                     .await
                                     .unwrap_or(false);
