@@ -93,4 +93,11 @@ impl OrganizationService {
             .await
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
+
+    pub async fn count_all(&self) -> Result<i64, AppError> {
+        self.org_repo
+            .count_all()
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
 }

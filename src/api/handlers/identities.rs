@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::helpers::{require_auth, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
+use crate::services::LicenseService;
 
 pub async fn list_identities_handler(
     State(state): State<ApiState>,
@@ -37,9 +38,25 @@ pub async fn create_identity_handler(
     Json(body): Json<crate::api::models::CreateIdentityBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     require_super_admin(&state, &agent_context).await?;
+
+    let new_identity: crate::models::identity::NewIdentity = body.into();
+
+    // 检查 License 用户配额（仅当配置了 License 文件时生效，且仅统计 user 类型）
+    if new_identity.identity_type == crate::models::identity::IdentityType::User {
+        let license = LicenseService::new();
+        if license.is_configured() {
+            let current = state
+                .identity
+                .count_users()
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?;
+            license.can_create_user(current)?;
+        }
+    }
+
     let identity = state
         .identity
-        .create(body.into())
+        .create(new_identity)
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
     Ok((

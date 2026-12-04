@@ -11,6 +11,7 @@ use super::helpers::{check_skill_perm, require_marketplace_admin, require_org_me
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 use crate::models::{NewSkill, SkillUpdate};
+use crate::services::LicenseService;
 
 pub async fn list_skills_handler(
     State(state): State<ApiState>,
@@ -338,6 +339,17 @@ pub async fn create_skill_handler(
         owner_id,
         author_identity_id: Some(identity_id),
     };
+
+    // 检查 License 技能配额（仅当配置了 License 文件时生效）
+    let license = LicenseService::new();
+    if license.is_configured() {
+        let current = state
+            .skill_repo
+            .count()
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        license.can_create_skill(current)?;
+    }
 
     let skill = state
         .registry

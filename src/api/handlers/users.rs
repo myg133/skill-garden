@@ -11,6 +11,7 @@ use super::helpers::{build_tenant_role_infos, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 use crate::models::tenant::NewTenant;
+use crate::services::LicenseService;
 use crate::utils::slugify;
 use crate::TenantMode;
 
@@ -143,6 +144,27 @@ pub async fn user_register_handler(
             return Err(ApiError::BadRequest(
                 "Tenant name must not exceed 50 characters".to_string(),
             ));
+        }
+    }
+
+    // 检查 License 配额（仅当配置了 License 文件时生效，创建 identity 前）
+    let license = LicenseService::new();
+    if license.is_configured() {
+        let current = state
+            .identity
+            .count_users()
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        license.can_create_user(current)?;
+
+        // SaaS 模式注册会同时创建租户
+        if is_saas {
+            let current_tenants = state
+                .tenant
+                .count()
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?;
+            license.can_create_tenant(current_tenants)?;
         }
     }
 

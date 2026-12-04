@@ -169,6 +169,15 @@ impl OrganizationRepository {
             .map_err(|e| DbError::QueryError(e.to_string()))?;
         Ok(())
     }
+
+    /// Total number of organizations (used for license quota checks)
+    pub async fn count_all(&self) -> DbResult<i64> {
+        let row: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM organizations")
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(row.0)
+    }
 }
 
 #[derive(Debug, sqlx::FromRow)]
