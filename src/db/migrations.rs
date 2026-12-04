@@ -190,6 +190,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "046_governance_backfill",
         include_str!("migrations/046_governance_backfill.sql"),
     ),
+    (
+        "047_agent_plugins",
+        include_str!("migrations/047_agent_plugins.sql"),
+    ),
 ];
 
 /// Split SQL statements by semicolons, filtering out empty statements and comments.

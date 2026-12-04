@@ -141,6 +141,20 @@ async function requestNoAuth(path, options = {}) {
   return res.json();
 }
 
+async function requestBlob(path, options = {}) {
+  const token = localStorage.getItem('admin_token');
+  const headers = {
+    ...(token && { Authorization: `Bearer ${token}` }),
+    ...options.headers
+  };
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, err.code || '', humanize(res.status, err.error || err.message));
+  }
+  return res.blob();
+}
+
 async function requestUpload(path, formData) {
   const token = localStorage.getItem('admin_token');
   const headers = {};
@@ -925,6 +939,14 @@ export const api = {
 
   cancelUpdate(skillId) {
     return request(`/skills/${skillId}/cancel-update`, { method: 'POST' });
+  },
+
+  exportSkillPlugin(skillId) {
+    return requestBlob(`/skills/${skillId}/plugin-package`);
+  },
+
+  importAgentPlugin(formData) {
+    return requestUpload('/plugins/import', formData);
   },
 
   marketplaceStats(params = {}) {

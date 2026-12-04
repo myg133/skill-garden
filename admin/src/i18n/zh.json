@@ -536,7 +536,13 @@
       "orgLabel": "组织",
       "tenantLabel": "租户"
     },
-    "tenantDescription": "{tenant} 租户下的技能"
+    "tenantDescription": "{tenant} 租户下的技能",
+    "exportPlugin": "导出 Agent Plugin",
+    "exportPluginSuccess": "Agent Plugin 包已下载。",
+    "importPlugin": "导入 Agent Plugin",
+    "importingPlugin": "导入中...",
+    "importPluginHint": "导入 Agent Plugins 1.0 ZIP（plugin.json + skills/）；MCP 配置仅保存，不执行。",
+    "importPluginSuccess": "已从插件导入 {count} 个技能。"
   },
   "identities": {
     "title": "身份",

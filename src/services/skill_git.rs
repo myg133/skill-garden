@@ -1377,7 +1377,7 @@ impl SkillGitService {
 // ==================== 工具函数 ====================
 
 /// 防止 Zip Slip 攻击：规范化路径，拒绝 `..` 和绝对路径
-fn sanitize_path(entry_name: &str) -> Result<String, AppError> {
+pub(crate) fn sanitize_path(entry_name: &str) -> Result<String, AppError> {
     fn invalid(reason: &str, entry_name: &str) -> AppError {
         AppError::ValidationError(format!("Invalid ZIP entry ({}): {}", reason, entry_name))
     }

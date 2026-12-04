@@ -536,7 +536,13 @@
       "orgLabel": "Organization",
       "tenantLabel": "Tenant"
     },
-    "tenantDescription": "Skills in {tenant}"
+    "tenantDescription": "Skills in {tenant}",
+    "exportPlugin": "Export Agent Plugin",
+    "exportPluginSuccess": "Agent Plugin package downloaded.",
+    "importPlugin": "Import Agent Plugin",
+    "importingPlugin": "Importing...",
+    "importPluginHint": "Import an Agent Plugins 1.0 ZIP (plugin.json + skills/). MCP config is stored only, never executed.",
+    "importPluginSuccess": "Imported {count} skill(s) from the plugin."
   },
   "identities": {
     "title": "Identities",

@@ -491,6 +491,23 @@
   let uploadFileFetchCache = {};
   let uploadedFileName = '';
 
+  async function handleExportPlugin() {
+    try {
+      const blob = await api.exportSkillPlugin(id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${skill.name}-plugin.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      addToast($_('skills.exportPluginSuccess'), 'success');
+    } catch (e) {
+      addToast(e.message, 'error');
+    }
+  }
+
   async function handleUploadVersion() {
     const input = document.createElement('input');
     input.type = 'file';
@@ -802,6 +819,13 @@
           {#if skill.marketplace_status === 'pending_delist'}
             <span class="px-4 py-2 text-sm font-semibold bg-orange-50 text-orange-600 rounded-xl ring-1 ring-orange-600/20">{$_('skills.status.pending_delist')}</span>
           {/if}
+        {/if}
+
+        {#if canEdit || isOwner || isSuperAdmin}
+          <button on:click={handleExportPlugin}
+            class="px-4 py-2 text-sm font-semibold text-gray-600 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 transition-colors">
+            {$_('skills.exportPlugin')}
+          </button>
         {/if}
 
         <!-- Publish 按钮：作者可见（排除 super_admin / tenant_admin，保留 market admin） -->

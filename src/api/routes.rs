@@ -25,6 +25,11 @@ pub fn create_api_router(state: ApiState) -> Router<ApiState> {
             "/api/v1/skills/upload/preview/:preview_id/confirm",
             post(confirm_skill_upload_handler),
         )
+        .route(
+            "/api/v1/skills/:id/plugin-package",
+            get(export_skill_plugin_handler),
+        )
+        .route("/api/v1/plugins/import", post(import_agent_plugin_handler))
         .route("/api/v1/skills/:id", get(get_skill_handler))
         .route("/api/v1/skills/:id", put(update_skill_handler))
         .route("/api/v1/skills/:id", delete(delete_skill_handler))

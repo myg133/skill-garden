@@ -1,5 +1,7 @@
 //! 服务模块
 
+pub mod agent_plugin;
+
 pub mod evaluator;
 pub mod license;
 pub mod registry;

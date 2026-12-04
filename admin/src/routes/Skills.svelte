@@ -119,6 +119,9 @@
 
   // --- Create Modal State ---
   let showCreateModal = false;
+  let pluginFileInput;
+  let importingPlugin = false;
+  $: canImportPlugin = isSuperAdmin || ($permissionStore.tenantRoles || []).some(t => t.role === 'tenant_admin');
   // 'upload' | 'preview' | 'confirming'
   let createStep = 'upload';
   let uploading = false;
@@ -588,6 +591,35 @@
     }
   }
 
+  async function handlePluginFile(event) {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.zip')) {
+      addToast($_('skills.toasts.zipOnly'), 'warning');
+      event.currentTarget.value = '';
+      return;
+    }
+    importingPlugin = true;
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      if (currentOrgId) {
+        formData.append('owner_type', 'organization');
+        formData.append('organization_id', currentOrgId);
+      } else {
+        formData.append('owner_type', 'user');
+      }
+      const res = await api.importAgentPlugin(formData);
+      addToast($_('skills.importPluginSuccess', { values: { count: res.skills?.length || 0 } }), 'success');
+      await loadSkills();
+    } catch (e) {
+      addToast(e.message, 'error');
+    } finally {
+      importingPlugin = false;
+      event.currentTarget.value = '';
+    }
+  }
+
   async function handleConfirmUpload() {
     confirming = true;
     try {
@@ -687,6 +719,17 @@
       </p>
     </div>
     <div class="flex items-center gap-3">
+      {#if canImportPlugin}
+        <input bind:this={pluginFileInput} type="file" accept=".zip" class="hidden" on:change={handlePluginFile} />
+        <button
+          on:click={() => pluginFileInput?.click()}
+          disabled={importingPlugin}
+          class="px-4 py-2.5 rounded-xl font-semibold text-sm text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 disabled:opacity-50 transition-colors"
+          title={$_('skills.importPluginHint')}
+        >
+          {importingPlugin ? $_('skills.importingPlugin') : $_('skills.importPlugin')}
+        </button>
+      {/if}
       {#if hasPermission(ACT.create)}
       <button
         on:click={openCreateModal}
