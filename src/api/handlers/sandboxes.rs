@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, ApiState};
+use super::helpers::{require_org_member, require_super_admin, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -16,7 +16,7 @@ pub async fn list_sandboxes_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     let sandboxes = state
         .sandbox
@@ -34,7 +34,7 @@ pub async fn get_sandbox_health_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     let docker_healthy = state.sandbox.health_check().await.unwrap_or(false);
     let containers = state.sandbox.list_containers().await.unwrap_or_default();
@@ -54,11 +54,12 @@ pub async fn get_sandbox_health_handler(
 
 pub async fn execute_tool_handler(
     State(state): State<ApiState>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Json(body): Json<crate::api::models::ExecuteToolBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     let org_id_uuid = Uuid::parse_str(&body.org_id)
         .map_err(|_| ApiError::BadRequest("Invalid org_id".to_string()))?;
+    require_org_member(&state, &agent_context, org_id_uuid, None).await?;
     let tool = state
         .org_tool
         .get_tool_by_tool_id(org_id_uuid, &body.tool_id)
@@ -103,7 +104,7 @@ pub async fn execute_tool_handler(
         org_id: body.org_id,
         parameters: body.parameters,
         timeout_seconds: body.timeout_seconds.or(impl_timeout).unwrap_or(30),
-        docker_image: body.docker_image.or(impl_docker),
+        docker_image: impl_docker,
         session_id: None,
         cmd: impl_cmd,
     };
@@ -117,7 +118,7 @@ pub async fn execute_tool_handler(
     Ok((
         StatusCode::OK,
         Json(serde_json::json!({
-            "subject": subject,
+            "subject": agent_context.subject,
             "result": result
         })),
     ))
@@ -125,9 +126,10 @@ pub async fn execute_tool_handler(
 
 pub async fn execute_platform_tool_handler(
     State(state): State<ApiState>,
-    AgentContext { subject, .. }: AgentContext,
+    agent_context: AgentContext,
     Json(body): Json<crate::api::models::ExecutePlatformToolBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
     let result = state
         .sandbox
         .execute_platform_tool(&body.tool_name, body.parameters, body.timeout_seconds)
@@ -137,7 +139,7 @@ pub async fn execute_platform_tool_handler(
     Ok((
         StatusCode::OK,
         Json(serde_json::json!({
-            "subject": subject,
+            "subject": agent_context.subject,
             "result": result
         })),
     ))
@@ -148,7 +150,7 @@ pub async fn remove_sandbox_handler(
     agent_context: AgentContext,
     Path(key): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
-    require_admin(&state, &agent_context).await?;
+    require_super_admin(&state, &agent_context).await?;
 
     state
         .sandbox
@@ -161,9 +163,12 @@ pub async fn remove_sandbox_handler(
 
 pub async fn release_sandbox_handler(
     State(state): State<ApiState>,
-    AgentContext { .. }: AgentContext,
+    agent_context: AgentContext,
     Json(body): Json<crate::api::models::ReleaseSandboxBody>,
 ) -> Result<impl IntoResponse, ApiError> {
+    let org_id = Uuid::parse_str(&body.org_id)
+        .map_err(|_| ApiError::BadRequest("Invalid org_id".to_string()))?;
+    require_org_member(&state, &agent_context, org_id, None).await?;
     let released = state
         .sandbox
         .release_sandbox(&body.org_id, &body.tool_id)
@@ -182,8 +187,9 @@ pub async fn release_sandbox_handler(
 
 pub async fn list_sandbox_status_handler(
     State(state): State<ApiState>,
-    AgentContext { .. }: AgentContext,
+    agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
+    require_super_admin(&state, &agent_context).await?;
     let now = chrono::Utc::now().timestamp();
     let sandboxes: Vec<crate::api::models::SandboxInfoItem> = state
         .sandbox
