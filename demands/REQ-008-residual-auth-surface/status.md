@@ -4,28 +4,25 @@
 |------|---|
 | **REQ** | REQ-008 |
 | **标题** | 残余无授权/跨租户端点收口（评审高危 #2 余波 + #5） |
-| **状态** | 已就绪（待排期） |
+| **状态** | 开发中 |
 | **创建日期** | 2026-12-04 |
 | **优先级** | P0 |
-| **分配给** | 待分配 |
-| **Worktree** | —（尚未创建） |
-| **分支** | — |
+| **分配给** | DevReq008 |
+| **Worktree** | feature-REQ-008 |
+| **分支** | feature/REQ-008 |
 
 ## 状态历史
 
 | 日期 | 状态 | 说明 |
 |------|------|------|
-| 2026-12-04 | 已就绪 | 由 REQ-006 QA 复审残余清单整理；待用户确认后排期 |
+| 2026-12-04 | 已就绪 | 由 REQ-006 QA 残余清单整理 |
+| 2026-12-04 | 开发中 | 范围：org-tools、tools/execute、sandboxes、组织详情、groups、group_members、sessions |
 
-## 范围（详见 demand.md）
+## 范围
 
-- org-tools reject/list/get 无授权、delete 用 require_admin
-- tools/execute 无组织成员校验 + docker_image 覆盖；execute-platform 无门控
-- sandboxes 用户态 list/release 无 scope；/admin/sandboxes* 仍 require_admin
-- GET /organizations/:id 无组织校验
-- groups 全部、group_members list、sessions 全局管理员判定、evaluations list/get
-
-## 备注
-
-- 这些问题均为 REQ-005/006/007 之前的存量；主提权链已在 REQ-006 关闭。
-- 建议作为下一个迭代第一批处理，并补对应 E2E 用例。
+- org-tools：list/list_all/reject/delete 按组织成员/Admin/super 收口。
+- tools/execute：组织成员校验；忽略 `docker_image` 覆盖；platform execute super-only。
+- sandboxes：用户态与 `/admin/*` 按 super/org scope。
+- `GET /organizations/:id`：组织成员/该租户 tenant_admin/super。
+- groups + group_members：按组织成员/Admin 收口。
+- sessions：全局管理员改为 super_admin，tenant_admin 仅本人。
