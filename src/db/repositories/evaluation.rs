@@ -101,12 +101,16 @@ impl EvaluationRepository {
 
         let confidence = self.calculate_confidence(stats_row.total);
 
+        // PostgreSQL COUNT 返回 INT8，公开统计结构使用 i32，超界时饱和而非回绕。
+        let total_evaluations = i32::try_from(stats_row.total).unwrap_or(i32::MAX);
+        let unique_agents = i32::try_from(stats_row.unique_agents).unwrap_or(i32::MAX);
+
         Ok(SkillStats {
             skill_id: skill_id.to_string(),
             success_rate,
             avg_duration_ms: avg_duration,
-            total_evaluations: stats_row.total,
-            unique_agents: stats_row.unique_agents,
+            total_evaluations,
+            unique_agents,
             confidence,
             tags,
         })
@@ -175,7 +179,7 @@ impl EvaluationRepository {
         Ok(tags.into_iter().map(|(t, _)| t).collect())
     }
 
-    fn calculate_confidence(&self, total: i32) -> f64 {
+    fn calculate_confidence(&self, total: i64) -> f64 {
         if total < 3 {
             total as f64 / 3.0
         } else if total > 10 {
@@ -215,8 +219,8 @@ impl From<EvaluationRow> for Evaluation {
 
 #[derive(sqlx::FromRow)]
 struct StatsRow {
-    total: i32,
-    success_count: i32,
+    total: i64,
+    success_count: i64,
     avg_duration: Option<f64>,
-    unique_agents: i32,
+    unique_agents: i64,
 }

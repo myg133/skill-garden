@@ -116,39 +116,40 @@ pub async fn publish_skill_handler(
         }
     };
 
-    // 设置 status=published 并根据 scope 设置 visibility
-    skill_repo
-        .update(&skill_id, None, None, None, Some(visibility))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to update visibility: {}", e)))?;
-
-    skill_repo
-        .update_status(&skill_id, "published", None, None)
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to publish skill: {}", e)))?;
-
-    // 确保 release tarball 存在（审核通过时已生成，此处兜底）
+    // 顺序：先补齐发布产物，再单事务切换状态/可见性，最后尽力写审计。
+    // 确保 release tarball 存在（审核通过时已生成，此处兜底；失败不阻断发布）
     let release_path = state
         .skill_git
         .releases_dir()
         .join(&skill.name)
         .join(format!("v{}.tar.gz", skill.version));
     if !release_path.exists() {
-        let _ = state
+        if let Err(e) = state
             .skill_git
-            .generate_release_tarball(&skill.name, &skill.version);
+            .generate_release_tarball(&skill.name, &skill.version)
+        {
+            tracing::warn!(
+                "Failed to generate release tarball for {} v{}: {}",
+                skill.name,
+                skill.version,
+                e
+            );
+        }
     }
 
-    // 新版本发布后，旧版本不再对外可见
-    let _ = sqlx::query(
-        "UPDATE skills SET is_current = false WHERE name = $1 AND is_current = true AND id != $2",
-    )
-    .bind(&skill.name)
-    .bind(&skill.id)
-    .execute(state.agent_repo.pool())
-    .await;
+    // 单事务完成 status + visibility + 旧版本 is_current，避免只改一半。
+    let published = skill_repo
+        .publish_approved_skill(&skill_id, &skill.name, visibility)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to publish skill: {}", e)))?;
+    if !published {
+        return Err(ApiError::Conflict(
+            "Skill status changed concurrently; publish aborted".to_string(),
+        ));
+    }
 
-    state
+    // 发布已成功，审计失败只告警，不能返回 500 掩盖已生效的状态。
+    if let Err(e) = state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
             agent_id: Some(subject),
@@ -161,7 +162,9 @@ pub async fn publish_skill_handler(
             }),
         })
         .await
-        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    {
+        tracing::warn!("Failed to write publish audit log for {}: {}", skill_id, e);
+    }
 
     Ok((
         StatusCode::OK,
@@ -394,7 +397,7 @@ pub async fn admin_publish_skill_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     require_marketplace_admin_only(&state, &agent_context).await?;
-    let _ = agent_context.require_identity()?;
+    let admin_identity = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
     let pool = state.agent_repo.pool().clone();
@@ -406,105 +409,89 @@ pub async fn admin_publish_skill_handler(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
 
-    if skill.marketplace_status.as_deref() == Some("listed") {
-        return Err(ApiError::BadRequest(
-            "Skill is already listed on marketplace".to_string(),
+    // 顺序：先确保 Git tag / 版本记录，再单事务上架，最后尽力写审计。
+    // 仓库或 tag 失败直接返回，状态（status/marketplace_status/visibility）保持不变。
+    let repo_dir = state.skill_git.repo_path(&skill.name);
+    if !repo_dir.join(".git").exists() {
+        return Err(ApiError::BadRequest(format!(
+            "Git repository not found for skill {}",
+            skill.name
+        )));
+    }
+
+    let tag_name = format!("v{}", skill.version);
+    let tag_msg = format!("v{}: Admin published", skill.version);
+    let previous_tag_commit = state.skill_git.tag_commit(&repo_dir, &tag_name);
+
+    // 已有 tag 保持不动（重复调用不移动历史 tag），仅在缺失时创建。
+    if previous_tag_commit.is_none() {
+        state
+            .skill_git
+            .git_tag_approved(&repo_dir, &tag_name, &tag_msg)
+            .map_err(|e| ApiError::InternalError(format!("Failed to tag version: {}", e)))?;
+    }
+
+    // 统计文件数和总大小（从 git repo 统计）
+    let (file_count, total_size_bytes) = state
+        .registry
+        .count_skill_files(&repo_dir)
+        .unwrap_or((0, 0));
+
+    // 复用审批的幂等写入：已有版本行只补 tag，避免重复 create 撞唯一键。
+    use crate::db::repositories::version::{NewSkillVersion, VersionRepository};
+    let version_repo = VersionRepository::new(state.agent_repo.pool().clone());
+    if let Err(e) = version_repo
+        .upsert_approved_version(NewSkillVersion {
+            skill_name: skill.name.clone(),
+            version: skill.version.clone(),
+            git_commit_hash: None,
+            git_tag: Some(tag_name.clone()),
+            changelog: Some(tag_msg),
+            file_count: file_count as i32,
+            total_size_bytes: total_size_bytes as i64,
+            uploaded_by: Some(admin_identity),
+            git_remote_url: None,
+        })
+        .await
+    {
+        // 版本写入失败：把 tag 恢复到操作前，状态仍未改变。
+        state
+            .skill_git
+            .restore_tag(&repo_dir, &tag_name, previous_tag_commit.as_deref());
+        return Err(ApiError::InternalError(format!(
+            "Failed to record version: {}",
+            e
+        )));
+    }
+
+    // tarball 尽力而为，失败不阻断上架
+    if let Err(e) = state
+        .skill_git
+        .generate_release_tarball(&skill.name, &skill.version)
+    {
+        tracing::warn!(
+            "Failed to generate release tarball for {} v{}: {}",
+            skill.name,
+            skill.version,
+            e
+        );
+    }
+
+    // 单事务切换 status/marketplace_status/visibility/pre_marketplace_visibility
+    // 并下线同名旧版本；0 行说明已被并发上架。
+    let pre_visibility = skill.visibility.clone();
+    let listed = skill_repo
+        .admin_publish_skill(&skill_id, &skill.name, &pre_visibility)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("Failed to publish skill: {}", e)))?;
+    if !listed {
+        return Err(ApiError::Conflict(
+            "Skill is already listed or was listed concurrently".to_string(),
         ));
     }
 
-    // 只在未 published 时更新状态
-    if skill.status != "published" {
-        skill_repo
-            .update_status(&skill_id, "published", None, None)
-            .await
-            .map_err(|e| ApiError::BadRequest(format!("Failed to publish skill: {}", e)))?;
-
-        // 新版本发布后，旧版本不再对外可见
-        let _ = sqlx::query(
-            "UPDATE skills SET is_current = false WHERE name = $1 AND is_current = true AND id != $2"
-        )
-        .bind(&skill.name)
-        .bind(&skill.id)
-        .execute(state.agent_repo.pool())
-        .await;
-    }
-
-    // 如果该 Skill 之前未经过审核流程（没有 Git tag），现在补充版本管理
-    {
-        let repo_dir = state.skill_git.repo_path(&skill.name);
-        let tag_name = format!("v{}", skill.version);
-        let tag_exists = std::process::Command::new("git")
-            .current_dir(&repo_dir)
-            .args(["rev-parse", &tag_name])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false);
-
-        if !tag_exists && repo_dir.join(".git").exists() {
-            let tag_msg = format!("v{}: Admin published", skill.version);
-            let _ = state
-                .skill_git
-                .git_tag_approved(&repo_dir, &tag_name, &tag_msg);
-            let _ = state
-                .skill_git
-                .generate_release_tarball(&skill.name, &skill.version);
-
-            // 统计文件数和总大小（从 git repo 统计）
-            let (file_count, total_size_bytes) = state
-                .registry
-                .count_skill_files(&repo_dir)
-                .unwrap_or((0, 0));
-
-            use crate::db::repositories::version::{NewSkillVersion, VersionRepository};
-            let version_repo = VersionRepository::new(state.agent_repo.pool().clone());
-            let _ = version_repo
-                .create(NewSkillVersion {
-                    skill_name: skill.name.clone(),
-                    version: skill.version.clone(),
-                    git_commit_hash: None,
-                    git_tag: Some(tag_name),
-                    changelog: Some(tag_msg),
-                    file_count: file_count as i32,
-                    total_size_bytes: total_size_bytes as i64,
-                    uploaded_by: agent_context.require_identity().ok(),
-                    git_remote_url: None,
-                })
-                .await;
-        }
-    }
-
-    // 淇濆瓨褰撳墠 visibility 浣滀负 pre_marketplace_visibility
-    let current_visibility = skill.visibility.clone();
-    skill_repo
-        .set_pre_marketplace_visibility(&skill_id, Some(&current_visibility))
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to save pre-marketplace visibility: {}", e))
-        })?;
-
-    // 设置为 marketplace 可见性
-    skill_repo
-        .update(&skill_id, None, None, None, Some("marketplace"))
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to set marketplace visibility: {}", e))
-        })?;
-
-    // 设置 marketplace_status 为 listed
-    skill_repo
-        .update_marketplace_status(&skill_id, Some("listed"))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("Failed to set marketplace status: {}", e)))?;
-
-    // 清除 admin_unpublished 标记
-    skill_repo
-        .set_admin_unpublished(&skill_id, false)
-        .await
-        .map_err(|e| {
-            ApiError::BadRequest(format!("Failed to clear admin unpublished flag: {}", e))
-        })?;
-
-    state
+    // 上架已成功，审计失败只告警。
+    if let Err(e) = state
         .audit_repo
         .create(crate::db::repositories::audit::NewAuditLog {
             agent_id: Some(agent_context.subject),
@@ -518,7 +505,13 @@ pub async fn admin_publish_skill_handler(
             }),
         })
         .await
-        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    {
+        tracing::warn!(
+            "Failed to write admin publish audit log for {}: {}",
+            skill_id,
+            e
+        );
+    }
 
     Ok((
         StatusCode::OK,
