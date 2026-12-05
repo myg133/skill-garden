@@ -865,10 +865,34 @@ impl McpServer {
                                 ("user".to_string(), author_identity_id, "private")
                             };
 
-                        let visibility = match args.get("visibility").and_then(|v| v.as_str()) {
+                        let visibility_arg = args.get("visibility").and_then(|v| v.as_str());
+                        if let Some(v) = visibility_arg {
+                            if !matches!(
+                                v,
+                                "private"
+                                    | "group_visible"
+                                    | "org_visible"
+                                    | "tenant_visible"
+                                    | "marketplace"
+                                    | "shared"
+                            ) {
+                                return serde_json::to_value(&Self::json_error(format!(
+                                    "Invalid visibility '{}'; expected private, group_visible, org_visible, tenant_visible, marketplace, or shared",
+                                    v
+                                )))
+                                .unwrap_or_default();
+                            }
+                        }
+                        let visibility = match visibility_arg {
                             Some("private") => crate::models::skill_policy::Visibility::Private,
+                            Some("group_visible") => {
+                                crate::models::skill_policy::Visibility::GroupVisible
+                            }
                             Some("org_visible") => {
                                 crate::models::skill_policy::Visibility::OrgVisible
+                            }
+                            Some("tenant_visible") => {
+                                crate::models::skill_policy::Visibility::TenantVisible
                             }
                             Some("marketplace") => {
                                 crate::models::skill_policy::Visibility::Marketplace

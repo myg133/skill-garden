@@ -195,29 +195,105 @@ impl ApiClient {
 
     // ============ 下载 ============
 
-    /// 下载 tarball 到指定目录
-    pub async fn download_tarball(&self, url: &str, dest_dir: &str) -> Result<()> {
+    /// Download and atomically install a skill tarball.
+    pub async fn download_tarball(
+        &self,
+        url: &str,
+        dest_dir: &str,
+        skill_name: &str,
+        version: &str,
+    ) -> Result<()> {
+        let dest = std::path::PathBuf::from(dest_dir);
+        let marker = dest.join(".skillgarden-install.json");
+        if marker.exists() {
+            if let Ok(text) = std::fs::read_to_string(&marker) {
+                if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                    if value.get("name").and_then(Value::as_str) == Some(skill_name)
+                        && value.get("version").and_then(Value::as_str) == Some(version)
+                    {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        if dest.exists() {
+            anyhow::bail!(
+                "安装目录已存在且不是同一版本: {}。请换一个 --dir 或先删除该目录",
+                dest.display()
+            );
+        }
+
         let resp = self
             .http
             .get(url)
             .send()
             .await
             .with_context(|| format!("下载失败: {}", url))?;
-
         if !resp.status().is_success() {
             anyhow::bail!("下载失败: HTTP {}", resp.status().as_u16());
         }
-
         let bytes = resp.bytes().await.context("读取响应体失败")?;
+        if bytes.len() > 200 * 1024 * 1024 {
+            anyhow::bail!("下载包过大: {} bytes", bytes.len());
+        }
 
-        std::fs::create_dir_all(dest_dir).with_context(|| format!("无法创建目录: {}", dest_dir))?;
+        let parent = dest.parent().unwrap_or_else(|| std::path::Path::new("."));
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("无法创建目录: {}", parent.display()))?;
+        let temp = parent.join(format!(".skillgarden-tmp-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&temp)
+            .with_context(|| format!("无法创建临时目录: {}", temp.display()))?;
 
-        let cursor = std::io::Cursor::new(bytes);
-        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(cursor));
-        archive.unpack(dest_dir).context("解压 tarball 失败")?;
+        let result = (|| -> Result<()> {
+            let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(std::io::Cursor::new(bytes)));
+            let mut files = 0usize;
+            let mut total = 0u64;
+            for entry in archive.entries().context("读取 tarball 失败")? {
+                let mut entry = entry.context("读取 tarball 条目失败")?;
+                let path = entry.path().context("读取条目路径失败")?.into_owned();
+                if path.is_absolute()
+                    || path.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_)))
+                {
+                    anyhow::bail!("tarball 包含非法路径: {}", path.display());
+                }
+                let kind = entry.header().entry_type();
+                if kind.is_pax_global_extensions() || kind.is_pax_local_extensions() {
+                    continue;
+                }
+                if kind.is_symlink() || kind.is_hard_link() || !(kind.is_file() || kind.is_dir()) {
+                    anyhow::bail!("tarball 包含不支持的条目: {}", path.display());
+                }
+                files += 1;
+                total = total.saturating_add(entry.size());
+                if files > 10_000 || total > 200 * 1024 * 1024 {
+                    anyhow::bail!("tarball 超出安装限制");
+                }
+                if !entry.unpack_in(&temp).context("解压 tarball 条目失败")? {
+                    anyhow::bail!("tarball 条目越界: {}", path.display());
+                }
+            }
+            if !temp.join("SKILL.md").is_file() {
+                anyhow::bail!("tarball 缺少 SKILL.md");
+            }
+            std::fs::write(
+                temp.join(".skillgarden-install.json"),
+                serde_json::json!({"name": skill_name, "version": version}).to_string(),
+            )
+            .context("写入安装标记失败")?;
+            Ok(())
+        })();
 
+        if let Err(e) = result {
+            let _ = std::fs::remove_dir_all(&temp);
+            return Err(e);
+        }
+        if let Err(e) = std::fs::rename(&temp, &dest) {
+            let _ = std::fs::remove_dir_all(&temp);
+            return Err(e).context("安装目录重命名失败");
+        }
         Ok(())
     }
+
 }
 
 // ============ JSON-RPC 响应格式 ============

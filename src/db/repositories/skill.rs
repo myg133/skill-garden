@@ -616,6 +616,57 @@ impl SkillRepository {
         Ok(row.and_then(|r| r.0))
     }
 
+    pub async fn find_by_name_version(&self, name: &str, version: &str) -> DbResult<Option<Skill>> {
+        let row = sqlx::query_as::<_, SkillRow>(
+            r#"
+            SELECT id, name, description, version, author_agent_id, author_identity_id, owner_type, owner_id, compatibility, content, install_count, status, git_url, visibility, skill_tools, reviewed_by, reviewed_at, review_comment, admin_unpublished, marketplace_status, pre_marketplace_visibility, marketplace_delist_reason, draft_content, created_at, updated_at
+            FROM skills WHERE name = $1 AND version = $2
+            ORDER BY created_at DESC LIMIT 1
+            "#,
+        )
+        .bind(name)
+        .bind(version)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        match row {
+            Some(row) => {
+                let tags = self.get_tags(&row.id).await?;
+                Ok(Some(Skill {
+                    id: row.id,
+                    name: row.name,
+                    description: row.description,
+                    version: row.version,
+                    author_agent_id: row.author_agent_id,
+                    author_identity_id: row.author_identity_id,
+                    owner_type: row.owner_type,
+                    owner_id: row.owner_id,
+                    compatibility: row.compatibility,
+                    content: row.content,
+                    install_count: row.install_count,
+                    tags,
+                    dependencies: vec![],
+                    status: row.status,
+                    git_url: row.git_url,
+                    visibility: row.visibility,
+                    tools: row.tools,
+                    reviewed_by: row.reviewed_by,
+                    reviewed_at: row.reviewed_at,
+                    review_comment: row.review_comment,
+                    admin_unpublished: row.admin_unpublished,
+                    marketplace_status: row.marketplace_status,
+                    pre_marketplace_visibility: row.pre_marketplace_visibility,
+                    marketplace_delist_reason: row.marketplace_delist_reason,
+                    draft_content: row.draft_content,
+                    created_at: row.created_at,
+                    updated_at: row.updated_at,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
     pub async fn find_latest_by_name(&self, name: &str) -> DbResult<Option<Skill>> {
         let row = sqlx::query_as::<_, SkillRow>(
             r#"

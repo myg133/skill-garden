@@ -149,7 +149,12 @@ pub async fn install(
     pb.enable_steady_tick(std::time::Duration::from_millis(80));
 
     client
-        .download_tarball(download_url, &dest_dir.to_string_lossy())
+        .download_tarball(
+            download_url,
+            &dest_dir.to_string_lossy(),
+            &install_result.name,
+            &install_result.version,
+        )
         .await?;
 
     pb.finish_with_message("下载完成");

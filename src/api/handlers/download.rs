@@ -42,6 +42,30 @@ pub async fn download_skill_handler(
 
     let filename = format!("{}-{}.tar.gz", name, version);
 
+    let skill = state
+        .skill_repo
+        .find_by_name_version(&name, &version)
+        .await
+        .map_err(|e| ApiError::InternalError(format!("Failed to load skill package: {}", e)))?
+        .ok_or_else(|| ApiError::NotFound(format!("Skill '{}' version {} not found", name, version)))?;
+
+    // API-created skills may have no local Git repository yet; materialize SKILL.md
+    // before generating the archive so install is not a 500.
+    let repo_dir = state.skill_git.repo_path(&skill.name);
+    if !repo_dir.join(".git").exists() {
+        state
+            .skill_git
+            .ensure_repo_with_content(&skill.name, &skill.content)
+            .map_err(|e| ApiError::Conflict(format!("Skill package is not available: {}", e)))?;
+    }
+    let tag_name = format!("v{}", version);
+    if state.skill_git.tag_commit(&repo_dir, &tag_name).is_none() {
+        state
+            .skill_git
+            .git_tag_approved(&repo_dir, &tag_name, &format!("Release {} {}", name, version))
+            .map_err(|e| ApiError::Conflict(format!("Skill release cannot be tagged: {}", e)))?;
+    }
+
     // 3. 优先使用预生成的 release tarball（审核通过后 git archive 生成）
     let release_tarball_path = state
         .skill_git
@@ -101,9 +125,9 @@ pub async fn download_skill_handler(
                 version,
                 e
             );
-            return Err(ApiError::InternalError(format!(
-                "Failed to generate release tarball: {}",
-                e
+            return Err(ApiError::Conflict(format!(
+                "Release tarball is not available for skill '{}' version {}: {}",
+                name, version, e
             )));
         }
     }

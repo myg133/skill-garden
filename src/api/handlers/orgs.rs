@@ -450,14 +450,21 @@ pub async fn create_org_skill_handler(
         }
     }
 
-    let visibility = body.visibility.as_ref().map(|v| match v.as_str() {
-        "private" => crate::models::skill_policy::Visibility::Private,
-        "group_visible" => crate::models::skill_policy::Visibility::GroupVisible,
-        "org_visible" => crate::models::skill_policy::Visibility::OrgVisible,
-        "tenant_visible" => crate::models::skill_policy::Visibility::TenantVisible,
-        "marketplace" => crate::models::skill_policy::Visibility::Marketplace,
-        _ => crate::models::skill_policy::Visibility::OrgVisible,
-    });
+    let visibility = match body.visibility.as_deref() {
+        Some("private") => Some(crate::models::skill_policy::Visibility::Private),
+        Some("group_visible") => Some(crate::models::skill_policy::Visibility::GroupVisible),
+        Some("org_visible") => Some(crate::models::skill_policy::Visibility::OrgVisible),
+        Some("tenant_visible") => Some(crate::models::skill_policy::Visibility::TenantVisible),
+        Some("marketplace") => Some(crate::models::skill_policy::Visibility::Marketplace),
+        Some("shared") => Some(crate::models::skill_policy::Visibility::Shared),
+        Some(other) => {
+            return Err(ApiError::BadRequest(format!(
+                "Invalid visibility '{}'; expected private, group_visible, org_visible, tenant_visible, marketplace, or shared",
+                other
+            )))
+        }
+        None => Some(crate::models::skill_policy::Visibility::OrgVisible),
+    };
 
     let tenant_id = org
         .tenant_id

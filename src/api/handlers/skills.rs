@@ -237,7 +237,13 @@ pub async fn create_skill_handler(
         Some("tenant_visible") => crate::models::skill_policy::Visibility::TenantVisible,
         Some("marketplace") => crate::models::skill_policy::Visibility::Marketplace,
         Some("shared") => crate::models::skill_policy::Visibility::Shared,
-        _ => default_visibility,
+        Some(other) => {
+            return Err(ApiError::BadRequest(format!(
+                "Invalid visibility '{}'; expected private, group_visible, org_visible, tenant_visible, marketplace, or shared",
+                other
+            )))
+        }
+        None => default_visibility,
     };
 
     let tenant_id = resolve_skill_tenant(&state, identity_id, &owner_type, owner_id).await?;
