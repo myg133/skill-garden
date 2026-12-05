@@ -330,6 +330,8 @@ pub struct MyPermissionsResponse {
     pub group_roles: Vec<GroupRoleInfo>,
     /// 当前用户所有可用的 permission_code 列表
     pub permissions: Vec<String>,
+    /// permission_code -> scope_restriction（own/global/...）
+    pub permission_scopes: std::collections::HashMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]

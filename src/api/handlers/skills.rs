@@ -159,14 +159,18 @@ pub async fn get_skill_handler(
         .await
         .map_err(|e| ApiError::NotFound(format!("Skill {} not found: {}", skill_id, e)))?;
 
-    // RBAC 权限校验：需要 Read 权限
-    check_skill_perm(
+    // RBAC 权限校验：隐藏 Skill 统一按不存在处理，避免存在性侧信道。
+    if check_skill_perm(
         &state,
         identity_id,
         &skill,
         crate::services::SkillAction::Read,
     )
-    .await?;
+    .await
+    .is_err()
+    {
+        return Err(ApiError::NotFound(format!("Skill {} not found", skill_id)));
+    }
 
     let stats = state.evaluator.get_stats(&skill_id).await.ok();
 
@@ -471,13 +475,17 @@ pub async fn get_skill_stats_handler(
         .get_skill(&skill_id)
         .await
         .map_err(|_| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
-    check_skill_perm(
+    if check_skill_perm(
         &state,
         identity_id,
         &skill,
         crate::services::SkillAction::Read,
     )
-    .await?;
+    .await
+    .is_err()
+    {
+        return Err(ApiError::NotFound(format!("Skill {} not found", skill_id)));
+    }
 
     // 获取统计；如果没有评价数据则返回默认值
     let stats = state
@@ -513,13 +521,17 @@ pub async fn list_skill_files_handler(
         .await
         .map_err(|e| ApiError::NotFound(format!("Skill {} not found: {}", skill_id, e)))?;
 
-    check_skill_perm(
+    if check_skill_perm(
         &state,
         identity_id,
         &skill,
         crate::services::SkillAction::Read,
     )
-    .await?;
+    .await
+    .is_err()
+    {
+        return Err(ApiError::NotFound(format!("Skill {} not found", skill_id)));
+    }
 
     let files = state
         .skill_git
@@ -542,13 +554,17 @@ pub async fn get_skill_file_handler(
         .await
         .map_err(|e| ApiError::NotFound(format!("Skill {} not found: {}", skill_id, e)))?;
 
-    check_skill_perm(
+    if check_skill_perm(
         &state,
         identity_id,
         &skill,
         crate::services::SkillAction::Read,
     )
-    .await?;
+    .await
+    .is_err()
+    {
+        return Err(ApiError::NotFound(format!("Skill {} not found", skill_id)));
+    }
 
     let raw = state
         .skill_git

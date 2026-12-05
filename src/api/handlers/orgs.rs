@@ -194,7 +194,7 @@ pub async fn update_org_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
     Path(org_id): Path<Uuid>,
-    Json(body): Json<crate::api::models::UpdateOrgBody>,
+    body: Result<Json<crate::api::models::UpdateOrgBody>, axum::extract::rejection::JsonRejection>,
 ) -> Result<impl IntoResponse, ApiError> {
     require_org_member(
         &state,
@@ -203,6 +203,7 @@ pub async fn update_org_handler(
         Some(crate::models::org_membership::OrgRole::Admin),
     )
     .await?;
+    let Json(body) = body.map_err(|e| ApiError::BadRequest(e.body_text()))?;
 
     let org = state
         .organization
@@ -407,7 +408,10 @@ pub async fn create_org_skill_handler(
     State(state): State<ApiState>,
     Path(slug): Path<String>,
     agent_context: AgentContext,
-    Json(body): Json<crate::api::models::CreateOrgSkillBody>,
+    body: Result<
+        Json<crate::api::models::CreateOrgSkillBody>,
+        axum::extract::rejection::JsonRejection,
+    >,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
     let AgentContext { subject, .. } = agent_context;
@@ -431,6 +435,7 @@ pub async fn create_org_skill_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::Forbidden("Not a member of this organization".to_string()))?;
+    let Json(body) = body.map_err(|e| ApiError::BadRequest(e.body_text()))?;
 
     let owner_type = body
         .owner_type

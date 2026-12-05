@@ -61,7 +61,10 @@ pub async fn list_tenants_handler(
 pub async fn create_tenant_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
-    Json(body): Json<crate::api::models::CreateTenantBody>,
+    body: Result<
+        Json<crate::api::models::CreateTenantBody>,
+        axum::extract::rejection::JsonRejection,
+    >,
 ) -> Result<impl IntoResponse, ApiError> {
     let identity_id = require_admin(&state, &agent_context).await?;
     let is_super = state
@@ -74,6 +77,7 @@ pub async fn create_tenant_handler(
             "Super admin access required".to_string(),
         ));
     }
+    let Json(body) = body.map_err(|e| ApiError::BadRequest(e.body_text()))?;
 
     // 检查 License 租户配额（仅当配置了 License 文件时生效）
     let license = LicenseService::new();

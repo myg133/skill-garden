@@ -128,13 +128,20 @@ pub(crate) async fn require_skill_read_by_name(
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_name)))?;
-    check_skill_perm_db(
+    if check_skill_perm_db(
         state,
         Some(identity_id),
         &skill,
         crate::services::SkillAction::Read,
     )
-    .await?;
+    .await
+    .is_err()
+    {
+        return Err(ApiError::NotFound(format!(
+            "Skill {} not found",
+            skill_name
+        )));
+    }
     Ok(skill)
 }
 

@@ -1033,13 +1033,24 @@ impl PermissionService {
         &self,
         ctx: &PermissionContext,
     ) -> Result<Vec<String>, AppError> {
-        let mut codes = std::collections::HashSet::new();
+        Ok(self
+            .collect_permission_scopes(ctx)
+            .await?
+            .into_keys()
+            .collect())
+    }
 
-        // super_admin 拥有所有权限
+    /// 返回 permission_code -> scope_restriction（own/global/...）。
+    pub async fn collect_permission_scopes(
+        &self,
+        ctx: &PermissionContext,
+    ) -> Result<std::collections::HashMap<String, String>, AppError> {
+        let mut codes = std::collections::HashMap::new();
+
         if ctx.system_roles.contains("super_admin") {
-            codes.insert("*".to_string());
-            codes.insert("system:admin:access".to_string());
-            return Ok(codes.into_iter().collect());
+            codes.insert("*".to_string(), "global".to_string());
+            codes.insert("system:admin:access".to_string(), "global".to_string());
+            return Ok(codes);
         }
 
         // 收集所有 (role_level, role_name) 对
@@ -1067,11 +1078,11 @@ impl PermissionService {
                 .await
                 .map_err(|e| AppError::InternalError(e.to_string()))?;
             for perm in &perms {
-                codes.insert(perm.permission_code.clone());
+                codes.insert(perm.permission_code.clone(), perm.scope_restriction.clone());
             }
         }
 
-        Ok(codes.into_iter().collect())
+        Ok(codes)
     }
 }
 

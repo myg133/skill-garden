@@ -590,11 +590,12 @@ pub async fn get_my_permissions_handler(
         })
         .collect();
 
-    let permissions = state
+    let permission_scopes = state
         .permission
-        .collect_all_permissions(&perm_ctx)
+        .collect_permission_scopes(&perm_ctx)
         .await
         .unwrap_or_default();
+    let permissions: Vec<String> = permission_scopes.keys().cloned().collect();
 
     Ok((
         StatusCode::OK,
@@ -604,6 +605,7 @@ pub async fn get_my_permissions_handler(
             org_roles,
             group_roles,
             permissions,
+            permission_scopes,
         }),
     ))
 }
