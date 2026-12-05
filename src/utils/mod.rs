@@ -2,6 +2,7 @@
 
 pub mod cli_token;
 pub mod rate_limiter;
+pub mod secrets;
 pub mod weight;
 
 pub use rate_limiter::*;

@@ -28,6 +28,15 @@
   let selectedAdminUserId = '';
   let newUserForm = { username: '', name: '', email: '', password: '' };
 
+  let idpConfigs = [];
+  let scim = { enabled: false, has_token: false, token_prefix: null };
+  let savingIdp = '';
+  let scimBusy = false;
+  let newScimToken = '';
+  let oidcForm = { enabled: false, issuer: '', authorization_endpoint: '', token_endpoint: '', userinfo_endpoint: '', client_id: '', client_secret: '', redirect_uri: '' };
+  let oauth2Form = { enabled: false, issuer: '', authorization_endpoint: '', token_endpoint: '', userinfo_endpoint: '', client_id: '', client_secret: '', redirect_uri: '' };
+  let samlForm = { enabled: false, idp_entity_id: '', idp_sso_url: '', idp_cert: '', sp_entity_id: '', idp_certificate_configured: false };
+
   // Quick actions for tenant_admin
   $: currentRole = $permissionStore.tenantRoles.some(t => t.role === ROLE_TENANT_ADMIN) ? ROLE_TENANT_ADMIN : null;
   $: quickActions = currentRole ? getQuickActionsForRole(currentRole) : [];
@@ -56,6 +65,14 @@
       // 加载租户管理员
       const rolesRes = await api.listTenantRoleAssignments({ tenant_id: tenantId });
       admins = rolesRes.data || [];
+
+      const [idpRes, scimRes] = await Promise.all([
+        api.listIdpConfigs(tenantId),
+        api.getScimConfig(tenantId)
+      ]);
+      idpConfigs = idpRes.data || [];
+      scim = scimRes.data || scimRes || { enabled: false, has_token: false, token_prefix: null };
+      hydrateIdpForms();
     } catch (e) {
       error = e.message || 'Failed to load tenant details';
       addToast(error, 'error');
@@ -147,6 +164,144 @@
       addToast(e.message || 'Failed to add administrator', 'error');
     } finally {
       addingAdmin = false;
+    }
+  }
+
+  function hydrateIdpForms() {
+    const byProvider = Object.fromEntries(idpConfigs.map((row) => [row.provider, row]));
+    const oidc = byProvider.oidc;
+    if (oidc) {
+      const c = oidc.config || {};
+      oidcForm = {
+        enabled: !!oidc.enabled,
+        issuer: c.issuer || '',
+        authorization_endpoint: c.authorization_endpoint || '',
+        token_endpoint: c.token_endpoint || '',
+        userinfo_endpoint: c.userinfo_endpoint || '',
+        client_id: c.client_id || '',
+        client_secret: '',
+        redirect_uri: c.redirect_uri || ''
+      };
+    }
+    const oauth2 = byProvider.oauth2;
+    if (oauth2) {
+      const c = oauth2.config || {};
+      oauth2Form = {
+        enabled: !!oauth2.enabled,
+        issuer: c.issuer || '',
+        authorization_endpoint: c.authorization_endpoint || '',
+        token_endpoint: c.token_endpoint || '',
+        userinfo_endpoint: c.userinfo_endpoint || '',
+        client_id: c.client_id || '',
+        client_secret: '',
+        redirect_uri: c.redirect_uri || ''
+      };
+    }
+    const saml = byProvider.saml;
+    if (saml) {
+      const c = saml.config || {};
+      samlForm = {
+        enabled: !!saml.enabled,
+        idp_entity_id: c.idp_entity_id || '',
+        idp_sso_url: c.idp_sso_url || '',
+        idp_cert: '',
+        sp_entity_id: c.sp_entity_id || '',
+        idp_certificate_configured: !!c.idp_cert
+      };
+    }
+  }
+
+  function oidcPayload(form) {
+    return {
+      enabled: form.enabled,
+      config: {
+        issuer: form.issuer || undefined,
+        authorization_endpoint: form.authorization_endpoint || undefined,
+        token_endpoint: form.token_endpoint || undefined,
+        userinfo_endpoint: form.userinfo_endpoint || undefined,
+        client_id: form.client_id || undefined,
+        redirect_uri: form.redirect_uri || undefined
+      },
+      client_secret: form.client_secret || undefined
+    };
+  }
+
+  async function saveOidc(provider) {
+    if (!tenant) return;
+    const form = provider === 'oidc' ? oidcForm : oauth2Form;
+    savingIdp = provider;
+    try {
+      await api.saveIdpConfig(tenant.id, provider, oidcPayload(form));
+      addToast(`${provider.toUpperCase()} configuration saved`, 'success');
+      form.client_secret = '';
+      await refreshIdp();
+    } catch (e) {
+      addToast(e.message || 'Failed to save SSO configuration', 'error');
+    } finally {
+      savingIdp = '';
+    }
+  }
+
+  async function saveSaml() {
+    if (!tenant) return;
+    savingIdp = 'saml';
+    try {
+      await api.saveIdpConfig(tenant.id, 'saml', {
+        enabled: samlForm.enabled,
+        config: {
+          idp_entity_id: samlForm.idp_entity_id || undefined,
+          idp_sso_url: samlForm.idp_sso_url || undefined,
+          idp_cert: samlForm.idp_cert || undefined,
+          sp_entity_id: samlForm.sp_entity_id || undefined
+        }
+      });
+      addToast('SAML configuration saved', 'success');
+      samlForm.idp_cert = '';
+      await refreshIdp();
+    } catch (e) {
+      addToast(e.message || 'Failed to save SAML configuration', 'error');
+    } finally {
+      savingIdp = '';
+    }
+  }
+
+  async function refreshIdp() {
+    if (!tenant) return;
+    const [idpRes, scimRes] = await Promise.all([
+      api.listIdpConfigs(tenant.id),
+      api.getScimConfig(tenant.id)
+    ]);
+    idpConfigs = idpRes.data || [];
+    scim = scimRes.data || scimRes || scim;
+    hydrateIdpForms();
+  }
+
+  async function toggleScim() {
+    if (!tenant) return;
+    scimBusy = true;
+    try {
+      const res = await api.setScimEnabled(tenant.id, !scim.enabled);
+      scim = res.data || res;
+      addToast(scim.enabled ? 'SCIM enabled' : 'SCIM disabled', 'success');
+    } catch (e) {
+      addToast(e.message || 'Failed to update SCIM', 'error');
+    } finally {
+      scimBusy = false;
+    }
+  }
+
+  async function rotateScimToken() {
+    if (!tenant || !confirm('Rotate the SCIM token? Existing tokens stop working immediately.')) return;
+    scimBusy = true;
+    try {
+      const res = await api.rotateScimToken(tenant.id);
+      newScimToken = res.token;
+      await refreshIdp();
+      addToast('SCIM token generated', 'success');
+    } catch (e) {
+      addToast(e.message || 'Failed to rotate SCIM token', 'error');
+    } finally {
+      scimBusy = false;
     }
   }
 
@@ -369,6 +524,113 @@
             {/each}
           </div>
         {/if}
+      </div>
+    </div>
+
+    <div class="mt-8 bg-white rounded-xl border border-gray-200 p-6 shadow-card">
+      <div class="flex items-center justify-between mb-5">
+        <div>
+          <h2 class="text-lg font-bold text-gray-800">Single Sign-On &amp; SCIM</h2>
+          <p class="text-sm text-gray-500 mt-1">Tenant-scoped identity provider configuration and user provisioning.</p>
+        </div>
+        <div class="flex gap-2 text-xs">
+          <span class="px-2 py-1 rounded bg-emerald-50 text-emerald-600">OIDC</span>
+          <span class="px-2 py-1 rounded bg-emerald-50 text-emerald-600">OAuth2</span>
+          <span class="px-2 py-1 rounded bg-emerald-50 text-emerald-600">SAML</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {#each [{ key: 'oidc', title: 'OpenID Connect', form: oidcForm }, { key: 'oauth2', title: 'Generic OAuth2', form: oauth2Form }] as provider (provider.key)}
+          <div class="border border-gray-200 rounded-xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-gray-700">{provider.title}</h3>
+              <label class="flex items-center gap-2 text-xs font-medium text-gray-500">
+                <input type="checkbox" bind:checked={provider.form.enabled} class="rounded border-gray-300" />
+                Enabled
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">Issuer
+                <input bind:value={provider.form.issuer} placeholder="https://idp.example.com" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">Authorization endpoint
+                <input bind:value={provider.form.authorization_endpoint} placeholder="Optional with discovery" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">Token endpoint
+                <input bind:value={provider.form.token_endpoint} placeholder="Optional with discovery" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">UserInfo endpoint
+                <input bind:value={provider.form.userinfo_endpoint} placeholder="Optional; ID token is verified otherwise" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">Client ID
+                <input bind:value={provider.form.client_id} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">Client secret
+                <input type="password" bind:value={provider.form.client_secret} placeholder="Leave blank to keep existing" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">Callback URL
+                <input bind:value={provider.form.redirect_uri} placeholder={`${window.location.origin}/api/v1/auth/sso/${provider.key}/callback`} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+            </div>
+            <div class="flex justify-end mt-3">
+              <button on:click={() => saveOidc(provider.key)} disabled={savingIdp === provider.key} class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50">
+                {savingIdp === provider.key ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </div>
+        {/each}
+
+        <div class="border border-gray-200 rounded-xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-gray-700">SAML 2.0</h3>
+            <label class="flex items-center gap-2 text-xs font-medium text-gray-500">
+              <input type="checkbox" bind:checked={samlForm.enabled} class="rounded border-gray-300" />
+              Enabled
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="text-xs font-semibold text-gray-600">IdP entity ID
+              <input bind:value={samlForm.idp_entity_id} placeholder="https://idp.example.com/metadata" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+            </label>
+            <label class="text-xs font-semibold text-gray-600">IdP SSO URL
+              <input bind:value={samlForm.idp_sso_url} placeholder="https://idp.example.com/sso" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+            </label>
+            <label class="text-xs font-semibold text-gray-600 sm:col-span-2">SP entity ID
+              <input bind:value={samlForm.sp_entity_id} placeholder="Leave blank to use metadata URL" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+            </label>
+            <label class="text-xs font-semibold text-gray-600 sm:col-span-2">IdP signing certificate (PEM)
+              <textarea bind:value={samlForm.idp_cert} rows="3" placeholder={samlForm.idp_certificate_configured ? 'Certificate configured; leave blank to keep' : '-----BEGIN CERTIFICATE-----'} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-xs font-mono bg-white"></textarea>
+            </label>
+          </div>
+          <div class="flex items-center justify-between mt-3">
+            <a href={`/api/v1/auth/sso/saml/${tenant.slug}/metadata`} target="_blank" rel="noreferrer" class="text-xs font-semibold text-blue-600 hover:underline">SP metadata</a>
+            <button on:click={saveSaml} disabled={savingIdp === 'saml'} class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50">
+              {savingIdp === 'saml' ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+
+        <div class="border border-gray-200 rounded-xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-gray-700">SCIM 2.0 provisioning</h3>
+            <button on:click={toggleScim} disabled={scimBusy} class="px-3 py-1.5 text-xs font-semibold rounded-lg {scim.enabled ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'} disabled:opacity-50">
+              {scim.enabled ? 'Disable' : 'Enable'}
+            </button>
+          </div>
+          <p class="text-xs text-gray-500 mb-3">Base URL</p>
+          <code class="block text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mb-3 break-all">{window.location.origin}/scim/v2/{tenant.slug}</code>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-gray-500">Token: {scim.has_token ? scim.token_prefix + '…' : 'not generated'}</span>
+            <button on:click={rotateScimToken} disabled={scimBusy} class="font-semibold text-blue-600 hover:underline disabled:opacity-50">Rotate token</button>
+          </div>
+          {#if newScimToken}
+            <div class="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <p class="text-xs font-semibold text-amber-700 mb-1">Copy this token now; it is shown once.</p>
+              <code class="block text-xs font-mono break-all">{newScimToken}</code>
+            </div>
+          {/if}
+        </div>
       </div>
     </div>
   {/if}

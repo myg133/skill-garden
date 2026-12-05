@@ -117,6 +117,16 @@ pub fn create_api_router(state: ApiState) -> Router<ApiState> {
         .route("/api/v1/evaluations", post(create_evaluation_handler))
         .route("/api/v1/auth/agent/register", post(register_agent_handler))
         .route("/api/v1/auth/agent/token", post(get_token_handler))
+        // Tenant SSO entry points
+        .route("/api/v1/auth/sso/providers", get(list_providers))
+        .route("/api/v1/auth/sso/:provider/start", get(oidc_start))
+        .route("/api/v1/auth/sso/:provider/callback", get(oidc_callback))
+        .route(
+            "/api/v1/auth/sso/saml/:tenant_slug/metadata",
+            get(saml_metadata),
+        )
+        .route("/api/v1/auth/sso/saml/:tenant_slug/start", get(saml_start))
+        .route("/api/v1/auth/sso/saml/:tenant_slug/acs", post(saml_acs))
         .route("/api/v1/auth/login", post(user_login_handler))
         .route("/api/v1/auth/register", post(user_register_handler))
         .route(
@@ -439,6 +449,40 @@ pub fn create_api_router(state: ApiState) -> Router<ApiState> {
         .route(
             "/api/v1/admin/tenants/:id/default",
             post(set_default_tenant_handler),
+        )
+        // SCIM 2.0 (Bearer token scoped to a tenant)
+        .route(
+            "/scim/v2/:tenant_slug/ServiceProviderConfig",
+            get(service_provider_config),
+        )
+        .route("/scim/v2/:tenant_slug/ResourceTypes", get(resource_types))
+        .route("/scim/v2/:tenant_slug/Users", get(list_users))
+        .route("/scim/v2/:tenant_slug/Users", post(create_user))
+        .route("/scim/v2/:tenant_slug/Users/:id", get(get_user))
+        .route("/scim/v2/:tenant_slug/Users/:id", put(replace_user))
+        .route("/scim/v2/:tenant_slug/Users/:id", patch(patch_user))
+        .route("/scim/v2/:tenant_slug/Users/:id", delete(delete_user))
+        .route("/scim/v2/:tenant_slug/Groups", get(list_groups))
+        .route("/scim/v2/:tenant_slug/Groups", post(create_group))
+        .route("/scim/v2/:tenant_slug/Groups/:id", get(get_group))
+        .route("/scim/v2/:tenant_slug/Groups/:id", put(replace_group))
+        .route("/scim/v2/:tenant_slug/Groups/:id", patch(patch_group))
+        .route("/scim/v2/:tenant_slug/Groups/:id", delete(delete_group))
+        // Tenant-scoped SSO / SCIM configuration
+        .route("/api/v1/tenants/:id/idp", get(list_idp_configs_handler))
+        .route(
+            "/api/v1/tenants/:id/idp/:provider",
+            put(save_idp_config_handler),
+        )
+        .route(
+            "/api/v1/tenants/:id/idp/:provider",
+            delete(delete_idp_config_handler),
+        )
+        .route("/api/v1/tenants/:id/scim", get(get_scim_config_handler))
+        .route("/api/v1/tenants/:id/scim", put(update_scim_config_handler))
+        .route(
+            "/api/v1/tenants/:id/scim/token",
+            post(rotate_scim_token_handler),
         )
         // Tenant creation request routes (self-service approval workflow)
         .route(

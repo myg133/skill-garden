@@ -14,11 +14,11 @@ use crate::services::admin::{
     RolePermissionService, RoleService, SystemRoleAssignmentService, TenantRoleAssignmentService,
     TenantService,
 };
-use crate::services::PermissionService;
 use crate::services::{
     EvaluatorService, GitProxyService, OrgToolService, OrganizationService, RegistryService,
     SandboxService, SearchService, SessionService, SkillGitService,
 };
+use crate::services::{IdentityProviderService, PermissionService};
 use crate::utils::RateLimiter;
 use crate::TenantConfig;
 
@@ -101,6 +101,7 @@ pub struct AppRouterState {
     pub role_permission: RolePermissionService,
     pub org_join_request: OrgJoinRequestService,
     pub permission: PermissionService,
+    pub idp: IdentityProviderService,
     pub login_rate_limiter: RateLimiter,
     /// 按 API Key 计数的每分钟限流器（MCP 与 REST 共享）
     pub api_key_rate_limiter: RateLimiter,

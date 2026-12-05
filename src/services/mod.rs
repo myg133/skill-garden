@@ -10,6 +10,7 @@ pub mod skill_dependency;
 pub mod storage;
 // v0.4 multi-tenant services
 pub mod git_proxy;
+pub mod idp;
 pub mod org_tool;
 pub mod organization;
 pub mod permission;
@@ -22,6 +23,7 @@ pub mod admin;
 
 pub use evaluator::*;
 pub use git_proxy::*;
+pub use idp::IdentityProviderService;
 pub use license::*;
 pub use org_tool::*;
 pub use organization::*;

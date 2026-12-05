@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from 'svelte';
   import { auth, selectedNav } from '../stores/auth.js';
   import { permissionStore } from '../stores/permission.js';
   import { api } from '../lib/api.js';
@@ -10,6 +11,59 @@
   let error = '';
   let loading = false;
   let showPassword = false;
+  let providers = [];
+  let ssoLoading = false;
+
+  const tenantSlug = new URLSearchParams(window.location.search).get('tenant') || 'default';
+
+  onMount(async () => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('token');
+    if (token) {
+      params.delete('token');
+      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
+      history.replaceState({}, '', clean);
+      await completeSsoLogin(token);
+      return;
+    }
+    try {
+      const res = await api.listSsoProviders(tenantSlug);
+      providers = res.providers || [];
+    } catch {
+      providers = [];
+    }
+  });
+
+  async function completeSsoLogin(token) {
+    ssoLoading = true;
+    error = '';
+    try {
+      auth.login(token, '', false);
+      const meRes = await api.getMe();
+      const user = meRes.user || meRes.data || meRes;
+      const is_admin_user = !!user.is_admin;
+      permissionStore.initFromLogin(user);
+      auth.login(token, user.username || user.name || '', is_admin_user);
+      await permissionStore.refresh();
+      $selectedNav = is_admin_user ? '/stats' : '/user';
+      navigate($selectedNav, { replace: true });
+    } catch (e) {
+      auth.logout();
+      error = e.message || 'SSO login failed';
+    } finally {
+      ssoLoading = false;
+    }
+  }
+
+  function startSso(provider) {
+    const redirectTo = `/login?tenant=${encodeURIComponent(tenantSlug)}`;
+    window.location.href = `/api/v1/auth/sso/${provider}/start?tenant=${encodeURIComponent(tenantSlug)}&redirect_to=${encodeURIComponent(redirectTo)}`;
+  }
+
+  function startSaml() {
+    const redirectTo = `/login?tenant=${encodeURIComponent(tenantSlug)}`;
+    window.location.href = `/api/v1/auth/sso/saml/${encodeURIComponent(tenantSlug)}/start?redirect_to=${encodeURIComponent(redirectTo)}`;
+  }
 
   async function handleLogin() {
     if (!username || !password) {
@@ -154,6 +208,24 @@
           {/if}
         </button>
       </form>
+
+      {#if providers.length > 0}
+        <div class="mt-6 pt-6 border-t border-surface-200">
+          <p class="text-center text-xs font-semibold text-surface-400 uppercase tracking-wider mb-3">Continue with SSO</p>
+          <div class="space-y-2">
+            {#each providers as provider (provider.provider)}
+              <button
+                type="button"
+                on:click={() => provider.provider === 'saml' ? startSaml() : startSso(provider.provider)}
+                disabled={ssoLoading}
+                class="w-full py-2.5 rounded-xl border border-surface-200 bg-white text-sm font-semibold text-surface-700 hover:bg-surface-50 transition-colors disabled:opacity-50"
+              >
+                {provider.display_name && provider.display_name !== provider.provider ? provider.display_name : (provider.provider === "saml" ? "SAML 2.0" : provider.provider.toUpperCase())}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
 
     <p class="text-center text-surface-500 text-sm mt-5 font-medium">

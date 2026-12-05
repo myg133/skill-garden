@@ -264,6 +264,7 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
     let skill_repo = SkillRepository::new(pool.clone());
     let version_repo = VersionRepository::new(pool.clone());
     let group_perm_override_repo = skillgarden::db::repositories::group_permission_override::GroupPermissionOverrideRepository::new(pool.clone());
+    let idp = skillgarden::services::IdentityProviderService::new(pool.clone());
     let login_rate_limiter =
         skillgarden::utils::RateLimiter::new(skillgarden::utils::RateLimitConfig {
             max_per_window: 5,
@@ -340,6 +341,7 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
         role_permission: state.role_permission.clone(),
         org_join_request: state.org_join_request.clone(),
         permission: state.permission.clone(),
+        idp,
         login_rate_limiter: login_rate_limiter.clone(),
         api_key_rate_limiter,
         group_perm_override_repo: group_perm_override_repo.clone(),

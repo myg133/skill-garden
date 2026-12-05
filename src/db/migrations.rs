@@ -222,6 +222,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "054_seed_default_tenant",
         include_str!("migrations/054_seed_default_tenant.sql"),
     ),
+    (
+        "055_tenant_idp_scim",
+        include_str!("migrations/055_tenant_idp_scim.sql"),
+    ),
+    (
+        "056_sso_auth_states",
+        include_str!("migrations/056_sso_auth_states.sql"),
+    ),
 ];
 
 /// Split SQL statements by semicolons, filtering out empty statements and comments.

@@ -235,6 +235,10 @@ export const api = {
     });
   },
 
+  listSsoProviders(tenant = 'default') {
+    return requestNoAuth(`/auth/sso/providers?tenant=${encodeURIComponent(tenant)}`);
+  },
+
   getMe() {
     return request('/users/me');
   },
@@ -319,6 +323,36 @@ export const api = {
 
   deleteTenant(id) {
     return request(`/admin/tenants/${id}`, { method: 'DELETE' });
+  },
+
+  listIdpConfigs(tenantId) {
+    return request(`/tenants/${tenantId}/idp`);
+  },
+
+  saveIdpConfig(tenantId, provider, data) {
+    return request(`/tenants/${tenantId}/idp/${provider}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  },
+
+  deleteIdpConfig(tenantId, provider) {
+    return request(`/tenants/${tenantId}/idp/${provider}`, { method: 'DELETE' });
+  },
+
+  getScimConfig(tenantId) {
+    return request(`/tenants/${tenantId}/scim`);
+  },
+
+  setScimEnabled(tenantId, enabled) {
+    return request(`/tenants/${tenantId}/scim`, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled })
+    });
+  },
+
+  rotateScimToken(tenantId) {
+    return request(`/tenants/${tenantId}/scim/token`, { method: 'POST' });
   },
 
   // Tenant Creation Requests (self-service workflow)
