@@ -243,6 +243,18 @@ fn parse_user(body: &Value) -> Result<(String, Option<String>, Option<String>, b
             body.pointer("/name/formatted")
                 .and_then(|v| v.as_str())
                 .map(str::to_string)
+        })
+        .or_else(|| {
+            let given = body
+                .pointer("/name/givenName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let family = body
+                .pointer("/name/familyName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let full = format!("{} {}", given, family).trim().to_string();
+            (!full.is_empty()).then_some(full)
         });
     let active = body.get("active").and_then(|v| v.as_bool()).unwrap_or(true);
     Ok((user_name, email, display, active))
@@ -357,7 +369,12 @@ pub async fn create_user(
         .and_then(|v| v.as_str())
         .map(str::to_string);
     if let Some(ref ext) = external_id {
-        if state.idp.mapping(tenant.id, "scim", "user", ext).await.is_some() {
+        if state
+            .idp
+            .mapping(tenant.id, "scim", "user", ext)
+            .await
+            .is_some()
+        {
             return scim_error(
                 StatusCode::CONFLICT,
                 "User already exists",
@@ -457,7 +474,11 @@ pub async fn get_user(
     let Ok(id) = Uuid::parse_str(&user_id) else {
         return scim_error(StatusCode::NOT_FOUND, "User not found", None);
     };
-    let Some(mapping) = state.idp.mapping_by_local(tenant.id, "scim", "user", id).await else {
+    let Some(mapping) = state
+        .idp
+        .mapping_by_local(tenant.id, "scim", "user", id)
+        .await
+    else {
         return scim_error(StatusCode::NOT_FOUND, "User not found", None);
     };
     match state.identity.get(id).await {
@@ -517,7 +538,10 @@ pub async fn replace_user(
                 .and_then(|v| v.as_str())
                 .map(str::to_string)
                 .unwrap_or_else(|| user_name.clone());
-            let _ = state.idp.upsert_mapping(tenant.id, "scim", "user", &ext, id).await;
+            let _ = state
+                .idp
+                .upsert_mapping(tenant.id, "scim", "user", &ext, id)
+                .await;
             scim_ok(user_json(
                 &tenant,
                 &identity,
@@ -542,7 +566,11 @@ pub async fn patch_user(
     let Ok(id) = Uuid::parse_str(&user_id) else {
         return scim_error(StatusCode::NOT_FOUND, "User not found", None);
     };
-    let Some(mapping) = state.idp.mapping_by_local(tenant.id, "scim", "user", id).await else {
+    let Some(mapping) = state
+        .idp
+        .mapping_by_local(tenant.id, "scim", "user", id)
+        .await
+    else {
         return scim_error(StatusCode::NOT_FOUND, "User not found", None);
     };
     let Ok(Some(current)) = state.identity.get(id).await else {
@@ -642,7 +670,11 @@ pub async fn delete_user(
     let Ok(id) = Uuid::parse_str(&user_id) else {
         return scim_error(StatusCode::NOT_FOUND, "User not found", None);
     };
-    let Some(mapping) = state.idp.mapping_by_local(tenant.id, "scim", "user", id).await else {
+    let Some(mapping) = state
+        .idp
+        .mapping_by_local(tenant.id, "scim", "user", id)
+        .await
+    else {
         return scim_error(StatusCode::NOT_FOUND, "User not found", None);
     };
     let _ = state
@@ -834,7 +866,12 @@ pub async fn create_group(
         .and_then(|v| v.as_str())
         .map(str::to_string);
     if let Some(ref ext) = external_id {
-        if state.idp.mapping(tenant.id, "scim", "group", ext).await.is_some() {
+        if state
+            .idp
+            .mapping(tenant.id, "scim", "group", ext)
+            .await
+            .is_some()
+        {
             return scim_error(
                 StatusCode::CONFLICT,
                 "Group already exists",
@@ -887,7 +924,11 @@ pub async fn get_group(
     let Ok(id) = Uuid::parse_str(&group_id) else {
         return scim_error(StatusCode::NOT_FOUND, "Group not found", None);
     };
-    let Some(mapping) = state.idp.mapping_by_local(tenant.id, "scim", "group", id).await else {
+    let Some(mapping) = state
+        .idp
+        .mapping_by_local(tenant.id, "scim", "group", id)
+        .await
+    else {
         return scim_error(StatusCode::NOT_FOUND, "Group not found", None);
     };
     match state.organization.get_org(id).await {
@@ -914,7 +955,11 @@ pub async fn replace_group(
     let Ok(id) = Uuid::parse_str(&group_id) else {
         return scim_error(StatusCode::NOT_FOUND, "Group not found", None);
     };
-    let Some(mapping) = state.idp.mapping_by_local(tenant.id, "scim", "group", id).await else {
+    let Some(mapping) = state
+        .idp
+        .mapping_by_local(tenant.id, "scim", "group", id)
+        .await
+    else {
         return scim_error(StatusCode::NOT_FOUND, "Group not found", None);
     };
     let Some(display_name) = body
@@ -968,7 +1013,11 @@ pub async fn patch_group(
     let Ok(id) = Uuid::parse_str(&group_id) else {
         return scim_error(StatusCode::NOT_FOUND, "Group not found", None);
     };
-    let Some(mapping) = state.idp.mapping_by_local(tenant.id, "scim", "group", id).await else {
+    let Some(mapping) = state
+        .idp
+        .mapping_by_local(tenant.id, "scim", "group", id)
+        .await
+    else {
         return scim_error(StatusCode::NOT_FOUND, "Group not found", None);
     };
     let Ok(mut org) = state.organization.get_org(id).await else {
@@ -1060,7 +1109,11 @@ pub async fn delete_group(
     let Ok(id) = Uuid::parse_str(&group_id) else {
         return scim_error(StatusCode::NOT_FOUND, "Group not found", None);
     };
-    let Some(mapping) = state.idp.mapping_by_local(tenant.id, "scim", "group", id).await else {
+    let Some(mapping) = state
+        .idp
+        .mapping_by_local(tenant.id, "scim", "group", id)
+        .await
+    else {
         return scim_error(StatusCode::NOT_FOUND, "Group not found", None);
     };
     let repo = OrgMembershipRepository::new(state.agent_repo.pool().clone());

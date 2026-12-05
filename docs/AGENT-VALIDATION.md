@@ -44,3 +44,33 @@ extraction → install count → MCP evaluation/stats → v2 publish/version loo
 - Unknown visibility values are rejected instead of silently becoming private.
 - Download errors are `404` for missing skills and `409` for unpackable
   packages.
+
+## Real IdP interoperability
+
+`tests/e2e/real-idp/` runs a standards-based OIDC provider with discovery,
+authorization-code + PKCE, token, userinfo, login and consent screens.
+
+```bash
+cd tests/e2e/real-idp
+npm install
+npm start
+```
+
+The browser flow was verified against a tenant configured with that issuer:
+login → provider login/consent → SkillGarden callback → `/user` with the
+provisioned `realuser` identity.
+
+SCIM was exercised with Azure AD-shaped `User` and `Group` payloads
+(`schemas`, `name.givenName/familyName`, `emails`, `active`, `members`),
+including PATCH deactivation and delete.
+
+## Full UI E2E
+
+```bash
+cd admin
+npm run test:e2e
+```
+
+Playwright (`msedge` channel) covers every admin route plus tenant,
+organization, group and skill detail routes, then a normal user route set.
+The run fails on page errors, console errors and HTTP 5xx responses.

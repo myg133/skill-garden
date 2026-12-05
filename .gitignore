@@ -65,3 +65,7 @@ secrets/
 **/*.rs.bk
 Cargo.lock
 
+
+# Playwright
+admin/test-results/
+admin/playwright-report/
