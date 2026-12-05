@@ -692,8 +692,8 @@ impl PermissionService {
             SkillAction::Approve | SkillAction::Reject => {
                 // 组织 Skill：不能审核自己的，需要组织内 Reviewer 及以上审核
                 if skill_owner_type == "organization" {
-                    if is_owner {
-                        return Err("不能审核自己的 Skill".to_string());
+                    if is_owner || skill_author_identity_id == Some(identity_id) {
+                        return Err("不能审核自己创建的 Skill".to_string());
                     }
                     if let Some(org_id) = skill_owner_id {
                         match self.get_org_role(identity_id, org_id).await {

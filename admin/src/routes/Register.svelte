@@ -26,19 +26,15 @@
       error = 'Password must be at least 6 characters';
       return;
     }
-    // SaaS mode: tenant name is required
-    if (!tenantName || tenantName.trim().length < 2) {
-      error = 'Tenant name is required (at least 2 characters)';
-      return;
-    }
-    if (tenantName.length > 50) {
-      error = 'Tenant name must not exceed 50 characters';
+    // Optional: leave blank to join the configured default tenant.
+    if (tenantName && (tenantName.trim().length < 2 || tenantName.length > 50)) {
+      error = 'Tenant name must be 2-50 characters or left blank';
       return;
     }
     loading = true;
     error = '';
     try {
-      await api.userRegister(username, password, displayName || undefined, email || undefined, tenantName.trim());
+      await api.userRegister(username, password, displayName || undefined, email || undefined, tenantName.trim() || undefined);
       navigate('/login', { replace: true });
     } catch (e) {
       error = e.message || $_('auth.registrationFailed');
@@ -89,7 +85,7 @@
         <!-- SaaS mode: tenant name field -->
         <div>
           <label for="reg-tenant-name" class="block text-xs font-semibold text-surface-600 uppercase tracking-wider mb-2">
-            {$_('auth.tenantName') || 'Tenant Name'} <span class="text-rose-500">*</span>
+            {$_('auth.tenantName') || 'Tenant Name'} <span class="text-surface-400 font-normal">(optional)</span>
           </label>
           <input
             id="reg-tenant-name"
@@ -98,7 +94,7 @@
             placeholder={$_('auth.tenantNamePlaceholder') || 'Your Organization Name'}
             class="w-full px-4 py-3 border border-surface-200 rounded-xl text-sm input-focus outline-none font-medium bg-surface-50/80 text-surface-800 placeholder:text-surface-500"
           />
-          <p class="text-xs text-surface-500 mt-1">2-50 characters, will be your workspace name</p>
+          <p class="text-xs text-surface-500 mt-1">Leave blank to join the default workspace; 2-50 characters to create your own.</p>
         </div>
 
         <div>

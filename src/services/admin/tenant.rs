@@ -48,6 +48,20 @@ impl TenantService {
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
 
+    pub async fn get_default(&self) -> Result<Option<Tenant>, AppError> {
+        self.repo
+            .find_default()
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
+
+    pub async fn set_default(&self, id: Uuid) -> Result<Tenant, AppError> {
+        self.repo
+            .set_default(id)
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
+
     /// 批量查询租户名称（避免 N+1）
     pub async fn get_names_by_ids(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, AppError> {
         self.repo

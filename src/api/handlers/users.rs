@@ -15,6 +15,33 @@ use crate::services::LicenseService;
 use crate::utils::slugify;
 use crate::TenantMode;
 
+async fn ensure_default_tenant_membership(state: &ApiState, identity_id: uuid::Uuid) {
+    let Ok(Some(tenant)) = state.tenant.get_default().await else {
+        return;
+    };
+    let Ok(roles) = state
+        .tenant_role_assignment
+        .find_by_identity(identity_id)
+        .await
+    else {
+        return;
+    };
+    if roles.is_empty() {
+        if let Err(e) = state
+            .tenant_role_assignment
+            .assign(identity_id, tenant.id, "member", None)
+            .await
+        {
+            tracing::warn!(
+                identity_id = %identity_id,
+                tenant_id = %tenant.id,
+                error = %e,
+                "Failed to bind user to default tenant"
+            );
+        }
+    }
+}
+
 pub async fn user_login_handler(
     State(state): State<ApiState>,
     Json(body): Json<crate::api::models::UserLoginBody>,
@@ -41,6 +68,8 @@ pub async fn user_login_handler(
             user.status
         )));
     }
+
+    ensure_default_tenant_membership(&state, user.id).await;
 
     // 获取用户所在组织
     let orgs = state
@@ -127,14 +156,15 @@ pub async fn user_register_handler(
         )));
     }
 
-    // SaaS 模式验证：必须有租户名称
+    // SaaS 模式验证：有租户名称则创建独立租户，否则进入默认租户。
     let is_saas = state.tenant_config.mode == TenantMode::Sas;
-    if is_saas {
-        let tenant_name = body.tenant_name.as_ref().ok_or_else(|| {
-            ApiError::BadRequest("Tenant name is required in SaaS mode".to_string())
-        })?;
+    let default_tenant = state
+        .tenant
+        .get_default()
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
-        // 验证租户名称长度：最小 2 字符，最大 50 字符
+    if let Some(tenant_name) = body.tenant_name.as_ref() {
         if tenant_name.len() < 2 {
             return Err(ApiError::BadRequest(
                 "Tenant name must be at least 2 characters".to_string(),
@@ -145,6 +175,17 @@ pub async fn user_register_handler(
                 "Tenant name must not exceed 50 characters".to_string(),
             ));
         }
+    } else if default_tenant.is_none() {
+        return Err(ApiError::BadRequest(
+            "No default tenant configured. Ask an administrator to set one.".to_string(),
+        ));
+    }
+
+    let self_service_tenant = is_saas && body.tenant_name.is_some();
+    if !self_service_tenant && default_tenant.is_none() {
+        return Err(ApiError::BadRequest(
+            "No default tenant configured. Ask an administrator to set one.".to_string(),
+        ));
     }
 
     // 检查 License 配额（仅当配置了 License 文件时生效，创建 identity 前）
@@ -194,6 +235,19 @@ pub async fn user_register_handler(
         .system_role_assignment
         .assign(user.id, "skill_user", None)
         .await;
+
+    // 无自助租户时，个人用户自动进入默认租户。
+    if !self_service_tenant {
+        if let Some(tenant) = &default_tenant {
+            state
+                .tenant_role_assignment
+                .assign(user.id, tenant.id, "member", None)
+                .await
+                .map_err(|e| {
+                    ApiError::BadRequest(format!("Failed to join default tenant: {}", e))
+                })?;
+        }
+    }
 
     // SaaS 模式：创建租户并分配 tenant_admin 角色
     if is_saas {

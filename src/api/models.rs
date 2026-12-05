@@ -675,6 +675,8 @@ impl From<UpdateTenantBody> for crate::models::tenant::TenantUpdate {
 #[derive(Debug, Deserialize)]
 pub struct CreateIdentityBody {
     pub identity_type: String,
+    /// Optional tenant binding for user identities; falls back to the default tenant.
+    pub tenant_id: Option<Uuid>,
     pub username: Option<String>,
     pub display_name: Option<String>,
     pub external_id: Option<String>,

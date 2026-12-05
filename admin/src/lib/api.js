@@ -306,6 +306,10 @@ export const api = {
     return request(`/admin/tenants/${id}`);
   },
 
+  setDefaultTenant(id) {
+    return request(`/admin/tenants/${id}/default`, { method: 'POST' });
+  },
+
   updateTenant(id, data) {
     return request(`/admin/tenants/${id}`, {
       method: 'PUT',

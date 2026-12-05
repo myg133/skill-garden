@@ -78,6 +78,17 @@
     }
   }
 
+  async function handleSetDefault(tenant) {
+    if (!confirm(`Set "${tenant.name}" as the default tenant for new users?`)) return;
+    try {
+      await api.setDefaultTenant(tenant.id);
+      addToast('Default tenant updated', 'success');
+      await loadTenants();
+    } catch (e) {
+      addToast(e.message, 'error');
+    }
+  }
+
   async function loadTenantDetail(tenant) {
     selectedTenant = tenant;
     loadingDetail = true;
@@ -314,9 +325,14 @@
               <h3 class="text-gray-900 font-semibold text-[15px] truncate mb-0.5">{tenant.name}</h3>
               <p class="text-gray-400 text-xs font-mono truncate">{tenant.slug}</p>
             </div>
-            <span class="px-2 py-1 rounded text-xs font-medium {tenant.status === 'active' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'}">
-              {tenant.status}
-            </span>
+            <div class="flex flex-col items-end gap-1">
+              <span class="px-2 py-1 rounded text-xs font-medium {tenant.status === 'active' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'}">
+                {tenant.status}
+              </span>
+              {#if tenant.is_default}
+                <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-600">DEFAULT</span>
+              {/if}
+            </div>
           </div>
           <div class="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
             <p class="text-gray-400 text-xs">
@@ -330,6 +346,15 @@
               >
                 {$_('common.view')}
               </button>
+              {#if isSuperAdmin() && tenant.status === 'active' && !tenant.is_default}
+              <button
+                on:click={() => handleSetDefault(tenant)}
+                class="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 transition-all"
+                title="Set as default tenant"
+              >
+                Set default
+              </button>
+              {/if}
               {#if hasPermission(ACT.delete)}
               <button
                 on:click={() => handleDelete(tenant.id)}

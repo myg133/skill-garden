@@ -8,7 +8,9 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_admin, require_auth, require_super_admin, ApiState};
+use super::helpers::{
+    require_admin, require_auth, require_super_admin, require_tenant_admin_scope, ApiState,
+};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 use crate::services::LicenseService;
@@ -61,6 +63,27 @@ pub async fn create_identity_handler(
             "Ignoring deprecated is_system_admin on identity create; use system_role_assignments"
         );
     }
+
+    let is_user = body.identity_type == "user";
+    let requested_tenant = body.tenant_id;
+    let default_tenant = state
+        .tenant
+        .get_default()
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    let bind_tenant = requested_tenant.or_else(|| default_tenant.map(|t| t.id));
+    if is_user && bind_tenant.is_none() {
+        return Err(ApiError::BadRequest(
+            "A tenant is required for user identities. Set a default tenant or provide tenant_id."
+                .to_string(),
+        ));
+    }
+    if !is_super {
+        if let Some(tenant_id) = bind_tenant {
+            require_tenant_admin_scope(&state, &agent_context, tenant_id).await?;
+        }
+    }
+
     let new_identity: crate::models::identity::NewIdentity = body.into();
 
     // 检查 License 用户配额（仅当配置了 License 文件时生效，且仅统计 user 类型）
@@ -81,6 +104,17 @@ pub async fn create_identity_handler(
         .create(new_identity)
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    if is_user {
+        if let Some(tenant_id) = bind_tenant {
+            state
+                .tenant_role_assignment
+                .assign(identity.id, tenant_id, "member", Some(requester_id))
+                .await
+                .map_err(|e| {
+                    ApiError::BadRequest(format!("Failed to bind user to tenant: {}", e))
+                })?;
+        }
+    }
     Ok((
         StatusCode::CREATED,
         Json(serde_json::to_value(identity).unwrap()),

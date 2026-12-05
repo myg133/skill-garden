@@ -212,6 +212,30 @@ pub async fn update_tenant_handler(
     Ok((StatusCode::OK, Json(serde_json::to_value(tenant).unwrap())))
 }
 
+pub async fn set_default_tenant_handler(
+    State(state): State<ApiState>,
+    agent_context: AgentContext,
+    Path(id): Path<Uuid>,
+) -> Result<impl IntoResponse, ApiError> {
+    let identity_id = require_admin(&state, &agent_context).await?;
+    if !state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+    {
+        return Err(ApiError::Forbidden(
+            "Super admin access required".to_string(),
+        ));
+    }
+    let tenant = state
+        .tenant
+        .set_default(id)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    Ok((StatusCode::OK, Json(serde_json::to_value(tenant).unwrap())))
+}
+
 pub async fn delete_tenant_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,

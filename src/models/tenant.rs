@@ -81,6 +81,7 @@ pub struct Tenant {
     pub billing_plan: Option<String>,
     pub sso_config: Option<serde_json::Value>,
     pub settings: serde_json::Value,
+    pub is_default: bool,
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,

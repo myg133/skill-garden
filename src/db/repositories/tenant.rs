@@ -27,7 +27,7 @@ impl TenantRepository {
             .unwrap_or_else(|| "free".to_string());
 
         let tenant = sqlx::query_as::<_, TenantRow>(
-            r#"INSERT INTO tenants (name, slug, billing_plan, sso_config, settings) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, slug, status, billing_plan, sso_config, settings, created_by, created_at, updated_at"#,
+            r#"INSERT INTO tenants (name, slug, billing_plan, sso_config, settings) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, slug, status, billing_plan, sso_config, settings, is_default, created_by, created_at, updated_at"#,
         )
         .bind(&new_tenant.name)
         .bind(&new_tenant.slug)
@@ -49,7 +49,7 @@ impl TenantRepository {
 
     pub async fn find_by_id(&self, id: Uuid) -> DbResult<Option<Tenant>> {
         let tenant = sqlx::query_as::<_, TenantRow>(
-            r#"SELECT id, name, slug, status, billing_plan, sso_config, settings, created_by, created_at, updated_at FROM tenants WHERE id = $1"#,
+            r#"SELECT id, name, slug, status, billing_plan, sso_config, settings, is_default, created_by, created_at, updated_at FROM tenants WHERE id = $1"#,
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -61,7 +61,7 @@ impl TenantRepository {
 
     pub async fn find_by_slug(&self, slug: &str) -> DbResult<Option<Tenant>> {
         let tenant = sqlx::query_as::<_, TenantRow>(
-            r#"SELECT id, name, slug, status, billing_plan, sso_config, settings, created_by, created_at, updated_at FROM tenants WHERE slug = $1"#,
+            r#"SELECT id, name, slug, status, billing_plan, sso_config, settings, is_default, created_by, created_at, updated_at FROM tenants WHERE slug = $1"#,
         )
         .bind(slug)
         .fetch_optional(&self.pool)
@@ -88,7 +88,7 @@ impl TenantRepository {
 
     pub async fn list_all(&self, limit: i64, offset: i64) -> DbResult<Vec<Tenant>> {
         let tenants = sqlx::query_as::<_, TenantRow>(
-            r#"SELECT id, name, slug, status, billing_plan, sso_config, settings, created_by, created_at, updated_at FROM tenants ORDER BY created_at DESC LIMIT $1 OFFSET $2"#,
+            r#"SELECT id, name, slug, status, billing_plan, sso_config, settings, is_default, created_by, created_at, updated_at FROM tenants ORDER BY created_at DESC LIMIT $1 OFFSET $2"#,
         )
         .bind(limit)
         .bind(offset)
@@ -113,7 +113,7 @@ impl TenantRepository {
         let settings = update.settings.unwrap_or(current.settings);
 
         let tenant = sqlx::query_as::<_, TenantRow>(
-            r#"UPDATE tenants SET name = $1, slug = $2, status = $3, billing_plan = $4, sso_config = $5, settings = $6, updated_at = NOW() WHERE id = $7 RETURNING id, name, slug, status, billing_plan, sso_config, settings, created_by, created_at, updated_at"#,
+            r#"UPDATE tenants SET name = $1, slug = $2, status = $3, billing_plan = $4, sso_config = $5, settings = $6, updated_at = NOW() WHERE id = $7 RETURNING id, name, slug, status, billing_plan, sso_config, settings, is_default, created_by, created_at, updated_at"#,
         )
         .bind(&name)
         .bind(&slug)
@@ -145,6 +145,41 @@ impl TenantRepository {
             .await
             .map_err(|e| DbError::QueryError(e.to_string()))?;
         Ok(row.0)
+    }
+
+    pub async fn find_default(&self) -> DbResult<Option<Tenant>> {
+        let tenant = sqlx::query_as::<_, TenantRow>(
+            r#"SELECT id, name, slug, status, billing_plan, sso_config, settings, is_default, created_by, created_at, updated_at FROM tenants WHERE is_default LIMIT 1"#,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(tenant.map(|t| t.into()))
+    }
+
+    pub async fn set_default(&self, id: Uuid) -> DbResult<Tenant> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        sqlx::query("UPDATE tenants SET is_default = FALSE WHERE is_default")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        let tenant = sqlx::query_as::<_, TenantRow>(
+            r#"UPDATE tenants SET is_default = TRUE, updated_at = NOW() WHERE id = $1 AND status = 'active'
+               RETURNING id, name, slug, status, billing_plan, sso_config, settings, is_default, created_by, created_at, updated_at"#,
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?
+        .ok_or_else(|| DbError::NotFound("Active tenant not found".to_string()))?;
+        tx.commit()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(tenant.into())
     }
 
     // ===== Tenant Creation Request methods =====
@@ -282,6 +317,7 @@ struct TenantRow {
     billing_plan: Option<String>,
     sso_config: Option<serde_json::Value>,
     settings: serde_json::Value,
+    is_default: bool,
     created_by: Option<Uuid>,
     created_at: chrono::DateTime<Utc>,
     updated_at: chrono::DateTime<Utc>,
@@ -342,6 +378,7 @@ impl From<TenantRow> for Tenant {
             billing_plan: row.billing_plan,
             sso_config: row.sso_config,
             settings: row.settings,
+            is_default: row.is_default,
             created_by: row.created_by,
             created_at: row.created_at,
             updated_at: row.updated_at,

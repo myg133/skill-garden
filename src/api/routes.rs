@@ -436,6 +436,10 @@ pub fn create_api_router(state: ApiState) -> Router<ApiState> {
         .route("/api/v1/admin/tenants/:id", get(get_tenant_handler))
         .route("/api/v1/admin/tenants/:id", put(update_tenant_handler))
         .route("/api/v1/admin/tenants/:id", delete(delete_tenant_handler))
+        .route(
+            "/api/v1/admin/tenants/:id/default",
+            post(set_default_tenant_handler),
+        )
         // Tenant creation request routes (self-service approval workflow)
         .route(
             "/api/v1/admin/tenants/requests",
