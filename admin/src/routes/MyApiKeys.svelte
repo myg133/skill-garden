@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
@@ -14,6 +14,13 @@
   let newKeyForm = { organization_id: '', name: '', expires_in_days: null };
   let creating = false;
   let newlyCreatedKey = '';
+  let setupToken = '';
+
+  // 一次性接入指令：agent 读 md 后用 token 换取上面这只 key
+  function setupLine() {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `按 ${origin}/agent/setup.md 安装 skill-garden，token：${setupToken}`;
+  }
 
   let revoking = null;
 
@@ -60,6 +67,7 @@
       }
       const res = await api.createMyApiKey(payload);
       newlyCreatedKey = res.key || res.api_key || '';
+      setupToken = res.setup_token || '';
       newKeyForm = { organization_id: '', name: '', expires_in_days: null };
       // 不关闭弹窗，让用户看到 key 并手动复制
       if (!newlyCreatedKey) {
@@ -137,7 +145,7 @@
         <p class="text-gray-500 text-sm mt-1.5 font-medium">{$_('apiKeys.manageApiKeys')}</p>
       </div>
       <button
-        on:click={() => { showCreateModal = true; newKeyForm = { organization_id: '', name: '', expires_in_days: null }; newlyCreatedKey = ''; }}
+        on:click={() => { showCreateModal = true; newKeyForm = { organization_id: '', name: '', expires_in_days: null }; newlyCreatedKey = ''; setupToken = ''; }}
         class="btn-primary px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -254,9 +262,26 @@
           </button>
         </div>
       </div>
+      {#if setupToken}
+        <div class="mb-4 p-4 bg-indigo-50 border border-indigo-200 rounded-xl">
+          <p class="text-indigo-700 text-sm font-semibold mb-1">Agent 接入指令</p>
+          <p class="text-indigo-600 text-xs mb-3">
+            把下面这行粘给 Agent，它会自己读安装文档并完成接入。token 只能用一次，用完即失效 —— 不要重复使用。
+          </p>
+          <div class="flex items-start gap-2">
+            <code class="flex-1 text-xs font-mono bg-white border border-indigo-200 rounded-lg px-3 py-2 text-gray-700 break-all">{setupLine()}</code>
+            <button
+              on:click={() => copyKey(setupLine())}
+              class="btn-secondary px-3 py-2 rounded-lg text-xs font-semibold flex-shrink-0"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+      {/if}
       <div class="flex justify-end">
         <button
-          on:click={() => { showCreateModal = false; newlyCreatedKey = ''; }}
+          on:click={() => { showCreateModal = false; newlyCreatedKey = ''; setupToken = ''; }}
           class="btn-primary px-5 py-2.5 rounded-xl font-semibold text-sm"
         >
           Done

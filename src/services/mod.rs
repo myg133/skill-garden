@@ -2,6 +2,8 @@
 
 pub mod agent_plugin;
 
+pub mod agent_setup;
+
 pub mod evaluator;
 pub mod license;
 pub mod registry;

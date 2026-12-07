@@ -9,6 +9,9 @@ use super::handlers::*;
 
 pub fn create_api_router(state: ApiState) -> Router<ApiState> {
     Router::new()
+        // Agent bootstrap: static setup guide + one-time token exchange
+        .route("/agent/setup.md", get(setup_md_handler))
+        .route("/api/v1/agent/bootstrap", post(bootstrap_handler))
         // v1 API routes
         .route("/api/v1/skills", get(list_skills_handler))
         .route("/api/v1/skills", post(create_skill_handler))

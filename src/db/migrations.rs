@@ -230,6 +230,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "056_sso_auth_states",
         include_str!("migrations/056_sso_auth_states.sql"),
     ),
+    (
+        "057_agent_setup_tokens",
+        include_str!("migrations/057_agent_setup_tokens.sql"),
+    ),
 ];
 
 /// Split SQL statements by semicolons, filtering out empty statements and comments.

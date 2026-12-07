@@ -175,10 +175,24 @@ pub async fn create_my_api_key_handler(
         .create_user_api_key(identity_id, user_req)
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
-    Ok((
-        StatusCode::CREATED,
-        Json(serde_json::to_value(key).unwrap()),
-    ))
+
+    let mut payload = serde_json::to_value(&key).unwrap();
+
+    // 一次性接入 token：Agent 用它换取上面这只 key，避免长期密钥出现在聊天记录里。
+    // token 用后即废、不设时间过期；签发失败不影响 key 本身可用。
+    let setup = crate::services::agent_setup::AgentSetupService::new(
+        state.agent_repo.pool().clone(),
+    );
+    match setup.issue(identity_id, body.tenant_id, &key.key).await {
+        Ok(token) => {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("setup_token".to_string(), serde_json::json!(token));
+            }
+        }
+        Err(e) => tracing::warn!("failed to issue agent setup token: {}", e),
+    }
+
+    Ok((StatusCode::CREATED, Json(payload)))
 }
 
 pub async fn revoke_my_api_key_handler(

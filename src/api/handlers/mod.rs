@@ -3,6 +3,7 @@
 //! 按功能模块拆分的 handler 函数集合
 
 pub mod admin;
+pub mod agent_setup;
 pub mod agents;
 pub mod api_keys;
 pub mod audit;
@@ -42,6 +43,7 @@ pub mod workflow;
 
 // Re-export everything for backward compatibility
 pub use admin::*;
+pub use agent_setup::*;
 pub use agents::*;
 pub use api_keys::*;
 pub use audit::*;
