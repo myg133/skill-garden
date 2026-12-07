@@ -14,7 +14,31 @@
   let providers = [];
   let ssoLoading = false;
 
-  const tenantSlug = new URLSearchParams(window.location.search).get('tenant') || 'default';
+  let tenantSlug = new URLSearchParams(window.location.search).get('tenant') || 'default';
+  let tenantInput = tenantSlug;
+
+  async function loadProviders() {
+    try {
+      const res = await api.listSsoProviders(tenantSlug);
+      providers = res.providers || [];
+    } catch {
+      providers = [];
+    }
+  }
+
+  function applyTenant() {
+    const next = (tenantInput || '').trim() || 'default';
+    if (next === tenantSlug) return;
+    tenantSlug = next;
+    const url = new URL(window.location.href);
+    if (next === 'default') {
+      url.searchParams.delete('tenant');
+    } else {
+      url.searchParams.set('tenant', next);
+    }
+    history.replaceState({}, '', url);
+    loadProviders();
+  }
 
   onMount(async () => {
     const params = new URLSearchParams(window.location.search);
@@ -26,12 +50,7 @@
       await completeSsoLogin(token);
       return;
     }
-    try {
-      const res = await api.listSsoProviders(tenantSlug);
-      providers = res.providers || [];
-    } catch {
-      providers = [];
-    }
+    await loadProviders();
   });
 
   async function completeSsoLogin(token) {
@@ -123,6 +142,31 @@
     </div>
 
     <div class="bg-white/90 backdrop-blur-xl rounded-2xl shadow-elevated-lg p-8 border border-surface-200/60 ring-1 ring-brand-500/5">
+      <div class="mb-5">
+        <label for="tenant" class="block text-xs font-semibold text-surface-500 uppercase tracking-wider mb-2">Organization</label>
+        <div class="flex gap-2">
+          <input
+            id="tenant"
+            type="text"
+            bind:value={tenantInput}
+            on:blur={applyTenant}
+            on:keydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyTenant(); } }}
+            placeholder="default"
+            class="flex-1 px-4 py-2.5 border border-surface-200 rounded-xl text-sm text-surface-900 input-focus outline-none font-medium bg-white placeholder:text-surface-400"
+          />
+          <button
+            type="button"
+            on:click={applyTenant}
+            class="px-3 py-2.5 rounded-xl border border-surface-200 bg-white text-xs font-semibold text-surface-600 hover:bg-surface-50 transition-colors"
+          >
+            Apply
+          </button>
+        </div>
+        {#if providers.length === 0}
+          <p class="text-[11px] text-surface-400 mt-2">No SSO is configured for this organization.</p>
+        {/if}
+      </div>
+
       <form on:submit|preventDefault={handleLogin} class="space-y-5">
         <div>
           <label for="username" class="block text-xs font-semibold text-surface-500 uppercase tracking-wider mb-2">{$_('auth.username')}</label>
