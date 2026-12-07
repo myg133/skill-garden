@@ -8,7 +8,40 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
+
+/// Percent-encode everything except RFC 3986 unreserved characters
+/// (ALPHA / DIGIT / "-" / "." / "_" / "~").
+///
+/// `NON_ALPHANUMERIC` also encodes `-` and `.`, which some identity providers
+/// (Feishu) compare literally against the registered redirect_uri and then
+/// reject with error 20029. Encoding unreserved bytes is legal but needlessly
+/// hostile, so keep them intact.
+const QUERY_VALUE: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'<')
+    .add(b'>')
+    .add(b'?')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}')
+    .add(b'/')
+    .add(b':')
+    .add(b';')
+    .add(b'=')
+    .add(b'&')
+    .add(b'+')
+    .add(b'$')
+    .add(b',')
+    .add(b'%')
+    .add(b'@')
+    .add(b'[')
+    .add(b']')
+    .add(b'\\')
+    .add(b'^')
+    .add(b'|');
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -80,7 +113,7 @@ fn safe_redirect(value: Option<&str>) -> String {
 }
 
 fn append_query(base: &str, key: &str, value: &str) -> String {
-    let encoded = utf8_percent_encode(value, NON_ALPHANUMERIC).to_string();
+    let encoded = utf8_percent_encode(value, QUERY_VALUE).to_string();
     let (path, fragment) = match base.split_once('#') {
         Some((p, f)) => (p, Some(f)),
         None => (base, None),
@@ -307,7 +340,7 @@ pub async fn oidc_start(
     }
     let query_string = params
         .iter()
-        .map(|(k, v)| format!("{}={}", k, utf8_percent_encode(v, NON_ALPHANUMERIC)))
+        .map(|(k, v)| format!("{}={}", k, utf8_percent_encode(v, QUERY_VALUE)))
         .collect::<Vec<_>>()
         .join("&");
     let sep = if authorize.contains('?') { '&' } else { '?' };
@@ -954,5 +987,18 @@ mod tests {
         let value = json!({ "sub": "abc", "email": "a@b.c" });
         let out = unwrap_path(value, "");
         assert_eq!(out.get("email").and_then(Value::as_str), Some("a@b.c"));
+    }
+
+    #[test]
+    fn query_value_keeps_unreserved_characters() {
+        let encoded =
+            utf8_percent_encode("https://skill-garden.local/cb?a=b", QUERY_VALUE).to_string();
+        // 保留 unreserved，飞书等 IdP 会对 redirect_uri 做字面比对
+        assert!(encoded.contains("skill-garden.local"));
+        assert!(!encoded.contains("%2D"));
+        assert!(!encoded.contains("%2E"));
+        // 分隔符仍须编码
+        assert!(encoded.contains("%3A"));
+        assert!(encoded.contains("%2F"));
     }
 }
