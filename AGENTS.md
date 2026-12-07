@@ -61,6 +61,38 @@ cargo clippy
 
 ---
 
+## Worktrees & Disk Hygiene
+
+Rust build artifacts dominate this repo's disk footprint. A single full `target/` is **13 GB** (debug ~12 GB: `deps` 9.1 / `incremental` 1.7 / `build` 0.6; release ~1.1 GB). Every git worktree under `.worktrees/` keeps its **own** `target/`, so two idle worktrees silently cost another ~5.7 GB each. A 2026-10-30 audit found 18.85 GB of repo for ~35 MB of actual source.
+
+**Rules**
+
+1. **Clean the worktree before you remove it.** `git worktree remove` on a worktree that still holds a `target/` can leave the cache behind, and abandoned worktrees are the #1 source of unexplained disk growth.
+   ```powershell
+   cargo clean                                  # inside the worktree first
+   git worktree remove .worktrees/<name>        # then detach the worktree
+   git branch -d <branch>                       # only if already merged/pushed
+   ```
+2. **Never let two worktrees build into separate caches for the same branch of work.** Either accept the duplication knowingly, or point both at one cache with `CARGO_TARGET_DIR` (set it to a shared path outside the worktrees). Trade-off: shared cache saves disk but concurrent builds block on the same lock, so don't share it across worktrees you build in parallel.
+
+**Audit before you delete anything**
+
+```powershell
+# per-directory size, descending
+Get-ChildItem -Directory -Force | ForEach-Object {
+  $s = Get-ChildItem $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object -Sum Length
+  [pscustomobject]@{ Dir = $_.Name; GB = [math]::Round($s.Sum/1GB, 2); Files = $s.Count }
+} | Sort-Object GB -Descending
+
+# what is a worktree actually worth? (must be clean AND fully pushed before removal)
+git -C .worktrees/<name> status --short --branch
+git for-each-ref --format='%(refname:short) | ahead=%(upstream:track)' refs/heads
+```
+
+Build caches (`target/`), `admin/dist/`, and `admin/node_modules/` are all regenerable — deleting them never loses source or commits. Anything under a worktree must pass **clean + fully pushed** before removal; a worktree with local commits or uncommitted edits is work, not cache.
+
+---
+
 ## Project Structure
 
 ```

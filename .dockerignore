@@ -1,0 +1,30 @@
+# 构建上下文排除项：镜像只需要源码、锁文件与前端产物源
+.git
+.gitignore
+.worktrees
+.omo
+.sisyphus
+.feature
+.zread
+target
+**/target
+data
+skills
+docs
+*.md
+*.log
+
+# 前端
+admin/node_modules
+admin/dist
+
+# 本地环境与凭据
+.env
+.env.*
+!.env.example
+
+# 编辑器/系统
+.vscode
+.idea
+.DS_Store
+Thumbs.db

@@ -63,7 +63,7 @@ secrets/
 
 # Rust
 **/*.rs.bk
-Cargo.lock
+# Cargo.lock 需要入库：这是可部署应用而非库，镜像构建依赖锁文件保证可复现
 
 
 # Playwright

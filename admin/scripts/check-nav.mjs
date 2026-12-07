@@ -71,13 +71,21 @@ for (const need of needs) {
 }
 
 // ---------- AC-002: 多角色并集 ----------
+// 成员管理已并入组织详情页（OrganizationDetail.svelte + OrgOverviewHeader 的 members 页签），
+// 导航不再有独立的 members 组：组织/成员入口是 org 组，租户管理是 tenants 组。
+// 这里校验的是同一件事——组织管理员能进组织侧、进不了租户侧，多角色取并集。
 const keysOf = groups => groups.map(group => group.key);
-const hasMembers = roles => keysOf(filterNavRoutesByRole(roles)).includes('members');
+const hasGroup = (roles, key) => keysOf(filterNavRoutesByRole(roles)).includes(key);
 
 const cases = [
-  ['org_admin 可见 members', () => assert.equal(hasMembers(['org_admin']), true)],
-  ['tenant_admin 不含 members', () => assert.equal(hasMembers(['tenant_admin']), false)],
-  ['tenant_admin + org_admin 并集含 members', () => assert.equal(hasMembers(['tenant_admin', 'org_admin']), true)],
+  ['org_admin 可见组织组', () => assert.equal(hasGroup(['org_admin'], 'org'), true)],
+  ['org_admin 不含租户组', () => assert.equal(hasGroup(['org_admin'], 'tenants'), false)],
+  ['tenant_admin 可见租户组', () => assert.equal(hasGroup(['tenant_admin'], 'tenants'), true)],
+  ['tenant_admin + org_admin 并集含组织与租户', () => {
+    const keys = keysOf(filterNavRoutesByRole(['tenant_admin', 'org_admin']));
+    assert.equal(keys.includes('org'), true);
+    assert.equal(keys.includes('tenants'), true);
+  }],
   ['super_admin 返回全部组', () => assert.deepEqual(keysOf(filterNavRoutesByRole(['super_admin'])), keysOf(adminNavRoutes))],
   ['未知角色返回空', () => assert.deepEqual(filterNavRoutesByRole(['no_such_role']), [])],
 ];
