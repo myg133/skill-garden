@@ -41,6 +41,20 @@ fn config_str<'a>(config: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
+/// Unwrap a configured response envelope, e.g. Feishu returns
+/// `{"code":0,"msg":"success","data":{...}}` instead of flat claims.
+/// Supports dot paths ("data.user"); missing segments leave the value untouched.
+fn unwrap_path(value: Value, path: &str) -> Value {
+    let mut current = value;
+    for segment in path.split('.').filter(|s| !s.is_empty()) {
+        match current.get(segment) {
+            Some(inner) => current = inner.clone(),
+            None => return current,
+        }
+    }
+    current
+}
+
 fn public_base(headers: &HeaderMap) -> String {
     if let Ok(base) = std::env::var("SKILLGARDEN_PUBLIC_URL") {
         if !base.trim().is_empty() {
@@ -594,10 +608,14 @@ pub async fn oidc_callback(
         let text = token_response.text().await.unwrap_or_default();
         return bad(format!("token exchange rejected: {text}"));
     }
-    let tokens: Value = match token_response.json().await {
+    let mut tokens: Value = match token_response.json().await {
         Ok(v) => v,
         Err(e) => return bad(format!("token response invalid: {e}")),
     };
+    // 部分厂商把 token 也包在信封里（如 {"code":0,"data":{...}}），用 token_root 解包
+    if let Some(root) = config_str(&config, "token_root") {
+        tokens = unwrap_path(tokens, root);
+    }
     let access_token = tokens
         .get("access_token")
         .and_then(Value::as_str)
@@ -611,7 +629,11 @@ pub async fn oidc_callback(
             .await
         {
             Ok(r) if r.status().is_success() => match r.json::<Value>().await {
-                Ok(v) => v,
+                // userinfo_root 用于解包非标准信封，默认不处理（标准 OIDC 为扁平结构）
+                Ok(v) => match config_str(&config, "userinfo_root") {
+                    Some(root) => unwrap_path(v, root),
+                    None => v,
+                },
                 Err(e) => return bad(format!("userinfo response invalid: {e}")),
             },
             Ok(r) => return bad(format!("userinfo rejected: {}", r.status())),
@@ -648,7 +670,9 @@ pub async fn oidc_callback(
     let name = claims
         .get(config_str(&config, "name_claim").unwrap_or("name"))
         .and_then(Value::as_str);
-    let username = claims.get("preferred_username").and_then(Value::as_str);
+    let username = claims
+        .get(config_str(&config, "username_claim").unwrap_or("preferred_username"))
+        .and_then(Value::as_str);
     let identity =
         match provision_identity(&state, &tenant, &provider, &subject, email, name, username).await
         {
@@ -893,4 +917,42 @@ pub async fn saml_acs(
         stored.redirect_to.as_deref().unwrap_or("/"),
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unwrap_path_reads_nested_envelope() {
+        let value = json!({
+            "code": 0,
+            "msg": "success",
+            "data": { "open_id": "ou_123", "name": "张三" }
+        });
+        let inner = unwrap_path(value, "data");
+        assert_eq!(inner.get("open_id").and_then(Value::as_str), Some("ou_123"));
+        assert_eq!(inner.get("name").and_then(Value::as_str), Some("张三"));
+    }
+
+    #[test]
+    fn unwrap_path_supports_dot_segments() {
+        let value = json!({ "a": { "b": { "c": 42 } } });
+        assert_eq!(unwrap_path(value, "a.b").get("c"), Some(&json!(42)));
+    }
+
+    #[test]
+    fn unwrap_path_leaves_value_when_segment_missing() {
+        let value = json!({ "sub": "abc" });
+        let out = unwrap_path(value, "data");
+        assert_eq!(out.get("sub").and_then(Value::as_str), Some("abc"));
+    }
+
+    #[test]
+    fn unwrap_path_is_noop_for_flat_response() {
+        let value = json!({ "sub": "abc", "email": "a@b.c" });
+        let out = unwrap_path(value, "");
+        assert_eq!(out.get("email").and_then(Value::as_str), Some("a@b.c"));
+    }
 }
