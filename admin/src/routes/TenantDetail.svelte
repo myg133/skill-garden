@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
-  import { hasPermission, permissionStore } from '../stores/permission.js';
+  import { hasPermission, isSuperAdmin, permissionStore } from '../stores/permission.js';
   import { getQuickActionsForRole, ROLE_TENANT_ADMIN } from '../config/nav-routes.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import Icon from '../components/Icon.svelte';
@@ -31,6 +31,16 @@
   let idpConfigs = [];
   let scim = { enabled: false, has_token: false, token_prefix: null };
   let savingIdp = '';
+
+  // 成员管理 / 邀请（快捷操作）
+  let addRole = 'tenant_admin';
+  let showMembers = false;
+  let members = [];
+  let membersOffset = 0;
+  let membersLimit = 20;
+  let membersLoading = false;
+  let membersHasMore = false;
+  let removingMemberId = '';
   let scimBusy = false;
   let newScimToken = '';
   let oidcForm = { enabled: false, issuer: '', authorization_endpoint: '', token_endpoint: '', userinfo_endpoint: '', client_id: '', client_secret: '', redirect_uri: '', scopes: '', userinfo_root: '', subject_claim: '', email_claim: '', name_claim: '', username_claim: '' };
@@ -38,7 +48,8 @@
   let samlForm = { enabled: false, idp_entity_id: '', idp_sso_url: '', idp_cert: '', sp_entity_id: '', idp_certificate_configured: false };
 
   // Quick actions for tenant_admin
-  $: currentRole = $permissionStore.tenantRoles.some(t => t.role === ROLE_TENANT_ADMIN) ? ROLE_TENANT_ADMIN : null;
+  // 超级管理员在租户页也应看到快捷操作（权限高于租户管理员），否则入口被藏掉
+  $: currentRole = isSuperAdmin() || $permissionStore.tenantRoles.some(t => t.role === ROLE_TENANT_ADMIN) ? ROLE_TENANT_ADMIN : null;
   $: quickActions = currentRole ? getQuickActionsForRole(currentRole) : [];
 
   onMount(async () => {
@@ -129,6 +140,76 @@
   }
 
   // 添加管理员
+  // 快捷操作：之前三个按钮都只是占位链接（跳列表页/仪表盘），现在接真实动作
+  function handleQuickAction(action) {
+    if (!tenant) return;
+    if (action.key === 'manage_members') {
+      openMembers();
+    } else if (action.key === 'invite_members') {
+      addRole = 'member';
+      resetAddAdmin();
+      showAddAdmin = true;
+      document.getElementById('admins-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (action.key === 'view_orgs') {
+      window.location.href = `/organizations?tenant=${tenant.id}`;
+    }
+  }
+
+  async function openMembers() {
+    if (!tenant) return;
+    showMembers = true;
+    membersOffset = 0;
+    members = [];
+    await loadMembers();
+  }
+
+  async function loadMembers() {
+    if (!tenant) return;
+    membersLoading = true;
+    try {
+      const res = await api.listIdentities({
+        tenant_id: tenant.id,
+        limit: membersLimit,
+        offset: membersOffset
+      });
+      const list = res.data || res || [];
+      members = Array.isArray(list) ? list : [];
+      // 接口不返回总数，用「本页是否满页」判断还有没有下一页
+      membersHasMore = members.length === membersLimit;
+    } catch (e) {
+      addToast(e.message || '加载成员失败', 'error');
+      members = [];
+      membersHasMore = false;
+    } finally {
+      membersLoading = false;
+    }
+  }
+
+  async function membersNext() {
+    membersOffset += membersLimit;
+    await loadMembers();
+  }
+
+  async function membersPrev() {
+    membersOffset = Math.max(0, membersOffset - membersLimit);
+    await loadMembers();
+  }
+
+  async function removeMember(member) {
+    if (!tenant) return;
+    removingMemberId = member.id;
+    try {
+      await api.revokeTenantRole(member.id, tenant.id, 'member');
+      addToast('已移出租户', 'success');
+      await loadMembers();
+      await loadTenantDetail(tenant.id);
+    } catch (e) {
+      addToast(e.message || '移除失败', 'error');
+    } finally {
+      removingMemberId = '';
+    }
+  }
+
   async function handleAddAdmin() {
     if (!tenant) return;
     if (addAdminMode === 'new') {
@@ -157,7 +238,7 @@
         user = results.find(u => u.email === newAdminEmail) || results[0];
       }
       if (!user || !user.id) throw new Error('User not found');
-      await api.assignTenantRole(user.id, tenant.id, 'tenant_admin');
+      await api.assignTenantRole(user.id, tenant.id, addRole);
       addToast($_('tenants.adminAdded') || 'Administrator added', 'success');
       resetAddAdmin();
       await loadTenantDetail(tenant.id);
@@ -347,9 +428,10 @@
   {#if quickActions.length > 0}
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
     {#each quickActions as action (action.key)}
-      <a
-        href={action.href}
-        class="bg-white rounded-xl border border-gray-200 shadow-card p-5 flex items-center gap-4 hover:shadow-md hover:border-blue-200 transition-all group"
+      <button
+        type="button"
+        on:click={() => handleQuickAction(action)}
+        class="w-full text-left bg-white rounded-xl border border-gray-200 shadow-card p-5 flex items-center gap-4 hover:shadow-md hover:border-blue-200 transition-all group"
       >
         <div class="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center flex-shrink-0 group-hover:bg-amber-100 transition-colors">
           <Icon name={action.icon} size="w-5 h-5" className="text-amber-600" />
@@ -357,7 +439,7 @@
         <span class="text-sm font-semibold text-gray-700 group-hover:text-amber-600 transition-colors">
           {$_(action.labelKey)}
         </span>
-      </a>
+      </button>
     {/each}
   </div>
   {/if}
@@ -425,7 +507,7 @@
       </div>
 
       <!-- Admins Section -->
-      <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-card">
+      <div id="admins-card" class="bg-white rounded-xl border border-gray-200 p-6 shadow-card">
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-lg font-bold text-gray-800">{$_('tenants.tenantAdmins') || 'Tenant Admins'}</h2>
           <button
@@ -449,6 +531,14 @@
                 class="px-3 py-1.5 text-xs font-semibold rounded-lg {addAdminMode === 'new' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}">
                 {$_('tenants.newUser') || 'Create user'}
               </button>
+              <select
+                bind:value={addRole}
+                class="ml-auto px-2 py-1.5 text-xs border border-gray-200 rounded-lg bg-white text-gray-700"
+                title="加入后的租户角色"
+              >
+                <option value="member">member（普通成员）</option>
+                <option value="tenant_admin">tenant_admin（租户管理员）</option>
+              </select>
             </div>
             {#if addAdminMode === 'existing'}
               <div class="mb-2">
@@ -672,3 +762,73 @@
     </div>
   {/if}
 </div>
+
+{#if showMembers}
+  <div
+    class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 modal-overlay"
+    on:click={() => (showMembers = false)}
+    on:keydown={(e) => e.key === 'Escape' && (showMembers = false)}
+    role="dialog"
+    aria-modal="true"
+  >
+    <div
+      class="bg-white rounded-2xl p-6 w-full max-w-2xl shadow-elevated-lg border border-gray-200 modal-content max-h-[90vh] overflow-y-auto"
+      on:click|stopPropagation
+      role="document"
+    >
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-gray-800">成员管理</h2>
+        <button on:click={() => (showMembers = false)} class="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
+      </div>
+
+      <p class="text-xs text-gray-500 mb-3">
+        第 {membersOffset + (members.length ? 1 : 0)}–{membersOffset + members.length} 位（每页 {membersLimit}）
+      </p>
+
+      {#if membersLoading}
+        <p class="text-sm text-gray-400 py-8 text-center">加载中…</p>
+      {:else if members.length === 0}
+        <p class="text-sm text-gray-400 py-8 text-center">暂无成员</p>
+      {:else}
+        <div class="space-y-2">
+          {#each members as m (m.id)}
+            <div class="flex items-center gap-3 p-2.5 rounded-lg bg-gray-50">
+              <div class="w-8 h-8 rounded-full bg-gray-400 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+                {(m.name || m.username || '?')[0]?.toUpperCase()}
+              </div>
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-medium text-gray-800 truncate">{m.name || m.username}</p>
+                <p class="text-xs text-gray-400 truncate">{m.email || m.username}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[11px] bg-gray-200 text-gray-600 flex-shrink-0">{m.status}</span>
+              <button
+                on:click={() => removeMember(m)}
+                disabled={removingMemberId === m.id}
+                class="px-2 py-1 text-[11px] font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded flex-shrink-0 disabled:opacity-40"
+              >
+                {removingMemberId === m.id ? '移除中…' : '移除'}
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      <div class="flex justify-between items-center mt-4">
+        <button
+          on:click={membersPrev}
+          disabled={membersOffset === 0 || membersLoading}
+          class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 disabled:opacity-40"
+        >
+          上一页
+        </button>
+        <button
+          on:click={membersNext}
+          disabled={!membersHasMore || membersLoading}
+          class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 disabled:opacity-40"
+        >
+          下一页
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}

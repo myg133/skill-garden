@@ -44,6 +44,14 @@
   }
 
   onMount(async () => {
+    // 支持从租户页「查看组织」跳转过来：/organizations?tenant=<id>
+    const urlTenant = new URLSearchParams(window.location.search).get('tenant');
+    if (urlTenant) {
+      tenantFilter = urlTenant;
+      // 占住 lastTenantId，避免下面的响应式块用全局选择器把它覆盖掉
+      lastTenantId = urlTenant;
+    }
+
     if (canManageTenants) {
       await Promise.all([loadOrganizations(), loadTenants()]);
     } else {
