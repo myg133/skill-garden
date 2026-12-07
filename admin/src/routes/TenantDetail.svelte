@@ -154,6 +154,9 @@
     }
   }
 
+  $: membersTotalPages = Math.max(1, Math.ceil(membersTotal / membersLimit));
+  $: membersPage = Math.floor(membersOffset / membersLimit) + 1;
+
   let membersSearchTimer = null;
 
   function handleMembersSearch() {
@@ -719,15 +722,14 @@
         <button on:click={() => (showMembers = false)} class="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
       </div>
 
-      <div class="flex items-center gap-2 mb-3">
+      <div class="mb-3">
         <input
           type="text"
           bind:value={membersQuery}
           on:input={handleMembersSearch}
           placeholder="搜索姓名 / 邮箱"
-          class="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+          class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
         />
-        <span class="text-xs text-gray-500 whitespace-nowrap">共 {membersTotal} 位</span>
       </div>
 
       {#if membersLoading}
@@ -735,7 +737,7 @@
       {:else if members.length === 0}
         <p class="text-sm text-gray-400 py-8 text-center">暂无成员</p>
       {:else}
-        <div class="space-y-2">
+        <div class="space-y-2 max-h-[52vh] overflow-y-auto pr-1">
           {#each members as m (m.id)}
             <div class="flex items-center gap-3 p-2.5 rounded-lg bg-gray-50">
               <div class="w-8 h-8 rounded-full bg-gray-400 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
@@ -758,21 +760,35 @@
         </div>
       {/if}
 
-      <div class="flex justify-between items-center mt-4">
-        <button
-          on:click={membersPrev}
-          disabled={membersOffset === 0 || membersLoading}
-          class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 disabled:opacity-40"
-        >
-          上一页
-        </button>
-        <button
-          on:click={membersNext}
-          disabled={!membersHasMore || membersLoading}
-          class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 disabled:opacity-40"
-        >
-          下一页
-        </button>
+      <div class="flex items-center justify-between mt-4 pt-3 border-t border-gray-100">
+        <span class="text-xs text-gray-500">
+          共 {membersTotal} 位{membersQuery.trim() ? '（已筛选）' : ''}
+        </span>
+        <div class="flex items-center gap-1.5">
+          <button
+            on:click={membersPrev}
+            disabled={membersOffset === 0 || membersLoading}
+            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 text-gray-600 bg-white transition-colors hover:bg-gray-50 hover:text-gray-900 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+            上一页
+          </button>
+          <span class="min-w-[84px] text-center text-xs font-medium text-gray-500 tabular-nums">
+            {membersPage} / {membersTotalPages} 页
+          </span>
+          <button
+            on:click={membersNext}
+            disabled={!membersHasMore || membersLoading}
+            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 text-gray-600 bg-white transition-colors hover:bg-gray-50 hover:text-gray-900 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+          >
+            下一页
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   </div>
