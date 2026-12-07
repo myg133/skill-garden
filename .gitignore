@@ -69,3 +69,8 @@ secrets/
 # Playwright
 admin/test-results/
 admin/playwright-report/
+
+# 本地验证产物（截图 / curl -o NUL 误生成）
+browser-screenshots/
+NUL
+
