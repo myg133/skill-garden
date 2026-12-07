@@ -314,6 +314,32 @@ pub async fn list_users(
         Err(e) => return e,
     };
     let (offset, count) = page(&query);
+
+    // 快路径：externalId 精确过滤是 SCIM 客户端查重的热路径（同步服务每轮要调近千次）。
+    // 原实现会遍历全部映射并逐个查身份 + 查组成员，900 人时单次请求约 1.4 秒。
+    if let Some((attr, value)) = filter.as_ref() {
+        if attr == "externalId" {
+            let mut resources = Vec::new();
+            if let Some(mapping) = state.idp.mapping(tenant.id, "scim", "user", value).await {
+                if let Ok(Some(identity)) = state.identity.get(mapping.local_id).await {
+                    resources.push(user_json(
+                        &tenant,
+                        &identity,
+                        Some(&mapping.external_id),
+                        user_groups(&state, identity.id).await,
+                    ));
+                }
+            }
+            return scim_ok(json!({
+                "schemas": [LIST_SCHEMA],
+                "totalResults": resources.len(),
+                "startIndex": 1,
+                "itemsPerPage": resources.len(),
+                "Resources": resources,
+            }));
+        }
+    }
+
     let mappings = state
         .idp
         .list_mappings(tenant.id, "scim", "user")
@@ -749,6 +775,31 @@ pub async fn list_groups(
         Err(e) => return e,
     };
     let (offset, count) = page(&query);
+
+    // 快路径：同上，externalId 精确过滤直接走映射表，避免遍历全部组织。
+    if let Some((attr, value)) = filter.as_ref() {
+        if attr == "externalId" {
+            let mut resources = Vec::new();
+            if let Some(mapping) = state.idp.mapping(tenant.id, "scim", "group", value).await {
+                if let Ok(org) = state.organization.get_org(mapping.local_id).await {
+                    resources.push(group_json(
+                        &tenant,
+                        &org,
+                        Some(&mapping.external_id),
+                        group_members(&state, org.id).await,
+                    ));
+                }
+            }
+            return scim_ok(json!({
+                "schemas": [LIST_SCHEMA],
+                "totalResults": resources.len(),
+                "startIndex": 1,
+                "itemsPerPage": resources.len(),
+                "Resources": resources,
+            }));
+        }
+    }
+
     let mappings = state
         .idp
         .list_mappings(tenant.id, "scim", "group")
