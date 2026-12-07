@@ -1,7 +1,7 @@
 //! 租户角色分配 handlers
 
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::IntoResponse,
     Json,
@@ -92,4 +92,42 @@ pub async fn list_tenant_role_assignments_handler(
         data.push(value);
     }
     Ok((StatusCode::OK, Json(serde_json::json!({ "data": data }))))
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ListTenantMembersQuery {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+    /// 按姓名 / 用户名 / 邮箱模糊搜索
+    pub q: Option<String>,
+}
+
+/// 租户成员列表：租户管理员可访问（不再依赖超级管理员专用的 /admin/identities），
+/// 带分页与总数，供租户详情页的「管理成员」使用。
+pub async fn list_tenant_members_handler(
+    State(state): State<ApiState>,
+    agent_context: AgentContext,
+    Path(tenant_id): Path<uuid::Uuid>,
+    Query(query): Query<ListTenantMembersQuery>,
+) -> Result<impl IntoResponse, ApiError> {
+    require_tenant_admin_scope(&state, &agent_context, tenant_id).await?;
+
+    let limit = query.limit.unwrap_or(20).clamp(1, 100);
+    let offset = query.offset.unwrap_or(0).max(0);
+
+    let (rows, total) = state
+        .tenant_role_assignment
+        .list_members(tenant_id, limit, offset, query.q.as_deref())
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+
+    Ok((
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "data": rows,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        })),
+    ))
 }

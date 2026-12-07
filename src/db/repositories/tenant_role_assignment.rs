@@ -202,3 +202,89 @@ impl TenantRoleAssignmentRepository {
             .collect())
     }
 }
+
+/// 租户成员（身份字段 + 角色），供租户管理页的成员列表使用。
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+pub struct TenantMemberRow {
+    pub identity_id: Uuid,
+    pub role_name: String,
+    pub name: String,
+    pub username: Option<String>,
+    pub email: Option<String>,
+    pub status: String,
+}
+
+impl TenantRoleAssignmentRepository {
+    /// 分页查询租户成员，可选按姓名 / 用户名 / 邮箱模糊搜索。
+    ///
+    /// 与 `list_by_tenant` 的区别：这里只走租户管理员可访问的路径（handler 侧
+    /// 用 require_tenant_admin_scope 校验），并且带分页与总数，避免一次拉全量。
+    pub async fn list_members(
+        &self,
+        tenant_id: Uuid,
+        limit: i64,
+        offset: i64,
+        q: Option<&str>,
+    ) -> DbResult<(Vec<TenantMemberRow>, i64)> {
+        let pattern = q
+            .map(|v| v.trim().to_lowercase())
+            .filter(|v| !v.is_empty())
+            .map(|v| format!("%{v}%"));
+
+        let rows = sqlx::query_as::<_, TenantMemberRow>(
+            r#"
+            SELECT a.identity_id,
+                   CASE
+                       WHEN bool_or(a.role_name = 'tenant_admin') THEN 'tenant_admin'
+                       WHEN bool_or(a.role_name = 'org_admin') THEN 'org_admin'
+                       ELSE MIN(a.role_name)
+                   END AS role_name,
+                   i.name,
+                   i.username,
+                   i.email,
+                   i.status::text AS status
+              FROM tenant_role_assignments a
+              JOIN identities i ON i.id = a.identity_id
+             WHERE a.tenant_id = $1
+               AND (
+                    $4::text IS NULL
+                    OR LOWER(i.name) LIKE $4
+                    OR LOWER(COALESCE(i.username, '')) LIKE $4
+                    OR LOWER(COALESCE(i.email, '')) LIKE $4
+               )
+             GROUP BY a.identity_id, i.name, i.username, i.email, i.status
+             ORDER BY i.name ASC
+             LIMIT $2 OFFSET $3
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(limit)
+        .bind(offset)
+        .bind(pattern.as_deref())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        let total: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(DISTINCT a.identity_id)
+              FROM tenant_role_assignments a
+              JOIN identities i ON i.id = a.identity_id
+             WHERE a.tenant_id = $1
+               AND (
+                    $2::text IS NULL
+                    OR LOWER(i.name) LIKE $2
+                    OR LOWER(COALESCE(i.username, '')) LIKE $2
+                    OR LOWER(COALESCE(i.email, '')) LIKE $2
+               )
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(pattern.as_deref())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok((rows, total))
+    }
+}

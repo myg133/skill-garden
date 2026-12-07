@@ -76,4 +76,18 @@ impl TenantRoleAssignmentService {
             .await
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
+
+    /// 分页查询租户成员（含身份字段），供租户管理页使用。
+    pub async fn list_members(
+        &self,
+        tenant_id: Uuid,
+        limit: i64,
+        offset: i64,
+        q: Option<&str>,
+    ) -> Result<(Vec<crate::db::repositories::tenant_role_assignment::TenantMemberRow>, i64), AppError> {
+        self.repo
+            .list_members(tenant_id, limit, offset, q)
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
 }

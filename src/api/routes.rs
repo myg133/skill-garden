@@ -472,6 +472,7 @@ pub fn create_api_router(state: ApiState) -> Router<ApiState> {
         .route("/scim/v2/:tenant_slug/Groups/:id", patch(patch_group))
         .route("/scim/v2/:tenant_slug/Groups/:id", delete(delete_group))
         // Tenant-scoped SSO / SCIM configuration
+        .route("/api/v1/tenants/:id/members", get(list_tenant_members_handler))
         .route("/api/v1/tenants/:id/idp", get(list_idp_configs_handler))
         .route(
             "/api/v1/tenants/:id/idp/:provider",

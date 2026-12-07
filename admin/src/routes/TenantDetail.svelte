@@ -40,6 +40,8 @@
   let membersLimit = 20;
   let membersLoading = false;
   let membersHasMore = false;
+  let membersTotal = 0;
+  let membersQuery = '';
   let removingMemberId = '';
   let scimBusy = false;
   let newScimToken = '';
@@ -146,13 +148,20 @@
     if (action.key === 'manage_members') {
       openMembers();
     } else if (action.key === 'invite_members') {
-      addRole = 'member';
-      resetAddAdmin();
-      showAddAdmin = true;
-      document.getElementById('admins-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      openAddUser('member');
     } else if (action.key === 'view_orgs') {
       window.location.href = `/organizations?tenant=${tenant.id}`;
     }
+  }
+
+  let membersSearchTimer = null;
+
+  function handleMembersSearch() {
+    clearTimeout(membersSearchTimer);
+    membersSearchTimer = setTimeout(() => {
+      membersOffset = 0;
+      loadMembers();
+    }, 300);
   }
 
   async function openMembers() {
@@ -167,15 +176,15 @@
     if (!tenant) return;
     membersLoading = true;
     try {
-      const res = await api.listIdentities({
-        tenant_id: tenant.id,
+      const res = await api.listTenantMembers(tenant.id, {
         limit: membersLimit,
-        offset: membersOffset
+        offset: membersOffset,
+        ...(membersQuery.trim() ? { q: membersQuery.trim() } : {})
       });
-      const list = res.data || res || [];
+      const list = res.data || [];
       members = Array.isArray(list) ? list : [];
-      // 接口不返回总数，用「本页是否满页」判断还有没有下一页
-      membersHasMore = members.length === membersLimit;
+      membersTotal = res.total ?? members.length;
+      membersHasMore = membersOffset + members.length < membersTotal;
     } catch (e) {
       addToast(e.message || '加载成员失败', 'error');
       members = [];
@@ -208,6 +217,12 @@
     } finally {
       removingMemberId = '';
     }
+  }
+
+  function openAddUser(role) {
+    addRole = role;
+    resetAddAdmin();
+    showAddAdmin = true;
   }
 
   async function handleAddAdmin() {
@@ -511,7 +526,7 @@
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-lg font-bold text-gray-800">{$_('tenants.tenantAdmins') || 'Tenant Admins'}</h2>
           <button
-            on:click={() => { if (showAddAdmin) { resetAddAdmin(); } else { showAddAdmin = true; } }}
+            on:click={() => openAddUser('tenant_admin')}
             class="px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors flex items-center gap-1"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -519,83 +534,6 @@
           </button>
         </div>
 
-        <!-- Add Admin Form -->
-        {#if showAddAdmin}
-          <div class="mb-4 p-4 bg-blue-50 rounded-xl border border-blue-100">
-            <div class="flex gap-2 mb-3">
-              <button type="button" on:click={() => addAdminMode = 'existing'}
-                class="px-3 py-1.5 text-xs font-semibold rounded-lg {addAdminMode === 'existing' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}">
-                {$_('tenants.existingUser') || 'Existing user'}
-              </button>
-              <button type="button" on:click={() => addAdminMode = 'new'}
-                class="px-3 py-1.5 text-xs font-semibold rounded-lg {addAdminMode === 'new' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}">
-                {$_('tenants.newUser') || 'Create user'}
-              </button>
-              <select
-                bind:value={addRole}
-                class="ml-auto px-2 py-1.5 text-xs border border-gray-200 rounded-lg bg-white text-gray-700"
-                title="加入后的租户角色"
-              >
-                <option value="member">member（普通成员）</option>
-                <option value="tenant_admin">tenant_admin（租户管理员）</option>
-              </select>
-            </div>
-            {#if addAdminMode === 'existing'}
-              <div class="mb-2">
-                <label for="new-admin-email" class="block text-xs font-semibold text-gray-600 mb-1.5">
-                  {$_('tenants.adminEmail') || 'Administrator Email'}
-                </label>
-                <input
-                  id="new-admin-email"
-                  type="email"
-                  value={newAdminEmail}
-                  on:input={handleSearchInput}
-                  placeholder="admin@example.com"
-                  class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
-                />
-                {#if searchResults.length > 0}
-                  <div class="mt-1 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
-                    {#each searchResults as user (user.id)}
-                      <button
-                        type="button"
-                        class="w-full text-left px-3 py-2 hover:bg-blue-50 transition-colors border-b border-gray-100 last:border-b-0 text-sm"
-                        on:click={() => selectUser(user)}
-                      >
-                        <p class="font-medium text-gray-800">{user.name || user.username || 'Unknown'}</p>
-                        <p class="text-xs text-gray-400">{user.email || user.username || ''}</p>
-                      </button>
-                    {/each}
-                  </div>
-                {/if}
-                {#if searching}
-                  <p class="mt-1 text-xs text-gray-400">{$_('common.loading')}</p>
-                {/if}
-              </div>
-            {:else}
-              <div class="space-y-2">
-                <input type="text" bind:value={newUserForm.username} placeholder={$_('tenants.username') || 'Username'} class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
-                <input type="text" bind:value={newUserForm.name} placeholder={$_('tenants.displayName') || 'Display name'} class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
-                <input type="email" bind:value={newUserForm.email} placeholder={$_('tenants.emailOptional') || 'Email (optional)'} class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
-                <input type="password" bind:value={newUserForm.password} placeholder={$_('tenants.password') || 'Password'} class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
-              </div>
-            {/if}
-            <div class="flex gap-2 justify-end mt-3">
-              <button
-                on:click={resetAddAdmin}
-                class="px-3 py-1.5 text-xs font-medium text-gray-500 hover:text-gray-700"
-              >
-                {$_('common.cancel') || 'Cancel'}
-              </button>
-              <button
-                on:click={handleAddAdmin}
-                disabled={addingAdmin || (addAdminMode === 'existing' ? (!selectedAdminUserId && !newAdminEmail.trim()) : (!newUserForm.username.trim() || !newUserForm.name.trim() || !newUserForm.password))}
-                class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {addingAdmin ? $_('common.loading') : (addAdminMode === 'new' ? ($_('tenants.createAndAdd') || 'Create & add') : ($_('common.add') || 'Add'))}
-              </button>
-            </div>
-          </div>
-        {/if}
 
         {#if admins.length === 0}
           <div class="text-center py-8 text-gray-400">
@@ -781,9 +719,16 @@
         <button on:click={() => (showMembers = false)} class="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
       </div>
 
-      <p class="text-xs text-gray-500 mb-3">
-        第 {membersOffset + (members.length ? 1 : 0)}–{membersOffset + members.length} 位（每页 {membersLimit}）
-      </p>
+      <div class="flex items-center gap-2 mb-3">
+        <input
+          type="text"
+          bind:value={membersQuery}
+          on:input={handleMembersSearch}
+          placeholder="搜索姓名 / 邮箱"
+          class="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+        />
+        <span class="text-xs text-gray-500 whitespace-nowrap">共 {membersTotal} 位</span>
+      </div>
 
       {#if membersLoading}
         <p class="text-sm text-gray-400 py-8 text-center">加载中…</p>
@@ -829,6 +774,101 @@
           下一页
         </button>
       </div>
+    </div>
+  </div>
+{/if}
+
+{#if showAddAdmin}
+  <div
+    class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 modal-overlay"
+    on:click={resetAddAdmin}
+    on:keydown={(e) => e.key === 'Escape' && resetAddAdmin()}
+    role="dialog"
+    aria-modal="true"
+  >
+    <div
+      class="bg-white rounded-2xl p-6 w-full max-w-lg shadow-elevated-lg border border-gray-200 modal-content"
+      on:click|stopPropagation
+      role="document"
+    >
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-gray-800">{addRole === 'tenant_admin' ? '添加租户管理员' : '邀请成员'}</h2>
+        <button on:click={resetAddAdmin} class="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
+      </div>
+          <div class="mb-4 p-4 bg-blue-50 rounded-xl border border-blue-100">
+            <div class="flex gap-2 mb-3">
+              <button type="button" on:click={() => addAdminMode = 'existing'}
+                class="px-3 py-1.5 text-xs font-semibold rounded-lg {addAdminMode === 'existing' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}">
+                {$_('tenants.existingUser') || 'Existing user'}
+              </button>
+              <button type="button" on:click={() => addAdminMode = 'new'}
+                class="px-3 py-1.5 text-xs font-semibold rounded-lg {addAdminMode === 'new' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}">
+                {$_('tenants.newUser') || 'Create user'}
+              </button>
+              <select
+                bind:value={addRole}
+                class="ml-auto px-2 py-1.5 text-xs border border-gray-200 rounded-lg bg-white text-gray-700"
+                title="加入后的租户角色"
+              >
+                <option value="member">member（普通成员）</option>
+                <option value="tenant_admin">tenant_admin（租户管理员）</option>
+              </select>
+            </div>
+            {#if addAdminMode === 'existing'}
+              <div class="mb-2">
+                <label for="new-admin-email" class="block text-xs font-semibold text-gray-600 mb-1.5">
+                  {$_('tenants.adminEmail') || 'Administrator Email'}
+                </label>
+                <input
+                  id="new-admin-email"
+                  type="email"
+                  value={newAdminEmail}
+                  on:input={handleSearchInput}
+                  placeholder="admin@example.com"
+                  class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+                />
+                {#if searchResults.length > 0}
+                  <div class="mt-1 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
+                    {#each searchResults as user (user.id)}
+                      <button
+                        type="button"
+                        class="w-full text-left px-3 py-2 hover:bg-blue-50 transition-colors border-b border-gray-100 last:border-b-0 text-sm"
+                        on:click={() => selectUser(user)}
+                      >
+                        <p class="font-medium text-gray-800">{user.name || user.username || 'Unknown'}</p>
+                        <p class="text-xs text-gray-400">{user.email || user.username || ''}</p>
+                      </button>
+                    {/each}
+                  </div>
+                {/if}
+                {#if searching}
+                  <p class="mt-1 text-xs text-gray-400">{$_('common.loading')}</p>
+                {/if}
+              </div>
+            {:else}
+              <div class="space-y-2">
+                <input type="text" bind:value={newUserForm.username} placeholder={$_('tenants.username') || 'Username'} class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
+                <input type="text" bind:value={newUserForm.name} placeholder={$_('tenants.displayName') || 'Display name'} class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
+                <input type="email" bind:value={newUserForm.email} placeholder={$_('tenants.emailOptional') || 'Email (optional)'} class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
+                <input type="password" bind:value={newUserForm.password} placeholder={$_('tenants.password') || 'Password'} class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
+              </div>
+            {/if}
+            <div class="flex gap-2 justify-end mt-3">
+              <button
+                on:click={resetAddAdmin}
+                class="px-3 py-1.5 text-xs font-medium text-gray-500 hover:text-gray-700"
+              >
+                {$_('common.cancel') || 'Cancel'}
+              </button>
+              <button
+                on:click={handleAddAdmin}
+                disabled={addingAdmin || (addAdminMode === 'existing' ? (!selectedAdminUserId && !newAdminEmail.trim()) : (!newUserForm.username.trim() || !newUserForm.name.trim() || !newUserForm.password))}
+                class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {addingAdmin ? $_('common.loading') : (addAdminMode === 'new' ? ($_('tenants.createAndAdd') || 'Create & add') : ($_('common.add') || 'Add'))}
+              </button>
+            </div>
+          </div>
     </div>
   </div>
 {/if}

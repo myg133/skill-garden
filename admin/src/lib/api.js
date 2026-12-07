@@ -478,6 +478,11 @@ export const api = {
     });
   },
 
+  // 租户成员（租户管理员可用，带分页/搜索）
+  listTenantMembers(tenantId, params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/tenants/${tenantId}/members${qs ? `?${qs}` : ''}`);
+  },
   listTenantRoleAssignments(params = {}) {
     const qs = new URLSearchParams(params).toString();
     return request(`/admin/tenant-role-assignments${qs ? `?${qs}` : ''}`);
