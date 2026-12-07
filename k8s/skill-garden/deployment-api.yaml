@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: skill-garden
+  labels:
+    app: api
+    category: api
+    layer: service
+    app.kubernetes.io/part-of: skill-garden
+spec:
+  replicas: 1
+  # 迁移在进程启动时执行（自建 _migrations 表，无分布式锁），
+  # 多副本滚动会并发迁移。初次升级用 Recreate，确认库结构就绪后再评估多副本。
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      imagePullSecrets:
+        - name: azure-private
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: api
+          image: aigccontainer.azurecr.cn/skill-garden-api:v0.3.0-20261207
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: TZ
+              valueFrom:
+                configMapKeyRef:
+                  name: common
+                  key: TZ
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: skill-garden-db
+                  key: password
+            - name: DATABASE_URL
+              value: postgres://$(DATABASE_USER):$(DB_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)
+            - name: SKILLGARDEN_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: skill-garden-app
+                  key: jwt-secret
+          envFrom:
+            - configMapRef:
+                name: api
+          livenessProbe:
+            exec:
+              command: ["curl", "-f", "http://localhost:8080/health"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command: ["curl", "-f", "http://localhost:8080/health"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "0.5"
+              memory: 1Gi
+            limits:
+              cpu: "2.0"
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: skill-garden-data-pvc

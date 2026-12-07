@@ -1,0 +1,58 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: skill-garden
+  namespace: skill-garden
+  annotations:
+    # 集群里 traefik 对 web 入口做全局 HTTPS 重定向，只挂 web 会导致
+    # HTTP 301 后 HTTPS 无路由（404）。因此直接挂 websecure 并复用泛域名证书。
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+  labels:
+    app.kubernetes.io/part-of: skill-garden
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - skill-garden.local.anspire.cn
+      secretName: wildcard-local-anspire-cn
+  rules:
+    - host: skill-garden.local.anspire.cn
+      http:
+        paths:
+          # 新镜像自带 Admin SPA，全部前缀都由 api 提供
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
+          - path: /sse
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
+          - path: /health
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
