@@ -54,6 +54,11 @@
 
     if (canManageTenants) {
       await Promise.all([loadOrganizations(), loadTenants()]);
+      // 租户管理员没有「所有租户」视角：若还没有过滤值，收敛到自己的租户
+      if (!isSystemAdmin && !tenantFilter && tenants.length > 0) {
+        tenantFilter = tenants[0].id;
+        await loadOrganizations();
+      }
     } else {
       await loadOrganizations();
     }
@@ -155,24 +160,33 @@
       </div>
       <div class="flex items-center gap-3">
         {#if canManageTenants}
+        {#if !isSystemAdmin && tenants.length <= 1}
+          <!-- 租户管理员只属于一个租户：没有「跨租户」这个概念，直接展示固定值 -->
+          <span class="px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-600">
+            {tenants[0]?.name || $_('common.allTenants')}
+          </span>
+        {:else}
         <select
           bind:value={tenantFilter}
           on:change={() => loadOrganizations()}
           aria-label="Filter by tenant"
           class="px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30 cursor-pointer"
         >
-          <option value="">{$_('common.allTenants')}</option>
+          {#if isSystemAdmin}
+            <option value="">{$_('common.allTenants')}</option>
+          {/if}
           {#each tenants as tenant}
             <option value={tenant.id}>{tenant.name}</option>
           {/each}
         </select>
-        {#if tenantFilter}
+        {#if isSystemAdmin && tenantFilter}
           <button
             on:click={handleClearFilter}
             class="px-3 py-2.5 text-gray-500 hover:text-gray-700 text-sm font-medium transition-colors"
           >
             {$_('common.clearFilter')}
           </button>
+        {/if}
         {/if}
         {/if}
         {#if hasPermission(ACT.create)}
