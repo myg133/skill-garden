@@ -157,6 +157,8 @@
     "createOrganization": "创建组织",
     "organizationName": "组织名称",
     "tenant": "租户",
+    "global": "全局",
+    "tenantRequired": "请先选择租户",
     "noOrganizations": "暂无组织",
     "createFirst": "创建您的第一个组织",
     "deleteOrganization": "确定要删除此组织吗？",

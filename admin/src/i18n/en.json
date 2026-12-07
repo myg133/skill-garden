@@ -157,6 +157,8 @@
     "createOrganization": "Create Organization",
     "organizationName": "Organization name",
     "tenant": "Tenant",
+    "global": "global",
+    "tenantRequired": "Select a tenant first",
     "noOrganizations": "No organizations yet",
     "createFirst": "Create your first organization",
     "deleteOrganization": "Delete this organization?",

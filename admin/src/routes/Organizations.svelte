@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { Link } from 'svelte-routing';
   import { _ } from 'svelte-i18n';
@@ -87,8 +87,19 @@
     loadOrganizations();
   }
 
+  function openCreateModal() {
+    newOrgName = '';
+    // 默认带上当前租户，避免误建「无租户」组织
+    newOrgTenantId = $selectedTenant?.id || tenants[0]?.id || '';
+    showCreateModal = true;
+  }
+
   async function handleCreate() {
     if (!newOrgName.trim()) return;
+    if (!isSystemAdmin && !newOrgTenantId) {
+      addToast($_('organizations.tenantRequired') || 'Select a tenant first', 'error');
+      return;
+    }
     creating = true;
     try {
       await api.createOrganization({
@@ -158,7 +169,7 @@
         {/if}
         {#if hasPermission(ACT.create)}
         <button
-          on:click={() => showCreateModal = true}
+          on:click={openCreateModal}
           class="btn-primary px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -178,7 +189,7 @@
       <EmptyState message={$_('organizations.noOrganizations')}>
         {#if hasPermission(ACT.create)}
         <button
-          on:click={() => showCreateModal = true}
+          on:click={openCreateModal}
           class="mt-4 btn-primary px-5 py-2.5 rounded-lg font-semibold text-sm"
         >
           {$_('organizations.createFirst')}
@@ -246,7 +257,9 @@
           bind:value={newOrgTenantId}
           class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
         >
-          <option value="">{$_('common.noTenant')}</option>
+          {#if isSystemAdmin}
+            <option value="">{$_('common.noTenant')} ({$_('organizations.global') || 'global'})</option>
+          {/if}
           {#each tenants as tenant}
             <option value={tenant.id}>{tenant.name}</option>
           {/each}
@@ -262,7 +275,7 @@
         </button>
         <button
           on:click={handleCreate}
-          disabled={creating || !newOrgName.trim()}
+          disabled={creating || !newOrgName.trim() || (!isSystemAdmin && !newOrgTenantId)}
           class="btn-primary px-5 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {creating ? $_('common.loading') : $_('common.create')}
