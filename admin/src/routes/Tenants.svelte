@@ -96,9 +96,9 @@
       const orgsRes = await api.listOrganizations({ tenant_id: tenant.id, limit: 100 });
       tenantOrgs = orgsRes.data || [];
       
-      // Load tenant role assignments (admins)
+      // Load tenant role assignments，只保留租户级管理员（接口会返回全部 member）
       const rolesRes = await api.listTenantRoleAssignments({ tenant_id: tenant.id });
-      tenantAdmins = rolesRes.data || [];
+      tenantAdmins = (rolesRes.data || []).filter((a) => a.role_name === 'tenant_admin');
     } catch (e) {
       console.error('Failed to load tenant detail:', e);
       tenantOrgs = [];
