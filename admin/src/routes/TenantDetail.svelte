@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
@@ -33,8 +33,8 @@
   let savingIdp = '';
   let scimBusy = false;
   let newScimToken = '';
-  let oidcForm = { enabled: false, issuer: '', authorization_endpoint: '', token_endpoint: '', userinfo_endpoint: '', client_id: '', client_secret: '', redirect_uri: '' };
-  let oauth2Form = { enabled: false, issuer: '', authorization_endpoint: '', token_endpoint: '', userinfo_endpoint: '', client_id: '', client_secret: '', redirect_uri: '' };
+  let oidcForm = { enabled: false, issuer: '', authorization_endpoint: '', token_endpoint: '', userinfo_endpoint: '', client_id: '', client_secret: '', redirect_uri: '', scopes: '', userinfo_root: '', subject_claim: '', email_claim: '', name_claim: '', username_claim: '' };
+  let oauth2Form = { enabled: false, issuer: '', authorization_endpoint: '', token_endpoint: '', userinfo_endpoint: '', client_id: '', client_secret: '', redirect_uri: '', scopes: '', userinfo_root: '', subject_claim: '', email_claim: '', name_claim: '', username_claim: '' };
   let samlForm = { enabled: false, idp_entity_id: '', idp_sso_url: '', idp_cert: '', sp_entity_id: '', idp_certificate_configured: false };
 
   // Quick actions for tenant_admin
@@ -180,7 +180,13 @@
         userinfo_endpoint: c.userinfo_endpoint || '',
         client_id: c.client_id || '',
         client_secret: '',
-        redirect_uri: c.redirect_uri || ''
+        redirect_uri: c.redirect_uri || '',
+        scopes: c.scopes || '',
+        userinfo_root: c.userinfo_root || '',
+        subject_claim: c.subject_claim || '',
+        email_claim: c.email_claim || '',
+        name_claim: c.name_claim || '',
+        username_claim: c.username_claim || ''
       };
     }
     const oauth2 = byProvider.oauth2;
@@ -194,7 +200,13 @@
         userinfo_endpoint: c.userinfo_endpoint || '',
         client_id: c.client_id || '',
         client_secret: '',
-        redirect_uri: c.redirect_uri || ''
+        redirect_uri: c.redirect_uri || '',
+        scopes: c.scopes || '',
+        userinfo_root: c.userinfo_root || '',
+        subject_claim: c.subject_claim || '',
+        email_claim: c.email_claim || '',
+        name_claim: c.name_claim || '',
+        username_claim: c.username_claim || ''
       };
     }
     const saml = byProvider.saml;
@@ -220,7 +232,13 @@
         token_endpoint: form.token_endpoint || undefined,
         userinfo_endpoint: form.userinfo_endpoint || undefined,
         client_id: form.client_id || undefined,
-        redirect_uri: form.redirect_uri || undefined
+        redirect_uri: form.redirect_uri || undefined,
+        scopes: form.scopes || undefined,
+        userinfo_root: form.userinfo_root || undefined,
+        subject_claim: form.subject_claim || undefined,
+        email_claim: form.email_claim || undefined,
+        name_claim: form.name_claim || undefined,
+        username_claim: form.username_claim || undefined
       },
       client_secret: form.client_secret || undefined
     };
@@ -571,6 +589,24 @@
               </label>
               <label class="text-xs font-semibold text-gray-600 sm:col-span-2">Callback URL
                 <input bind:value={provider.form.redirect_uri} placeholder={`${window.location.origin}/api/v1/auth/sso/${provider.key}/callback`} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">Scopes
+                <input bind:value={provider.form.scopes} placeholder="Space-separated, e.g. openid email profile" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">UserInfo envelope path
+                <input bind:value={provider.form.userinfo_root} placeholder="Unwrap non-standard userinfo, e.g. data" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">Subject claim
+                <input bind:value={provider.form.subject_claim} placeholder="sub" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">Email claim
+                <input bind:value={provider.form.email_claim} placeholder="email" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">Name claim
+                <input bind:value={provider.form.name_claim} placeholder="name" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              </label>
+              <label class="text-xs font-semibold text-gray-600">Username claim
+                <input bind:value={provider.form.username_claim} placeholder="preferred_username" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
             </div>
             <div class="flex justify-end mt-3">
