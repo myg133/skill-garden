@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { useLocation, navigate } from 'svelte-routing';
   import { _ } from 'svelte-i18n';
   import { auth, selectedNav } from '../stores/auth.js';
@@ -107,8 +107,9 @@
         return roleFiltered
           .map(g => ({ ...g, children: g.tabs.filter(c => canSee(c, $permissionStore)) }))
           .filter(g => g.children.length > 0)
-          // 已进入具体租户后，租户列表入口由顶部选择器承担
-          .filter(g => !(g.key === 'tenants' && $selectedTenant?.id));
+          // 系统管理员进入具体租户后，租户列表入口由顶部选择器承担；
+          // 租户管理员必须保留该入口，否则无法进入租户详情配置 SSO/SCIM。
+          .filter(g => !(g.key === 'tenants' && $selectedTenant?.id && isSuperAdmin()));
       })()
     : [];
 
