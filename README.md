@@ -151,23 +151,33 @@ kubectl apply -f .
 | 变量 | 说明 | 示例 |
 |------|------|------|
 | `DATABASE_URL` | PostgreSQL 连接 | `postgres://user:pass@host:5432/aionhive` |
-| `AION_HIVE_JWT_SECRET` | JWT 签名密钥 (≥32字符) | `change-me-in-production` |
+| `SKILLGARDEN_JWT_SECRET` | JWT 签名密钥 (≥32字符) | `change-me-in-production` |
 | `API_KEY_SALT` | API Key 加密盐 | `change-me-in-production` |
 
 ### 可选环境变量
 
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
-| `AION_HIVE_HTTP_PORT` | HTTP 端口 | `8080` |
-| `AION_HIVE_DATA_DIR` | 数据目录 | `/data` |
-| `AION_HIVE_PUBLIC_URL` | 公开 URL | `http://localhost:8080` |
+| `SKILLGARDEN_HTTP_PORT` | HTTP 端口 | `8080` |
+| `SKILLGARDEN_DATA_DIR` | 数据目录 | `/data` |
+| `SKILLGARDEN_PUBLIC_URL` | 公开 URL | `http://localhost:8080` |
 | `RUST_LOG` | 日志级别 | `warn` |
 | `GITLAB_URL` | GitLab 地址 | - |
 | `GITLAB_TOKEN` | GitLab Token | - |
 | `GITLAB_GROUP` | GitLab 组 | - |
 | `GIT_PROXY_API_BASE` | Git 代理 API | - |
-| `AION_HIVE_EVAL_WEBHOOK_URLS` | 评估 Webhook URLs | - |
-| `AION_HIVE_CLI_ENCRYPTION_KEY` | CLI 加密密钥 (64 字符 hex) | - |
+| `SKILLGARDEN_EVAL_WEBHOOK_URLS` | 评估 Webhook URLs | - |
+| `SKILLGARDEN_CLI_ENCRYPTION_KEY` | CLI 加密密钥 (64 字符 hex) | - |
+| `SKILLGARDEN_ADMIN_DIST` | Admin SPA 托管目录（目录无 `index.html` 则静默关闭静态托管） | `./admin/dist` |
+| `SKILLGARDEN_TENANT_MODE` | 多租户模式：`saas` / `private_enterprise` / `internal_delivery`（后两者注册关闭、管理员建租户） | `saas` |
+| `SKILLGARDEN_SELF_SERVICE_TENANT` | 允许用户自助申请建租户（仅 saas 生效） | `false` |
+| `SKILLGARDEN_MAX_TENANTS_PER_USER` | 单用户可创建租户数上限（0=不限） | `1` |
+| `SKILLGARDEN_TENANT_APPROVAL_REQUIRED` | 自助建租户是否需管理员审批 | `false` |
+| `SKILLGARDEN_LICENSE_FILE` | 配额/feature 开关 JSON 路径；路径非空但文件缺失或非法会 **fail-closed** 拒绝写操作 | - |
+| `SKILLGARDEN_PASSWORD_RESET_WEBHOOK` | 自助找回密码 webhook（为空则关闭该功能） | - |
+| `SKILLGARDEN_PLUGIN_RUNTIME_IMAGE` | 插件执行运行时镜像；未配置则拒绝执行插件代码 | - |
+
+> 迁移注意：v0.3.0 起变量前缀由 `AION_HIVE_*` 改为 `SKILLGARDEN_*`。旧变量名会被服务端**静默忽略**（JWT 密钥会退回内置默认值），升级时必须先改配置再滚动发布。
 
 ## 部署流程
 

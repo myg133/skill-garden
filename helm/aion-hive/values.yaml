@@ -138,7 +138,7 @@ env:
         key: database-url
 
   # 必需: JWT 密钥 (Secret)
-  - name: AION_HIVE_JWT_SECRET
+  - name: SKILLGARDEN_JWT_SECRET
     valueFrom:
       secretKeyRef:
         name: aionhive-secret
@@ -159,6 +159,13 @@ env:
   #       key: token
 
 # -----------------------------------------
+# Secret 值（占位，生产/预发必须用环境 values 或 --set 覆盖）
+# -----------------------------------------
+# 缺省为空对象，使 chart 在未提供环境 values 时也能通过 helm template 渲染；
+# 真实校验由 templates/secret.yaml 的 default 兜底值负责（默认值不可用于生产）。
+secrets: {}
+
+# -----------------------------------------
 # 配置映射 (非敏感配置, 通过 envFrom 注入)
 # -----------------------------------------
 # 用途: 所有非敏感的运行配置变量
@@ -167,10 +174,23 @@ configMap:
   enabled: true
   # existingName: ""  # 如使用外部 ConfigMap，设置名称
   data:
-    AION_HIVE_HTTP_PORT: "8080"
-    AION_HIVE_DATA_DIR: "/data"
+    SKILLGARDEN_HTTP_PORT: "8080"
+    SKILLGARDEN_DATA_DIR: "/data"
     RUST_LOG: "warn"
-    # AION_HIVE_PUBLIC_URL: "https://aionhive.example.com"
+    # 服务端托管 Admin SPA 的目录；目录不存在或不含 index.html 时静默关闭静态托管。
+    # 镜像内必须包含该目录（仓库无 Dockerfile，构建方式需与镜像发布流程核对）。
+    SKILLGARDEN_ADMIN_DIST: "/app/admin/dist"
+    # 多租户模式：saas | private_enterprise | internal_delivery
+    # 私有化/内网交付场景应设为 private_enterprise 或 internal_delivery（注册关闭、管理员建租户）
+    SKILLGARDEN_TENANT_MODE: "saas"
+    SKILLGARDEN_SELF_SERVICE_TENANT: "false"
+    SKILLGARDEN_MAX_TENANTS_PER_USER: "1"
+    SKILLGARDEN_TENANT_APPROVAL_REQUIRED: "false"
+    # 以下按需开启
+    # SKILLGARDEN_PUBLIC_URL: "https://skillgarden.example.com"
+    # SKILLGARDEN_LICENSE_FILE: "/data/license.json"   # 配额与 feature 开关；文件缺失/非法会 fail-closed
+    # SKILLGARDEN_PASSWORD_RESET_WEBHOOK: "https://hooks.example.com/reset"
+    # SKILLGARDEN_PLUGIN_RUNTIME_IMAGE: "skillgarden/plugin-runtime:0.3.0"  # 未配置则拒绝执行插件代码
     # GITLAB_URL: "https://gitlab.example.com"
 
 # -----------------------------------------

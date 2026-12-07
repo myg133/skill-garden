@@ -72,8 +72,8 @@ configMap:
   enabled: true
   data:
     RUST_LOG: "info"
-    AION_HIVE_HTTP_PORT: "8080"
-    AION_HIVE_DATA_DIR: "/data"
+    SKILLGARDEN_HTTP_PORT: "8080"
+    SKILLGARDEN_DATA_DIR: "/data"
 
 # Secret 配置 (使用 --set 覆盖)
 secrets:

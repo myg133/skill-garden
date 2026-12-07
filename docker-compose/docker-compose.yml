@@ -20,12 +20,12 @@ services:
       - "${APP_PORT:-8080}:8080"
     environment:
       - DATABASE_URL=${DATABASE_URL:-postgres://aionhive:password@db:5432/aionhive}
-      - AION_HIVE_HTTP_PORT=8080
-      - AION_HIVE_DATA_DIR=/data
-      - AION_HIVE_PUBLIC_URL=${PUBLIC_URL:-http://localhost:8080}
+      - SKILLGARDEN_HTTP_PORT=8080
+      - SKILLGARDEN_DATA_DIR=/data
+      - SKILLGARDEN_PUBLIC_URL=${PUBLIC_URL:-http://localhost:8080}
       - RUST_LOG=${RUST_LOG:-info}
-      - AION_HIVE_JWT_SECRET=${JWT_SECRET:-change-me-in-production}
-      - AION_HIVE_JWT_EXPIRY_HOURS=${JWT_EXPIRY_HOURS:-24}
+      - SKILLGARDEN_JWT_SECRET=${JWT_SECRET:-change-me-in-production}
+      - SKILLGARDEN_JWT_EXPIRY_HOURS=${JWT_EXPIRY_HOURS:-24}
       - API_KEY_SALT=${API_KEY_SALT:-change-me-in-production}
       # GitLab 集成 (可选)
       - GITLAB_URL=${GITLAB_URL:-}
@@ -35,9 +35,21 @@ services:
       # Git 代理 (可选)
       - GIT_PROXY_API_BASE=${GIT_PROXY_API_BASE:-}
       # 评估 Webhook (可选)
-      - AION_HIVE_EVAL_WEBHOOK_URLS=${EVAL_WEBHOOK_URLS:-}
+      - SKILLGARDEN_EVAL_WEBHOOK_URLS=${EVAL_WEBHOOK_URLS:-}
       # CLI 加密密钥 (可选)
-      - AION_HIVE_CLI_ENCRYPTION_KEY=${CLI_ENCRYPTION_KEY:-}
+      - SKILLGARDEN_CLI_ENCRYPTION_KEY=${CLI_ENCRYPTION_KEY:-}
+      # Admin SPA 托管目录（镜像内需包含该目录）
+      - SKILLGARDEN_ADMIN_DIST=${ADMIN_DIST:-/app/admin/dist}
+      # 多租户模式: saas | private_enterprise | internal_delivery
+      - SKILLGARDEN_TENANT_MODE=${TENANT_MODE:-saas}
+      - SKILLGARDEN_SELF_SERVICE_TENANT=${SELF_SERVICE_TENANT:-false}
+      - SKILLGARDEN_MAX_TENANTS_PER_USER=${MAX_TENANTS_PER_USER:-1}
+      - SKILLGARDEN_TENANT_APPROVAL_REQUIRED=${TENANT_APPROVAL_REQUIRED:-false}
+      # 配额/feature 开关（文件缺失或非法会 fail-closed）
+      - SKILLGARDEN_LICENSE_FILE=${LICENSE_FILE:-}
+      - SKILLGARDEN_PASSWORD_RESET_WEBHOOK=${PASSWORD_RESET_WEBHOOK:-}
+      # 插件执行运行时镜像（未配置则拒绝执行插件代码）
+      - SKILLGARDEN_PLUGIN_RUNTIME_IMAGE=${PLUGIN_RUNTIME_IMAGE:-}
     volumes:
       - aionhive_data:/data
       - aionhive_skills:/skills

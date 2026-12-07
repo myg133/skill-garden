@@ -45,7 +45,7 @@ spec:
                 secretKeyRef:
                   name: aionhive-secret
                   key: database-url
-            - name: AION_HIVE_JWT_SECRET
+            - name: SKILLGARDEN_JWT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: aionhive-secret
@@ -55,14 +55,24 @@ spec:
                 secretKeyRef:
                   name: aionhive-secret
                   key: api-key-salt
-            - name: AION_HIVE_HTTP_PORT
+            - name: SKILLGARDEN_HTTP_PORT
               value: "8080"
-            - name: AION_HIVE_DATA_DIR
+            - name: SKILLGARDEN_DATA_DIR
               value: "/data"
             - name: RUST_LOG
               value: "warn"
             - name: RUST_BACKTRACE
               value: "1"
+            - name: SKILLGARDEN_ADMIN_DIST
+              value: "/app/admin/dist"
+            - name: SKILLGARDEN_TENANT_MODE
+              value: "saas"
+            - name: SKILLGARDEN_SELF_SERVICE_TENANT
+              value: "false"
+            - name: SKILLGARDEN_MAX_TENANTS_PER_USER
+              value: "1"
+            - name: SKILLGARDEN_TENANT_APPROVAL_REQUIRED
+              value: "false"
           livenessProbe:
             httpGet:
               path: /health
