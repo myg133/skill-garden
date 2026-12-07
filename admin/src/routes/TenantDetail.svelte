@@ -62,9 +62,10 @@
       const orgsRes = await api.listOrganizations({ tenant_id: tenantId, limit: 100 });
       orgs = orgsRes.data || [];
 
-      // 加载租户管理员
+      // 加载租户管理员：接口返回该租户全部角色分配（含大量 member），
+      // 这里是「Tenant Admins」区块，只保留租户级管理员。
       const rolesRes = await api.listTenantRoleAssignments({ tenant_id: tenantId });
-      admins = rolesRes.data || [];
+      admins = (rolesRes.data || []).filter((a) => a.role_name === 'tenant_admin');
 
       const [idpRes, scimRes] = await Promise.all([
         api.listIdpConfigs(tenantId),
