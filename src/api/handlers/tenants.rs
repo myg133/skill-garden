@@ -101,29 +101,37 @@ pub async fn create_tenant_handler(
     // 提前提取 admin_email 以避免后续借用 body
     let admin_email_opt = body.admin_email.clone();
 
-    if is_enterprise {
-        let admin_email = admin_email_opt.as_ref().ok_or_else(|| {
-            ApiError::BadRequest("admin_email is required in enterprise mode".to_string())
-        })?;
+    // 显式指定的管理员：任何模式下都要解析并校验。
+    // 旧实现只在企业模式处理，SaaS 下静默丢弃 —— 界面填了却没人被加进租户。
+    let explicit_admin = match admin_email_opt.as_ref() {
+        Some(email) => Some(
+            state
+                .identity
+                .get_by_email(email)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?
+                .ok_or_else(|| {
+                    ApiError::BadRequest(format!("User with email '{}' not found", email))
+                })?,
+        ),
+        None => None,
+    };
 
-        // 验证用户存在
-        let admin_user = state
-            .identity
-            .get_by_email(admin_email)
-            .await
-            .map_err(|e| ApiError::InternalError(e.to_string()))?
-            .ok_or_else(|| {
-                ApiError::BadRequest(format!("User with email '{}' not found", admin_email))
-            })?;
+    if is_enterprise && explicit_admin.is_none() {
+        return Err(ApiError::BadRequest(
+            "admin_email is required in enterprise mode".to_string(),
+        ));
+    }
 
-        // 创建租户
-        let tenant = state
-            .tenant
-            .create(body.into())
-            .await
-            .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    // 创建租户（先校验管理员再落库，避免管理员无效时留下孤儿租户）
+    let tenant = state
+        .tenant
+        .create(body.into())
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
 
-        // 分配 tenant_admin 角色
+    // 分配 tenant_admin 角色（管理员邮箱有效时；企业模式必填，SaaS 模式可选）
+    if let Some(admin_user) = explicit_admin {
         state
             .tenant_role_assignment
             .assign(admin_user.id, tenant.id, "tenant_admin", Some(identity_id))
@@ -131,25 +139,14 @@ pub async fn create_tenant_handler(
             .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
         tracing::info!(
-            "Created enterprise tenant '{}' (id={}) with admin '{}' (id={})",
+            "Created tenant '{}' (id={}) with admin '{}' (id={})",
             tenant.name,
             tenant.id,
-            admin_email,
+            admin_email_opt.as_deref().unwrap_or("-"),
             admin_user.id
         );
-
-        return Ok((
-            StatusCode::CREATED,
-            Json(serde_json::to_value(tenant).unwrap()),
-        ));
     }
 
-    // SaaS 模式：保持原有逻辑（无需 admin_email）
-    let tenant = state
-        .tenant
-        .create(body.into())
-        .await
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
     Ok((
         StatusCode::CREATED,
         Json(serde_json::to_value(tenant).unwrap()),

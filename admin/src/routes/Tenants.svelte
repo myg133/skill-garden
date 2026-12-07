@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { Link, navigate } from 'svelte-routing';
   import { _ } from 'svelte-i18n';
@@ -19,7 +19,6 @@
   let creating = false;
 
   // 企业模式检测（通过检查 URL 参数或 API）
-  let isEnterpriseMode = false;
   // 搜索用户时的临时变量
   let userSearchQuery = '';
   let searchResults = [];
@@ -117,14 +116,12 @@
 
   async function handleCreate() {
     if (!newTenant.name.trim() || !newTenant.slug.trim()) return;
-    // 企业模式需要 admin_email
-    if (isEnterpriseMode && !newTenant.admin_email.trim()) return;
     creating = true;
     try {
       const payload = {
         name: newTenant.name,
         slug: newTenant.slug,
-        ...(isEnterpriseMode && newTenant.admin_email && { admin_email: newTenant.admin_email })
+        ...(newTenant.admin_email.trim() && { admin_email: newTenant.admin_email.trim() })
       };
       await api.createTenant(payload);
       newTenant = { name: '', slug: '', admin_email: '' };
@@ -490,7 +487,7 @@
       <div>
         <label for="admin-email" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
           {$_('tenants.adminEmail') || 'Administrator Email'}
-          <span class="text-rose-500">*</span>
+          <span class="text-gray-400 normal-case font-normal">({$_('common.optional') || 'optional'})</span>
         </label>
         <input
           id="admin-email"
@@ -528,7 +525,7 @@
         </button>
         <button
           on:click={handleCreate}
-          disabled={creating || !newTenant.name.trim() || !newTenant.slug.trim() || (isEnterpriseMode && !newTenant.admin_email.trim())}
+          disabled={creating || !newTenant.name.trim() || !newTenant.slug.trim()}
           class="btn-primary px-5 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {creating ? $_('common.loading') : $_('common.create')}
