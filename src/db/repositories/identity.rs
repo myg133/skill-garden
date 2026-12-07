@@ -272,6 +272,51 @@ impl IdentityRepository {
     }
 
     /// 搜索身份（按名字/邮箱/username 模糊匹配）
+    /// 按调用者可访问的租户范围搜索身份，避免跨租户泄露用户信息。
+    /// 归属判定口径与访问模型一致：直接租户角色，或经组织成员关系派生的租户。
+    pub async fn search_in_tenants(
+        &self,
+        query: &str,
+        limit: i64,
+        tenant_ids: &[Uuid],
+    ) -> DbResult<Vec<Identity>> {
+        let search_pattern = format!("%{}%", query.to_lowercase());
+        let identities = sqlx::query_as::<_, IdentityRow>(
+            r#"
+            SELECT id, identity_type, username, display_name, external_id, name, email, avatar_url, password_hash, is_system_admin, status, metadata, created_at, updated_at
+            FROM identities i
+            WHERE i.status = 'active'
+              AND (
+                LOWER(i.name) LIKE $1
+                OR LOWER(i.username) LIKE $1
+                OR LOWER(i.email) LIKE $1
+                OR LOWER(i.display_name) LIKE $1
+              )
+              AND (
+                EXISTS (
+                    SELECT 1 FROM tenant_role_assignments tra
+                    WHERE tra.identity_id = i.id AND tra.tenant_id = ANY($3)
+                )
+                OR EXISTS (
+                    SELECT 1 FROM org_memberships om
+                    JOIN organizations o ON o.id = om.organization_id
+                    WHERE om.identity_id = i.id AND o.tenant_id = ANY($3)
+                )
+              )
+            ORDER BY i.name ASC
+            LIMIT $2
+            "#,
+        )
+        .bind(&search_pattern)
+        .bind(limit)
+        .bind(tenant_ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(identities.into_iter().map(|i| i.into()).collect())
+    }
+
     pub async fn search(&self, query: &str, limit: i64) -> DbResult<Vec<Identity>> {
         let search_pattern = format!("%{}%", query.to_lowercase());
         let identities = sqlx::query_as::<_, IdentityRow>(

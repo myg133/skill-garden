@@ -169,4 +169,17 @@ impl IdentityService {
             .await
             .map_err(|e| AppError::InternalError(e.to_string()))
     }
+
+    /// 限定租户范围的身份搜索（非系统管理员使用）
+    pub async fn search_in_tenants(
+        &self,
+        query: &str,
+        limit: i64,
+        tenant_ids: &[Uuid],
+    ) -> Result<Vec<Identity>, AppError> {
+        self.repo
+            .search_in_tenants(query, limit, tenant_ids)
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
 }

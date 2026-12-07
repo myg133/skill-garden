@@ -184,8 +184,9 @@ pub async fn search_identities_handler(
     agent_context: AgentContext,
     Query(query): Query<SearchIdentitiesQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    // Require authentication - any logged in user can search
-    let _identity_id = require_auth(&agent_context)
+    // Require authentication - any logged in user can search, but results are
+    // scoped to the caller's tenants to avoid cross-tenant user disclosure.
+    let identity_id = require_auth(&agent_context)
         .await
         .map_err(|e| ApiError::Unauthorized(e.to_string()))?;
 
@@ -197,11 +198,38 @@ pub async fn search_identities_handler(
     }
 
     let limit = query.limit.unwrap_or(10).min(50);
-    let identities = state
-        .identity
-        .search(query_str, limit)
+
+    let perm_ctx = state
+        .permission
+        .build_context(identity_id)
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    let is_super = perm_ctx
+        .system_roles
+        .iter()
+        .any(|r| r == "super_admin" || r == "marketplace_admin");
+
+    let identities = if is_super {
+        // 系统管理员跨租户可见
+        state
+            .identity
+            .search(query_str, limit)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?
+    } else {
+        let mut tenant_ids: Vec<Uuid> = perm_ctx.tenant_roles.iter().map(|(t, _)| *t).collect();
+        tenant_ids.sort_unstable();
+        tenant_ids.dedup();
+        if tenant_ids.is_empty() {
+            Vec::new()
+        } else {
+            state
+                .identity
+                .search_in_tenants(query_str, limit, &tenant_ids)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?
+        }
+    };
 
     // Convert to search result format (without sensitive fields)
     let results: Vec<serde_json::Value> = identities

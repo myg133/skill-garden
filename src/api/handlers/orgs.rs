@@ -21,6 +21,48 @@ use crate::services::LicenseService;
 /// 验证当前用户是指定组织的成员，可选最低角色要求
 /// super_admin 全局通过；tenant_admin 对其租户下所有组织通过。
 /// 非管理员用户回退到 build_context 的 org_roles 检查。
+/// 组织成员归属校验。
+///
+/// 堵住「A 租户的组织管理员把 B 租户用户拉进自己组织」的越权路径：
+/// - 绑定租户的组织：目标用户必须属于该租户（直接租户角色，或经组织成员派生的租户）
+/// - 全局组织（tenant_id 为空）：不属于任何租户，仅系统管理员可加人
+///
+/// 背景：org_memberships 本身没有租户字段，且 list_user_tenant_ids 会把
+/// 「成员所在组织的租户」算作用户的租户归属，因此跨租户拉人会同时放大可见范围。
+async fn ensure_target_in_org_tenant(
+    state: &ApiState,
+    agent_context: &AgentContext,
+    org_tenant_id: Option<Uuid>,
+    target_identity_id: Uuid,
+) -> Result<(), ApiError> {
+    use crate::db::repositories::org_membership::OrgMembershipRepository;
+
+    match org_tenant_id {
+        Some(tenant_id) => {
+            let direct = !state
+                .tenant_role_assignment
+                .find_by_identity_and_tenant(target_identity_id, tenant_id)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?
+                .is_empty();
+            let derived = OrgMembershipRepository::new(state.agent_repo.pool().clone())
+                .list_user_tenant_ids(target_identity_id)
+                .await
+                .map(|ids| ids.contains(&tenant_id))
+                .unwrap_or(false);
+            if !direct && !derived {
+                return Err(ApiError::Forbidden(
+                    "Target user does not belong to this organization's tenant".to_string(),
+                ));
+            }
+        }
+        None => {
+            require_super_admin(state, agent_context).await?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn create_org_handler(
     State(state): State<ApiState>,
     agent_context: AgentContext,
@@ -552,6 +594,9 @@ pub async fn invite_org_member_handler(
             .map_err(|e| ApiError::BadRequest(e.to_string()))?
             .ok_or_else(|| ApiError::NotFound(format!("User with email '{}' not found", email)))?
     };
+    // 跨租户保护：目标用户必须属于该组织的租户；全局组织仅超管可加人
+    ensure_target_in_org_tenant(&state, &agent_context, org.tenant_id, target_identity.id).await?;
+
     let target_label = target_identity
         .email
         .clone()
@@ -626,6 +671,9 @@ pub async fn invite_org_member_by_id_handler(
             .map_err(|e| ApiError::BadRequest(e.to_string()))?
             .ok_or_else(|| ApiError::NotFound(format!("User with email '{}' not found", email)))?
     };
+    // 跨租户保护：目标用户必须属于该组织的租户；全局组织仅超管可加人
+    ensure_target_in_org_tenant(&state, &agent_context, org.tenant_id, target_identity.id).await?;
+
     let target_label = target_identity
         .email
         .clone()
