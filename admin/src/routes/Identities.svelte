@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
@@ -8,11 +8,15 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   const ACT = ACTIONS.Identities;
   const VALID_SYSTEM_ROLES = ['super_admin', 'marketplace_admin', 'marketplace_reviewer'];
 
   let identities = [];
+  const pageSize = 20;
+  let pageOffset = 0;
+  let hasMore = false;
   let roleAssignments = {}; // identity_id -> Set of role_names
   let loading = true;
   let error = '';
@@ -29,6 +33,8 @@
   onMount(() => {
     void loadAll();
     return onTenantChange(() => {
+      // 换租户后数据源变了，回到第一页
+      pageOffset = 0;
       void loadAll();
     });
   });
@@ -37,13 +43,15 @@
     loading = true;
     error = '';
     try {
-      const params = { limit: 100 };
+      const params = { limit: pageSize, offset: pageOffset };
       if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
       const [identRes, rolesRes] = await Promise.all([
         api.listIdentities(params),
         api.listSystemRoleAssignments()
       ]);
       identities = identRes.data || [];
+    // 接口未返回 total，用「本页是否满页」推断还有没有下一页
+    hasMore = identities.length === pageSize;
       // Build role map: identity_id -> Set of role_names
       roleAssignments = {};
       const data = rolesRes.data || rolesRes || [];
@@ -291,6 +299,16 @@
         </tbody>
       </table>
     </div>
+
+    <Pagination
+      total={null}
+      hasMore={hasMore}
+      limit={pageSize}
+      offset={pageOffset}
+      loading={loading}
+      unit="位"
+      onChange={(next) => { pageOffset = next; loadAll(); }}
+    />
   {/if}
 </div>
 
