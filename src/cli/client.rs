@@ -245,14 +245,22 @@ impl ApiClient {
             .with_context(|| format!("无法创建临时目录: {}", temp.display()))?;
 
         let result = (|| -> Result<()> {
-            let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(std::io::Cursor::new(bytes)));
+            let mut archive =
+                tar::Archive::new(flate2::read::GzDecoder::new(std::io::Cursor::new(bytes)));
             let mut files = 0usize;
             let mut total = 0u64;
             for entry in archive.entries().context("读取 tarball 失败")? {
                 let mut entry = entry.context("读取 tarball 条目失败")?;
                 let path = entry.path().context("读取条目路径失败")?.into_owned();
                 if path.is_absolute()
-                    || path.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_)))
+                    || path.components().any(|c| {
+                        matches!(
+                            c,
+                            std::path::Component::ParentDir
+                                | std::path::Component::RootDir
+                                | std::path::Component::Prefix(_)
+                        )
+                    })
                 {
                     anyhow::bail!("tarball 包含非法路径: {}", path.display());
                 }
@@ -293,7 +301,6 @@ impl ApiClient {
         }
         Ok(())
     }
-
 }
 
 // ============ JSON-RPC 响应格式 ============

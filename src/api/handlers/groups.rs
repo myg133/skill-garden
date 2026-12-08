@@ -147,9 +147,8 @@ pub async fn create_group_handler(
             .and_then(|list| list.into_iter().next())
             .map(|t| t.id);
     }
-    let tenant_id = tenant_id.ok_or_else(|| {
-        ApiError::BadRequest("Cannot determine tenant for this team".to_string())
-    })?;
+    let tenant_id = tenant_id
+        .ok_or_else(|| ApiError::BadRequest("Cannot determine tenant for this team".to_string()))?;
 
     // 权限：超级管理员放行；否则需是该租户的管理员或成员
     let is_super = state

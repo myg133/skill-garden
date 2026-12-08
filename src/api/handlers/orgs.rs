@@ -220,12 +220,7 @@ pub async fn list_orgs_handler(
     };
 
     // 名称模糊搜索：配合分页使用，避免用户在大列表里翻页找目标
-    let all_orgs = match query
-        .q
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    {
+    let all_orgs = match query.q.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         Some(keyword) => {
             let needle = keyword.to_lowercase();
             all_orgs

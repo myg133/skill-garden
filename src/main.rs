@@ -483,7 +483,6 @@ async fn main() -> Result<()> {
         }
     }
 
-
     let data_dir = std::env::var("SKILLGARDEN_DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("data"));

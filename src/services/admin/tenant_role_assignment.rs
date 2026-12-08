@@ -84,7 +84,13 @@ impl TenantRoleAssignmentService {
         limit: i64,
         offset: i64,
         q: Option<&str>,
-    ) -> Result<(Vec<crate::db::repositories::tenant_role_assignment::TenantMemberRow>, i64), AppError> {
+    ) -> Result<
+        (
+            Vec<crate::db::repositories::tenant_role_assignment::TenantMemberRow>,
+            i64,
+        ),
+        AppError,
+    > {
         self.repo
             .list_members(tenant_id, limit, offset, q)
             .await

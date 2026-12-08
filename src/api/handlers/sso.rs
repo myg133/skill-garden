@@ -435,7 +435,11 @@ async fn provision_identity(
     name: Option<&str>,
     username: Option<&str>,
 ) -> Result<Identity, String> {
-    if let Some(mapping) = state.idp.mapping(tenant.id, provider, "user", external_id).await {
+    if let Some(mapping) = state
+        .idp
+        .mapping(tenant.id, provider, "user", external_id)
+        .await
+    {
         if let Some(identity) = state
             .identity
             .get(mapping.local_id)
@@ -460,12 +464,11 @@ async fn provision_identity(
             .find_by_identity_and_tenant(existing.id, tenant.id)
             .await
             .map_err(|e| e.to_string())?;
-        let org_tenants = crate::db::repositories::OrgMembershipRepository::new(
-            state.agent_repo.pool().clone(),
-        )
-        .list_user_tenant_ids(existing.id)
-        .await
-        .unwrap_or_default();
+        let org_tenants =
+            crate::db::repositories::OrgMembershipRepository::new(state.agent_repo.pool().clone())
+                .list_user_tenant_ids(existing.id)
+                .await
+                .unwrap_or_default();
         if tenant_roles.is_empty() && !org_tenants.contains(&tenant.id) {
             return Err(
                 "email is already registered to another tenant; provision this user through SCIM or an explicit role assignment"
@@ -712,11 +715,7 @@ pub async fn oidc_callback(
             Ok(i) => i,
             Err(e) => return bad(e),
         };
-    finish_login(
-        &identity,
-        stored.redirect_to.as_deref().unwrap_or("/"),
-    )
-    .await
+    finish_login(&identity, stored.redirect_to.as_deref().unwrap_or("/")).await
 }
 
 #[cfg(feature = "server")]
@@ -945,11 +944,7 @@ pub async fn saml_acs(
         Ok(i) => i,
         Err(e) => return bad(e),
     };
-    finish_login(
-        &identity,
-        stored.redirect_to.as_deref().unwrap_or("/"),
-    )
-    .await
+    finish_login(&identity, stored.redirect_to.as_deref().unwrap_or("/")).await
 }
 
 #[cfg(test)]

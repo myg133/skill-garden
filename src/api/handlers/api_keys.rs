@@ -180,9 +180,8 @@ pub async fn create_my_api_key_handler(
 
     // 一次性接入 token：Agent 用它换取上面这只 key，避免长期密钥出现在聊天记录里。
     // token 用后即废、不设时间过期；签发失败不影响 key 本身可用。
-    let setup = crate::services::agent_setup::AgentSetupService::new(
-        state.agent_repo.pool().clone(),
-    );
+    let setup =
+        crate::services::agent_setup::AgentSetupService::new(state.agent_repo.pool().clone());
     match setup.issue(identity_id, body.tenant_id, &key.key).await {
         Ok(token) => {
             if let Some(obj) = payload.as_object_mut() {

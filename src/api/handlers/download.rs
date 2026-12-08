@@ -47,7 +47,9 @@ pub async fn download_skill_handler(
         .find_by_name_version(&name, &version)
         .await
         .map_err(|e| ApiError::InternalError(format!("Failed to load skill package: {}", e)))?
-        .ok_or_else(|| ApiError::NotFound(format!("Skill '{}' version {} not found", name, version)))?;
+        .ok_or_else(|| {
+            ApiError::NotFound(format!("Skill '{}' version {} not found", name, version))
+        })?;
 
     // API-created skills may have no local Git repository yet; materialize SKILL.md
     // before generating the archive so install is not a 500.
@@ -62,7 +64,11 @@ pub async fn download_skill_handler(
     if state.skill_git.tag_commit(&repo_dir, &tag_name).is_none() {
         state
             .skill_git
-            .git_tag_approved(&repo_dir, &tag_name, &format!("Release {} {}", name, version))
+            .git_tag_approved(
+                &repo_dir,
+                &tag_name,
+                &format!("Release {} {}", name, version),
+            )
             .map_err(|e| ApiError::Conflict(format!("Skill release cannot be tagged: {}", e)))?;
     }
 

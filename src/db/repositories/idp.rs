@@ -284,5 +284,4 @@ impl IdpRepository {
             .map_err(|e| DbError::QueryError(e.to_string()))?;
         Ok(())
     }
-
 }

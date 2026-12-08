@@ -371,7 +371,6 @@ impl GroupRepository {
 
         Ok(tenant_id.flatten())
     }
-
 }
 
 #[derive(sqlx::FromRow)]
@@ -388,8 +387,6 @@ struct GroupRow {
     created_at: chrono::DateTime<Utc>,
     updated_at: chrono::DateTime<Utc>,
 }
-
-
 
 impl From<GroupRow> for Group {
     fn from(row: GroupRow) -> Self {
