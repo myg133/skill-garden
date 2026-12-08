@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_org_member, ApiState};
+use super::helpers::{require_group_access, require_group_manage, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -28,7 +28,7 @@ pub async fn list_group_members_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", group_id)))?;
-    require_org_member(&state, &agent_context, group.organization_id, None).await?;
+    require_group_access(&state, &agent_context, group_id).await?;
 
     let members = repo
         .list_members(group_id)
@@ -66,13 +66,7 @@ pub async fn add_group_member_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", group_id)))?;
-    require_org_member(
-        &state,
-        &agent_context,
-        group.organization_id,
-        Some(crate::models::org_membership::OrgRole::Admin),
-    )
-    .await?;
+    require_group_manage(&state, &agent_context, group_id).await?;
 
     let target_id = uuid::Uuid::parse_str(&body.agent_id)
         .map_err(|_| ApiError::BadRequest("Invalid subject".to_string()))?;
@@ -121,13 +115,7 @@ pub async fn update_group_member_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", group_id)))?;
-    require_org_member(
-        &state,
-        &agent_context,
-        group.organization_id,
-        Some(crate::models::org_membership::OrgRole::Admin),
-    )
-    .await?;
+    require_group_manage(&state, &agent_context, group_id).await?;
 
     let target_id = uuid::Uuid::parse_str(&member_subject)
         .map_err(|_| ApiError::BadRequest("Invalid member subject".to_string()))?;
@@ -173,13 +161,7 @@ pub async fn remove_group_member_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", group_id)))?;
-    require_org_member(
-        &state,
-        &agent_context,
-        group.organization_id,
-        Some(crate::models::org_membership::OrgRole::Admin),
-    )
-    .await?;
+    require_group_manage(&state, &agent_context, group_id).await?;
 
     let target_id = uuid::Uuid::parse_str(&member_subject)
         .map_err(|_| ApiError::BadRequest("Invalid member subject".to_string()))?;

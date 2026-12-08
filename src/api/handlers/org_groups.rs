@@ -24,7 +24,7 @@ async fn get_group_in_org(
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound("Group not found".to_string()))?;
-    if group.organization_id != org_id {
+    if group.organization_id != Some(org_id) {
         return Err(ApiError::NotFound("Group not found".to_string()));
     }
     Ok(group)
@@ -50,7 +50,13 @@ pub async fn create_org_group_handler(
     .await?;
 
     let mut new_group: crate::models::group::NewGroup = body.into();
-    new_group.organization_id = org_id;
+    new_group.organization_id = Some(org_id);
+    // 归属租户沿用组织所属租户
+    if let Ok(org) = state.organization.get_org(org_id).await {
+        if let Some(t) = org.tenant_id {
+            new_group.tenant_id = t;
+        }
+    }
 
     let group = state
         .group

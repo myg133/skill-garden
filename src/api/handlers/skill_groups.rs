@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_org_member, ApiState};
+use super::helpers::{require_group_manage, ApiState};
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
 
@@ -62,7 +62,7 @@ pub async fn add_skill_to_group_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", body.group_id)))?;
-    require_org_member(&state, &agent_context, group.organization_id, None).await?;
+    require_group_manage(&state, &agent_context, body.group_id).await?;
 
     let repo = GroupSkillRepository::new(pool);
     repo.associate_skill(NewGroupSkill {
@@ -112,7 +112,7 @@ pub async fn remove_skill_from_group_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", group_id)))?;
-    require_org_member(&state, &agent_context, group.organization_id, None).await?;
+    require_group_manage(&state, &agent_context, group_id).await?;
 
     let repo = GroupSkillRepository::new(pool);
     repo.dissociate_skill(group_id, &skill_id)

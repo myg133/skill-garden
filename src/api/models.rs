@@ -760,17 +760,23 @@ pub struct PermissionOverrideInput {
 
 #[derive(Debug, Deserialize)]
 pub struct CreateGroupBody {
-    pub organization_id: Uuid,
+    /// 团队归属租户；不传时按调用者所在租户推断
+    pub tenant_id: Option<Uuid>,
+    /// 可选：归属部门标签（不参与鉴权）
+    pub organization_id: Option<Uuid>,
     pub name: String,
     pub slug: String,
     pub description: Option<String>,
     pub group_type: Option<String>,
+    /// private（默认）/ tenant
+    pub visibility: Option<String>,
     pub permission_overrides: Option<Vec<PermissionOverrideInput>>,
 }
 
 impl From<CreateGroupBody> for crate::models::group::NewGroup {
     fn from(body: CreateGroupBody) -> Self {
         crate::models::group::NewGroup {
+            tenant_id: body.tenant_id.unwrap_or_default(),
             organization_id: body.organization_id,
             name: body.name,
             slug: body.slug,
@@ -779,6 +785,7 @@ impl From<CreateGroupBody> for crate::models::group::NewGroup {
                 .group_type
                 .map(|g| g.as_str().into())
                 .unwrap_or_default(),
+            visibility: Some(body.visibility.unwrap_or_else(|| "private".to_string())),
             settings: serde_json::json!({}),
         }
     }
@@ -790,6 +797,8 @@ pub struct UpdateGroupBody {
     pub slug: Option<String>,
     pub description: Option<String>,
     pub group_type: Option<String>,
+    /// private / tenant
+    pub visibility: Option<String>,
 }
 
 impl From<UpdateGroupBody> for crate::models::group::GroupUpdate {
@@ -799,6 +808,7 @@ impl From<UpdateGroupBody> for crate::models::group::GroupUpdate {
             slug: body.slug,
             description: body.description,
             group_type: body.group_type.map(|g| g.as_str().into()),
+            visibility: body.visibility,
             settings: None,
         }
     }
@@ -806,7 +816,12 @@ impl From<UpdateGroupBody> for crate::models::group::GroupUpdate {
 
 #[derive(Debug, Deserialize)]
 pub struct ListGroupsQuery {
+    /// 按归属部门过滤（团队与组织已解耦，这里只是标签过滤）
     pub organization_id: Option<Uuid>,
+    /// 按租户过滤（仅超级管理员有效）
+    pub tenant_id: Option<Uuid>,
+    /// 名称/描述模糊搜索
+    pub q: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }

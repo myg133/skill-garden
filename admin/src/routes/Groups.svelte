@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { Link } from 'svelte-routing';
@@ -35,7 +35,7 @@
   let lastLoadedOrgId = null;
   let unsubscribeOrg = () => {};
   let unsubscribeTenant = () => {};
-  let newGroup = { organization_id: '', name: '', slug: '', description: '', group_type: 'team' };
+  let newGroup = { organization_id: '', name: '', slug: '', description: '', group_type: 'team', visibility: 'private' };
   let creating = false;
 
   let showPermissionConfig = false;
@@ -108,7 +108,8 @@
     }
     loading = true;
     try {
-      const res = await api.listGroups({ organization_id: orgId, limit: 100 });
+      // 团队已与组织解耦：按租户列出（后端按调用者租户自动收敛）
+      const res = await api.listGroups({ limit: 100 });
       if (orgId !== selectedOrgId) return;
       groups = res.data || [];
     } catch (e) {
@@ -162,10 +163,13 @@
   }
 
   async function handleCreate() {
-    if (!newGroup.organization_id || !newGroup.name.trim() || !newGroup.slug.trim()) return;
+    if (!newGroup.name.trim() || !newGroup.slug.trim()) return;
     creating = true;
     try {
       const data = { ...newGroup };
+      // 团队归属租户跟随顶栏当前租户
+      if ($selectedTenant?.id) data.tenant_id = $selectedTenant.id;
+      if (!data.organization_id) delete data.organization_id;
       if (showPermissionConfig && permissionToggles && defaultPermissions) {
         const overrides = [];
         for (const [role, perms] of Object.entries(defaultPermissions)) {
@@ -213,6 +217,8 @@
   }
 
   function getOrgName(orgId) {
+    // 团队与组织解耦后，归属部门是可选的标签
+    if (!orgId) return '—';
     const org = organizations.find(o => o.id === orgId);
     return org ? org.name : orgId;
   }

@@ -106,6 +106,7 @@ impl<'a> From<&'a crate::models::Skill> for SkillReadFields<'a> {
             marketplace_status: skill.marketplace_status.as_deref(),
         }
     }
+
 }
 
 impl<'a> From<&'a crate::models::skill::SkillMetadata> for SkillReadFields<'a> {
@@ -1084,6 +1085,18 @@ impl PermissionService {
 
         Ok(codes)
     }
+
+    /// 用户所属租户（组织归属 + 租户角色），用于团队可见性与隔离判断。
+    pub async fn get_user_tenant_ids(
+        &self,
+        identity_id: Uuid,
+    ) -> Result<Vec<Uuid>, AppError> {
+        self.org_membership_repo
+            .list_user_tenant_ids(identity_id)
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
+
 }
 
 #[cfg(test)]
@@ -1335,4 +1348,5 @@ mod tests {
         assert!(!tenant_admin_covers(&[], Some(Uuid::new_v4())));
         assert!(!tenant_admin_covers(&[], None));
     }
+
 }

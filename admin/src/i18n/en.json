@@ -213,7 +213,7 @@
   },
   "groups": {
     "title": "Groups",
-    "description": "Manage teams, projects and departments within organizations",
+    "description": "Project teams that span departments; members can come from any organization",
     "newGroup": "New Group",
     "createGroup": "Create Group",
     "groupName": "Group name",

@@ -213,7 +213,7 @@
   },
   "groups": {
     "title": "团队",
-    "description": "在组织内管理团队、项目和部门",
+    "description": "跨部门协作的项目团队，成员可以来自任意组织",
     "newGroup": "新建团队",
     "createGroup": "创建团队",
     "groupName": "团队名称",

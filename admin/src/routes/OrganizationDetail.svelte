@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { Link } from 'svelte-routing';
   import { _ } from 'svelte-i18n';
@@ -571,6 +571,7 @@
         {/if}
       </div>
     {/if}
+    {/if}
 
     <!-- Register Tool Modal -->
     {#if showRegisterToolModal}
@@ -624,24 +625,6 @@
       </div>
     </button>
     {/if}
-
-    <!-- Groups Tab -->
-    {#if activeTab === 'groups'}
-      <OrgGroupsTab
-        {groups}
-        {organization}
-        {loadingGroups}
-        {groupTypes}
-        {orgRoles}
-        canCreateGroup={isOrgAdmin || isTenantOrSuper}
-        canEditGroup={isOrgAdmin || isTenantOrSuper}
-        canDeleteGroup={isOrgAdmin || isTenantOrSuper}
-        canManageMembers={isOrgAdmin || isTenantOrSuper}
-        onRefreshGroups={handleGroupsAction}
-        onAddMember={group => { selectedGroupForAdd = group; showAddMemberModal = true; addMemberForm = { agent_id: '', role: 'member' }; }}
-      />
-    {/if}
-  {/if}
 
   <!-- Invite Member Modal -->
   {#if showInviteModal}

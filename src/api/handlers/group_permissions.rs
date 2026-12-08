@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::helpers::{require_org_member, require_super_admin, ApiState};
+use super::helpers::{require_super_admin, ApiState, require_group_manage};
 use crate::api::error::ApiError;
 use crate::api::jwt::AgentContext;
 
@@ -61,7 +61,7 @@ pub async fn list_group_permissions_handler(
         .await
         .map_err(|e| ApiError::InternalError(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Group {} not found", group_id)))?;
-    require_org_member(&state, &agent_context, group.organization_id, None).await?;
+    require_group_manage(&state, &agent_context, group_id).await?;
 
     let role_perm_repo = RolePermissionRepository::new(pool.clone());
 

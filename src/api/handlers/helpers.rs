@@ -514,3 +514,132 @@ pub(crate) async fn resolve_skill_tenant(
         "A tenant context is required to create a skill".to_string(),
     ))
 }
+
+/// 团队访问控制：团队成员 / 租户管理员 / 超级管理员可见。
+///
+/// 团队已与组织解耦（见 058 迁移），因此不再用 `require_org_member` 判定；
+/// 组织成员身份与团队权限无关。
+pub(crate) async fn require_group_access(
+    state: &ApiState,
+    agent_context: &AgentContext,
+    group_id: uuid::Uuid,
+) -> Result<uuid::Uuid, ApiError> {
+    let identity_id = agent_context.require_identity()?;
+
+    if state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+    {
+        return Ok(identity_id);
+    }
+
+    let group = state
+        .group
+        .get(group_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Team {} not found", group_id)))?;
+
+    // 租户管理员可管理本租户所有团队
+    if let Some(tenant_id) = group.tenant_id {
+        let tenant_admin_ids = state
+            .permission
+            .get_tenant_admin_tenant_ids(identity_id)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        if tenant_admin_ids.contains(&tenant_id) {
+            return Ok(identity_id);
+        }
+    }
+
+    // 团队成员
+    let members = state
+        .group
+        .list_members(group_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if members.iter().any(|m| m.identity_id == identity_id) {
+        return Ok(identity_id);
+    }
+
+    // tenant 可见性的团队：同租户成员可读
+    if group.visibility == "tenant" {
+        if let Some(tenant_id) = group.tenant_id {
+            let tenant_ids = state
+                .permission
+                .get_tenant_admin_tenant_ids(identity_id)
+                .await
+                .unwrap_or_default();
+            if !tenant_ids.contains(&tenant_id) {
+                // 不是该租户管理员时，退化为「是否是同租户成员」判断
+                let user_tenant_ids = state
+                    .permission
+                    .get_user_tenant_ids(identity_id)
+                    .await
+                    .unwrap_or_default();
+                if user_tenant_ids.contains(&tenant_id) {
+                    return Ok(identity_id);
+                }
+            }
+        }
+    }
+
+    Err(ApiError::Forbidden(
+        "You are not a member of this team".to_string(),
+    ))
+}
+
+/// 团队管理控制：组 owner/admin、租户管理员、超级管理员。
+pub(crate) async fn require_group_manage(
+    state: &ApiState,
+    agent_context: &AgentContext,
+    group_id: uuid::Uuid,
+) -> Result<uuid::Uuid, ApiError> {
+    let identity_id = agent_context.require_identity()?;
+
+    if state
+        .permission
+        .is_super_admin(identity_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+    {
+        return Ok(identity_id);
+    }
+
+    let group = state
+        .group
+        .get(group_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound(format!("Team {} not found", group_id)))?;
+
+    if let Some(tenant_id) = group.tenant_id {
+        let tenant_admin_ids = state
+            .permission
+            .get_tenant_admin_tenant_ids(identity_id)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        if tenant_admin_ids.contains(&tenant_id) {
+            return Ok(identity_id);
+        }
+    }
+
+    let members = state
+        .group
+        .list_members(group_id)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if members
+        .iter()
+        .any(|m| m.identity_id == identity_id && matches!(m.role.as_str(), "owner" | "admin"))
+    {
+        return Ok(identity_id);
+    }
+
+    Err(ApiError::Forbidden(format!(
+        "Team owner or admin required for team {}",
+        group_id
+    )))
+}
