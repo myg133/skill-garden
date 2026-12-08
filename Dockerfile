@@ -25,7 +25,8 @@ RUN npm run build
 # ---------- 1.5 CLI 分发产物（cli-dist） ----------
 # 服务端 GET /api/v1/cli/download/:version/:target 直接读 cli-dist/<version>/<target>/skillgarden[.exe]，
 # 没有这个文件 cli.setup 就会返回 "not available for this platform/arch combination"。
-# 这里同时构建 Linux（原生）与 Windows（mingw 交叉），两条都需要 mingw 工具链之外的零额外依赖。
+# 产物随镜像一起发布，版本号取自仓库根的 VERSION（与 Cargo.toml 校验一致），
+# 不在这里写死，避免发版后忘记同步导致 CLI 装不上。
 FROM rust:1.96-bookworm AS cli
 
 ARG APT_MIRROR=""
@@ -50,11 +51,23 @@ RUN set -eux; \
         printf '[source.crates-io]\nreplace-with = "mirror"\n[source.mirror]\nregistry = "%s"\n' "$CARGO_MIRROR" \
             > "${CARGO_HOME:-/usr/local/cargo}/config.toml"; \
     fi; \
+    # 版本号取自 VERSION；与 Cargo.toml 不一致时只告警（cli.setup 用的是
+    # CARGO_PKG_VERSION，若两者不一致服务端启动会打印 cli-dist 缺失告警）。
+    file_version="$(tr -d ' \r\n\t' < VERSION)"; \
+    cargo_version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"; \
+    [ "$file_version" = "$cargo_version" ] || \
+        echo "WARN: VERSION($file_version) != Cargo.toml($cargo_version)"; \
     rustup target add x86_64-pc-windows-gnu; \
     cargo build --release --no-default-features --features cli --bin skillgarden \
         --target x86_64-unknown-linux-gnu --target-dir /cli/linux; \
     cargo build --release --no-default-features --features cli --bin skillgarden \
-        --target x86_64-pc-windows-gnu --target-dir /cli/windows
+        --target x86_64-pc-windows-gnu --target-dir /cli/windows; \
+    mkdir -p "/cli/out/${file_version}/linux-x86_64" "/cli/out/${file_version}/windows-x86_64"; \
+    cp /cli/linux/x86_64-unknown-linux-gnu/release/skillgarden \
+        "/cli/out/${file_version}/linux-x86_64/skillgarden"; \
+    cp /cli/windows/x86_64-pc-windows-gnu/release/skillgarden.exe \
+        "/cli/out/${file_version}/windows-x86_64/skillgarden.exe"; \
+    find /cli/out -type f -printf '%p %s bytes\n'
 
 # ---------- 2. Rust server ----------
 FROM rust:1.96-bookworm AS builder
@@ -95,10 +108,9 @@ COPY --from=admin /src/admin/dist ./admin/dist
 
 # CLI 分发产物：cli.setup 直接读 cli-dist/<version>/<target>/，缺文件就会报
 # "CLI binary vX/target not available for this platform/arch combination"。
-# 版本号需与 cli.setup 请求的 version 一致（来自 Cargo.toml / VERSION）。
-ARG CLI_VERSION="0.3.0"
-COPY --from=cli /cli/linux/x86_64-unknown-linux-gnu/release/skillgarden ./cli-dist/${CLI_VERSION}/linux-x86_64/skillgarden
-COPY --from=cli /cli/windows/x86_64-pc-windows-gnu/release/skillgarden.exe ./cli-dist/${CLI_VERSION}/windows-x86_64/skillgarden.exe
+# 目录结构由 cli 阶段按 VERSION 生成，这里整目录拷入，版本随发版自动对齐。
+COPY --from=cli /cli/out ./cli-dist
+RUN ls -R /app/cli-dist
 
 RUN mkdir -p /data && chown -R app:app /app /data
 

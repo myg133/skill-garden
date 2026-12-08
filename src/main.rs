@@ -462,6 +462,30 @@ async fn main() -> Result<()> {
 
     info!("Starting SkillGarden v{}", env!("CARGO_PKG_VERSION"));
 
+    // 自检：CLI 分发产物（cli-dist/<version>/<target>/）缺失时明确告警。
+    // 以前这种情况要等用户调 cli.setup 才暴露成 "binary not available"。
+    let cli_version = env!("CARGO_PKG_VERSION");
+    for target in ["linux-x86_64", "windows-x86_64"] {
+        let binary = if target.starts_with("windows") {
+            "skillgarden.exe"
+        } else {
+            "skillgarden"
+        };
+        let path = std::path::Path::new("cli-dist")
+            .join(cli_version)
+            .join(target)
+            .join(binary);
+        if path.exists() {
+            info!("CLI artifact ready: {}", path.display());
+        } else {
+            tracing::warn!(
+                "CLI artifact missing: {} — cli.setup will fail for {target}",
+                path.display()
+            );
+        }
+    }
+
+
     let data_dir = std::env::var("SKILLGARDEN_DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("data"));
