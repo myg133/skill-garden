@@ -23,14 +23,15 @@
     return orgNames[orgId] || orgId;
   }
 
-  async function loadOrgNames() {
+  async function loadOrgNames(orgId) {
+    if (!orgId) return;
+    // 组织可能超过列表一页（现在 121 个），按 id 单独取，避免漏掉
     try {
-      const res = await api.listOrganizations({ limit: 100 });
-      const map = {};
-      for (const o of res.data || []) map[o.id] = o.name;
-      orgNames = map;
+      const res = await api.getOrganization(orgId);
+      const org = res.data || res;
+      if (org?.id) orgNames = { ...orgNames, [org.id]: org.name };
     } catch (e) {
-      orgNames = {};
+      // 取不到时就展示 id，不阻塞页面
     }
   }
   let loading = true;
@@ -80,7 +81,7 @@
     error = '';
     try {
       group = await api.getGroup(id);
-      await loadOrgNames();
+      await loadOrgNames(group?.organization_id);
       await loadMembers();
       await loadPermissions();
     } catch (e) {
