@@ -839,48 +839,6 @@ export const api = {
     return request(`/orgs/id/${orgId}/members/${username}`, { method: 'DELETE' });
   },
 
-  // Organization Groups (by org slug)
-  listOrgGroups(slug) {
-    return request(`/orgs/${slug}/groups`);
-  },
-
-  createOrgGroup(slug, data) {
-    return request(`/orgs/${slug}/groups`, {
-      method: 'POST',
-      body: JSON.stringify(data)
-    });
-  },
-
-  getOrgGroup(slug, groupId) {
-    return request(`/orgs/${slug}/groups/${groupId}`);
-  },
-
-  updateOrgGroup(slug, groupId, data) {
-    return request(`/orgs/${slug}/groups/${groupId}`, {
-      method: 'PUT',
-      body: JSON.stringify(data)
-    });
-  },
-
-  deleteOrgGroup(slug, groupId) {
-    return request(`/orgs/${slug}/groups/${groupId}`, { method: 'DELETE' });
-  },
-
-  // Organization Group Members (by org slug + group id)
-  listOrgGroupMembers(slug, groupId) {
-    return request(`/orgs/${slug}/groups/${groupId}/members`);
-  },
-
-  updateOrgGroupMember(slug, groupId, username, data) {
-    return request(`/orgs/${slug}/groups/${groupId}/members/${username}`, {
-      method: 'PUT',
-      body: JSON.stringify(data)
-    });
-  },
-
-  removeOrgGroupMember(slug, groupId, username) {
-    return request(`/orgs/${slug}/groups/${groupId}/members/${username}`, { method: 'DELETE' });
-  },
 
   // Group Members (by group id)
   listGroupMembers(groupId) {

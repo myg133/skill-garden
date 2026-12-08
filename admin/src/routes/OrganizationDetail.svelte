@@ -13,26 +13,21 @@
   import Icon from '../components/Icon.svelte';
   import OrgOverviewHeader from '../components/OrgOverviewHeader.svelte';
   import OrgMembersTab from '../components/OrgMembersTab.svelte';
-  import OrgGroupsTab from '../components/OrgGroupsTab.svelte';
   import Badge from '../components/Badge.svelte';
   import Pagination from '../components/Pagination.svelte';
 
   export let id = '';
 
   const ACT_ORG = ACTIONS.OrganizationDetail;
-  const ACT_GRP = ACTIONS.Groups;
-  const ACT_GDT = ACTIONS.GroupDetail;
 
   // --- Core data ---
   let organization = null;
   let sessions = [];
   let orgTools = [];
   let members = [];
-  let groups = [];
   let tenantName = null;
   let loading = true;
   let error = '';
-  let loadingGroups = false;
 
   // --- 列表搜索与分页（会话表 / 工具网格各自本地过滤后切页） ---
   const PAGE_SIZE = 20;
@@ -75,14 +70,8 @@
   let inviteMode = 'existing';
   let newOrgUser = { username: '', name: '', email: '', password: '' };
 
-  // --- Add group member modal ---
-  let showAddMemberModal = false;
-  let selectedGroupForAdd = null;
-  let addMemberForm = { agent_id: '', role: 'member' };
-  let addingMember = false;
 
   const orgRoles = ['owner', 'admin', 'reviewer', 'developer', 'member'];
-  const groupTypes = ['team', 'project', 'department'];
 
   // --- Computed ---
   $: memberCount = members.length;
@@ -102,7 +91,6 @@
 
   // --- Reactive tab loading ---
   $: if (activeTab === 'members' && organization) { loadMembers(); }
-  $: if (activeTab === 'groups' && organization) { loadGroups(); }
 
   // --- Lifecycle ---
   onMount(() => loadData());
@@ -314,74 +302,6 @@
     }
   }
 
-  // Computed org identifier (slug or fallback to id) for group API calls
-  $: orgRef = organization ? (organization.slug || organization.id) : '';
-
-  // --- Groups (delegate to OrgGroupsTab via callback) ---
-  async function loadGroups() {
-    loadingGroups = true;
-    try {
-      const res = await api.listOrgGroups(orgRef);
-      groups = res.data || [];
-    } catch (e) {
-      addToast(e.message, 'error');
-    } finally {
-      loadingGroups = false;
-    }
-  }
-
-  async function handleGroupsAction(action, payload) {
-    try {
-      switch (action) {
-        case 'create':
-          await api.createOrgGroup(orgRef, { name: payload.name, slug: payload.slug, description: payload.description, group_type: payload.group_type });
-          addToast('Group created', 'success');
-          await loadGroups();
-          break;
-        case 'update':
-          await api.updateOrgGroup(orgRef, payload.id, { name: payload.name, slug: payload.slug, description: payload.description, group_type: payload.group_type });
-          addToast('Group updated', 'success');
-          await loadGroups();
-          break;
-        case 'delete':
-          await api.deleteOrgGroup(orgRef, payload.id);
-          addToast('Group deleted', 'success');
-          await loadGroups();
-          break;
-        case 'listMembers': {
-          const res = await api.listOrgGroupMembers(orgRef, payload.groupId);
-          return res.data || [];
-        }
-        case 'updateMember':
-          await api.updateOrgGroupMember(orgRef, payload.groupId, payload.agentId, { role: payload.role });
-          addToast('Member role updated', 'success');
-          return (await api.listOrgGroupMembers(orgRef, payload.groupId)).data || [];
-        case 'removeMember':
-          await api.removeOrgGroupMember(orgRef, payload.groupId, payload.agentId);
-          addToast('Member removed from group', 'success');
-          return (await api.listOrgGroupMembers(orgRef, payload.groupId)).data || [];
-      }
-    } catch (e) {
-      addToast(e.message, 'error');
-      throw e;
-    }
-  }
-
-  async function handleAddGroupMember() {
-    if (!addMemberForm.agent_id.trim()) return;
-    addingMember = true;
-    try {
-      await api.addGroupMember(selectedGroupForAdd.id, { agent_id: addMemberForm.agent_id, role: addMemberForm.role });
-      addMemberForm = { agent_id: '', role: 'member' };
-      showAddMemberModal = false;
-      addToast('Member added to group', 'success');
-      await loadGroups();
-    } catch (e) {
-      addToast(e.message, 'error');
-    } finally {
-      addingMember = false;
-    }
-  }
 </script>
 
 <div class="p-8">
@@ -672,28 +592,4 @@
   </div>
   {/if}
 
-  <!-- Add Group Member Modal -->
-  {#if showAddMemberModal}
-  <div class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 modal-overlay">
-    <div class="bg-white rounded-xl p-6 w-full max-w-md shadow-elevated-lg border border-gray-200 modal-content">
-      <h2 class="text-lg font-bold text-gray-900 mb-5">{$_('groups.addMemberToGroup')}: {selectedGroupForAdd?.name}</h2>
-      <div class="space-y-4">
-        <div>
-          <label for="add-member-id" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Identity ID (UUID)</label>
-          <input id="add-member-id" type="text" bind:value={addMemberForm.agent_id} placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000" class="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm input-focus outline-none font-medium bg-white text-gray-900" />
-        </div>
-        <div>
-          <label for="add-member-role" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{$_('organizations.role')}</label>
-          <select id="add-member-role" bind:value={addMemberForm.role} class="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm input-focus outline-none font-medium bg-white text-gray-900">
-            {#each orgRoles as role}<option value={role}>{role}</option>{/each}
-          </select>
-        </div>
-        <div class="flex gap-3 justify-end pt-1">
-          <button on:click={() => { showAddMemberModal = false; }} class="px-4 py-2.5 text-gray-500 hover:text-gray-800 font-semibold text-sm transition-all rounded-lg hover:bg-gray-50">{$_('common.cancel')}</button>
-          <button on:click={handleAddGroupMember} disabled={addingMember || !addMemberForm.agent_id.trim()} class="btn-primary px-5 py-2.5 rounded-lg font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed">{addingMember ? 'Adding...' : 'Add'}</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  {/if}
 </div>

@@ -164,47 +164,6 @@ pub fn create_api_router(state: ApiState) -> Router<ApiState> {
         // Agent routes (user-facing self-service)
         .route("/api/v1/agents", get(list_my_agents_handler))
         .route("/api/v1/agents/:agent_id", delete(revoke_my_agent_handler))
-        // Org slug-based Group management (6.6)
-        .route("/api/v1/orgs/:slug/groups", get(list_org_groups_handler))
-        .route("/api/v1/orgs/:slug/groups", post(create_org_group_handler))
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id",
-            get(get_org_group_handler),
-        )
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id",
-            put(update_org_group_handler),
-        )
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id",
-            delete(delete_org_group_handler),
-        )
-        // Org slug-based Group member management (6.6)
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id/members",
-            get(list_org_group_members_handler),
-        )
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id/members/:username",
-            put(update_org_group_member_handler),
-        )
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id/members/:username",
-            delete(remove_org_group_member_handler),
-        )
-        // Org slug-based Group-Skill association (6.6)
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id/skills",
-            get(list_org_group_skills_handler),
-        )
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id/skills",
-            post(add_org_group_skill_handler),
-        )
-        .route(
-            "/api/v1/orgs/:slug/groups/:group_id/skills/:skill_id",
-            delete(remove_org_group_skill_handler),
-        )
         // Admin routes (under /api/v1/admin)
         .route("/api/v1/admin/stats", get(get_admin_stats_handler))
         .route(
