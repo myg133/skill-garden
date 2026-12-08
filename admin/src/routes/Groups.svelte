@@ -370,6 +370,22 @@
         </select>
       </div>
       <div>
+        <label for="group-visibility" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
+          {$_('groups.visibility') || '可见性'}
+        </label>
+        <select
+          id="group-visibility"
+          bind:value={newGroup.visibility}
+          class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+        >
+          <option value="private">{$_('groups.visibilityPrivate') || '私有 — 仅团队成员可见'}</option>
+          <option value="tenant">{$_('groups.visibilityTenant') || '租户可见 — 同租户可查看'}</option>
+        </select>
+        <p class="mt-1 text-xs text-gray-400">
+          {$_('groups.visibilityHint') || '私有团队只有成员看得到；租户可见的团队同租户其他成员也能找到。'}
+        </p>
+      </div>
+      <div>
         <label for="group-desc" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{$_('groups.descriptionOptional')}</label>
         <textarea
           id="group-desc"

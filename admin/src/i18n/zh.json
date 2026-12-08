@@ -278,7 +278,11 @@
     "searchPlaceholder": "按姓名、用户名或邮箱搜索...",
     "noSearchResults": "未找到匹配的用户",
     "orEnterUuid": "或输入身份 ID",
-    "clear": "清除"
+    "clear": "清除",
+    "visibility": "可见性",
+    "visibilityPrivate": "私有 — 仅团队成员可见",
+    "visibilityTenant": "租户可见 — 同租户可查看",
+    "visibilityHint": "私有团队只有成员看得到；租户可见的团队同租户其他成员也能找到。"
   },
   "skills": {
     "title": "技能",
