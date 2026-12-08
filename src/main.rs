@@ -441,6 +441,18 @@ async fn main() -> Result<()> {
     // Load environment variables from .env file
     dotenvy::dotenv().ok();
 
+    // 容器 / CI 环境里没有全局 git 身份，而技能仓库的 commit、tag 都需要作者信息
+    // （报错 "Author identity unknown" / "Committer identity unknown"）。
+    // 用进程级环境变量兜底，比在每个 git 调用点传 -c 更不容易漏。
+    if std::env::var_os("GIT_AUTHOR_NAME").is_none() {
+        std::env::set_var("GIT_AUTHOR_NAME", "SkillGarden");
+        std::env::set_var("GIT_AUTHOR_EMAIL", "skillgarden@localhost");
+    }
+    if std::env::var_os("GIT_COMMITTER_NAME").is_none() {
+        std::env::set_var("GIT_COMMITTER_NAME", "SkillGarden");
+        std::env::set_var("GIT_COMMITTER_EMAIL", "skillgarden@localhost");
+    }
+
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),

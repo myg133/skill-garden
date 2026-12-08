@@ -827,9 +827,20 @@ impl SkillGitService {
         }
 
         // git commit
+        // 容器/CI 里通常没有全局 git 身份，显式带上作者信息，
+        // 否则 commit 会以 "Author identity unknown" 失败。
         let commit = Command::new("git")
             .current_dir(repo_dir)
-            .args(["commit", "-m", message, "--allow-empty"])
+            .args([
+                "-c",
+                "user.name=SkillGarden",
+                "-c",
+                "user.email=skillgarden@localhost",
+                "commit",
+                "-m",
+                message,
+                "--allow-empty",
+            ])
             .output()
             .map_err(|e| AppError::InternalError(format!("git commit failed: {}", e)))?;
 
@@ -1027,9 +1038,20 @@ impl SkillGitService {
         }
 
         // git commit
+        // 容器/CI 里通常没有全局 git 身份，显式带上作者信息，
+        // 否则 commit 会以 "Author identity unknown" 失败。
         let commit = Command::new("git")
             .current_dir(repo_dir)
-            .args(["commit", "-m", message, "--allow-empty"])
+            .args([
+                "-c",
+                "user.name=SkillGarden",
+                "-c",
+                "user.email=skillgarden@localhost",
+                "commit",
+                "-m",
+                message,
+                "--allow-empty",
+            ])
             .output()
             .map_err(|e| AppError::InternalError(format!("git commit failed: {}", e)))?;
 
