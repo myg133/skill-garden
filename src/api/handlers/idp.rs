@@ -60,6 +60,22 @@ pub async fn save_idp_config_handler(
         )
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+
+    // 同一租户只能启用一个身份源：启用当前 provider 后，把同租户其他 provider 关掉。
+    // 配置本身保留，切换回来时不用重填。
+    if body.enabled {
+        let pool = state.agent_repo.pool().clone();
+        sqlx::query(
+            "UPDATE tenant_idp_configs SET enabled = false, updated_at = NOW() \
+             WHERE tenant_id = $1 AND provider <> $2",
+        )
+        .bind(tenant_id)
+        .bind(&provider)
+        .execute(&pool)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    }
+
     Ok((StatusCode::OK, Json(config)))
 }
 

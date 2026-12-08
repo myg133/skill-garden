@@ -6,6 +6,7 @@
   import { getQuickActionsForRole, ROLE_TENANT_ADMIN } from '../config/nav-routes.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import Icon from '../components/Icon.svelte';
+  import Pagination from '../components/Pagination.svelte';
   import { _ } from 'svelte-i18n';
   import { selectedTenant, selectTenant } from '../stores/tenant.js';
 
@@ -13,6 +14,42 @@
 
   let tenant = null;
   let orgs = [];
+  // 租户详情里的组织块：租户下组织可能上百个，必须分页，否则把下面的 SSO 挤到很远。
+  // 接口 limit 上限 100，而客户租户已有 121 个组织，所以走服务端分页而不是本地切片。
+  const ORGS_PAGE_SIZE = 6;
+  let orgsOffset = 0;
+  let orgsQuery = '';
+  let orgsTotal = 0;
+  let orgsLoading = false;
+  let orgsSearchTimer = null;
+
+  async function loadOrgs(tenantId = id) {
+    if (!tenantId) return;
+    orgsLoading = true;
+    try {
+      const res = await api.listOrganizations({
+        tenant_id: tenantId,
+        limit: ORGS_PAGE_SIZE,
+        offset: orgsOffset,
+        ...(orgsQuery.trim() ? { q: orgsQuery.trim() } : {})
+      });
+      orgs = res.data || [];
+      orgsTotal = res.total ?? orgs.length;
+    } catch (e) {
+      orgs = [];
+      orgsTotal = 0;
+    } finally {
+      orgsLoading = false;
+    }
+  }
+
+  function handleOrgsSearch() {
+    clearTimeout(orgsSearchTimer);
+    orgsSearchTimer = setTimeout(() => {
+      orgsOffset = 0;
+      loadOrgs();
+    }, 300);
+  }
   let admins = [];
   let loading = true;
   let error = '';
@@ -31,6 +68,8 @@
   let idpConfigs = [];
   let scim = { enabled: false, has_token: false, token_prefix: null };
   let savingIdp = '';
+  // 同一租户只能启用一个身份源：单选标签页
+  let ssoProvider = 'oidc';
 
   // 成员管理 / 邀请（快捷操作）
   let addRole = 'tenant_admin';
@@ -71,9 +110,8 @@
         selectTenant(tenant);
       }
 
-      // 加载关联组织
-      const orgsRes = await api.listOrganizations({ tenant_id: tenantId, limit: 100 });
-      orgs = orgsRes.data || [];
+      // 加载关联组织（服务端分页：租户可能有上百个组织）
+      await loadOrgs(tenantId);
 
       // 加载租户管理员：接口返回该租户全部角色分配（含大量 member），
       // 这里是「Tenant Admins」区块，只保留租户级管理员。
@@ -321,6 +359,15 @@
         idp_certificate_configured: !!c.idp_cert
       };
     }
+
+    // 单选标签默认停在当前启用的那个身份源上
+    if (oidc?.enabled) {
+      ssoProvider = 'oidc';
+    } else if (oauth2?.enabled) {
+      ssoProvider = 'oauth2';
+    } else if (saml?.enabled) {
+      ssoProvider = 'saml';
+    }
   }
 
   function oidcPayload(form) {
@@ -492,6 +539,15 @@
       <!-- Organizations Section -->
       <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-card">
         <h2 class="text-lg font-bold text-gray-800 mb-4">{$_('tenants.organizations') || 'Organizations'}</h2>
+        {#if orgs.length > 0}
+          <input
+            type="text"
+            bind:value={orgsQuery}
+            on:input={handleOrgsSearch}
+            placeholder="搜索组织名称"
+            class="mb-3 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+          />
+        {/if}
         {#if orgs.length === 0}
           <div class="text-center py-8 text-gray-400">
             <p>{$_('tenants.noOrganizations')}</p>
@@ -521,6 +577,16 @@
               </a>
             {/each}
           </div>
+
+          {#if orgsTotal > ORGS_PAGE_SIZE}
+            <Pagination
+              total={orgsTotal}
+              limit={ORGS_PAGE_SIZE}
+              offset={orgsOffset}
+              unit="个组织"
+              onChange={(next) => { orgsOffset = next; loadOrgs(); }}
+            />
+          {/if}
         {/if}
       </div>
 
@@ -583,15 +649,33 @@
           <h2 class="text-lg font-bold text-gray-800">Single Sign-On &amp; SCIM</h2>
           <p class="text-sm text-gray-500 mt-1">Tenant-scoped identity provider configuration and user provisioning.</p>
         </div>
-        <div class="flex gap-2 text-xs">
-          <span class="px-2 py-1 rounded bg-emerald-50 text-emerald-600">OIDC</span>
-          <span class="px-2 py-1 rounded bg-emerald-50 text-emerald-600">OAuth2</span>
-          <span class="px-2 py-1 rounded bg-emerald-50 text-emerald-600">SAML</span>
+        <div class="flex gap-1 bg-gray-100 p-1 rounded-xl">
+          {#each [{ key: 'oidc', label: 'OIDC' }, { key: 'oauth2', label: 'OAuth2' }, { key: 'saml', label: 'SAML' }] as tab (tab.key)}
+            {@const active =
+              (tab.key === 'oidc' && oidcForm.enabled) ||
+              (tab.key === 'oauth2' && oauth2Form.enabled) ||
+              (tab.key === 'saml' && samlForm.enabled)}
+            <button
+              type="button"
+              on:click={() => (ssoProvider = tab.key)}
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors {ssoProvider === tab.key ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}"
+            >
+              {tab.label}
+              {#if active}
+                <span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 align-middle"></span>
+              {/if}
+            </button>
+          {/each}
         </div>
       </div>
 
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <p class="text-xs text-gray-500 mb-4">
+        同一租户只能启用一个身份源。启用其中一种后，其他类型会自动停用（配置保留，可随时切回）。
+      </p>
+
+      <div class="grid grid-cols-1 gap-6">
         {#each [{ key: 'oidc', title: 'OpenID Connect', form: oidcForm }, { key: 'oauth2', title: 'Generic OAuth2', form: oauth2Form }] as provider (provider.key)}
+          {#if ssoProvider === provider.key}
           <div class="border border-gray-200 rounded-xl p-4">
             <div class="flex items-center justify-between mb-3">
               <h3 class="text-sm font-bold text-gray-700">{provider.title}</h3>
@@ -647,8 +731,10 @@
               </button>
             </div>
           </div>
+          {/if}
         {/each}
 
+        {#if ssoProvider === 'saml'}
         <div class="border border-gray-200 rounded-xl p-4">
           <div class="flex items-center justify-between mb-3">
             <h3 class="text-sm font-bold text-gray-700">SAML 2.0</h3>
@@ -678,6 +764,7 @@
             </button>
           </div>
         </div>
+        {/if}
 
         <div class="border border-gray-200 rounded-xl p-4">
           <div class="flex items-center justify-between mb-3">
