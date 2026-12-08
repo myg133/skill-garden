@@ -577,15 +577,12 @@ pub async fn get_skill_file_handler(
         .get_file_at_version(&skill.name, &skill.version, &file_path)
         .map_err(|e| ApiError::NotFound(format!("File '{}' not found: {}", file_path, e)))?;
 
-    // 检测是否为二进制文件（包含 null 字节或大量不可打印字符）
-    let is_binary = raw.as_bytes().contains(&0)
-        || raw
-            .as_bytes()
-            .iter()
-            .take(1024)
-            .filter(|b| !b.is_ascii_graphic() && !b.is_ascii_whitespace())
-            .count()
-            > 32;
+    // 检测是否为二进制文件。
+    //
+    // 不能按「非 ASCII 可打印字节数」判断：UTF-8 中文每字 3 字节且字节值都 >= 0x80，
+    // 一个中文 Markdown 在前 1024 字节内就会超标，被误报成 binary。
+    // 正确做法是看原内容能否按 UTF-8 解码，并对已知文本扩展名直接放行。
+    let is_binary = is_binary_content(&raw, &file_path);
 
     let content = if is_binary {
         let ext = std::path::Path::new(&file_path)
@@ -606,4 +603,36 @@ pub async fn get_skill_file_handler(
             "binary": is_binary,
         })),
     ))
+}
+
+/// 判断文件内容是否应被视为二进制（不可当文本展示）。
+///
+/// `raw` 通常来自 `String::from_utf8_lossy` 或直接读取的 UTF-8 文本，因此这里：
+/// 1. 含 NUL 字节 → 二进制
+/// 2. 已知文本扩展名 → 文本（避免中文内容被误判）
+/// 3. 其余情况看 UTF-8 替换字符（U+FFFD）占比，超过 5% 视为二进制
+fn is_binary_content(raw: &str, file_path: &str) -> bool {
+    if raw.as_bytes().contains(&0) {
+        return true;
+    }
+
+    let ext = std::path::Path::new(file_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    const TEXT_EXT: &[&str] = &[
+        "md", "markdown", "mdx", "txt", "json", "jsonl", "yaml", "yml", "toml", "rs", "py",
+        "js", "mjs", "cjs", "ts", "jsx", "tsx", "sh", "bash", "zsh", "ps1", "bat", "csv",
+        "tsv", "xml", "html", "htm", "css", "scss", "less", "sql", "ini", "cfg", "conf",
+        "env", "gitignore", "dockerfile", "lock", "proto", "graphql", "vue", "svelte",
+    ];
+    if TEXT_EXT.contains(&ext.as_str()) {
+        return false;
+    }
+
+    let total = raw.chars().count().max(1);
+    let replacement = raw.chars().filter(|c| *c == '\u{FFFD}').count();
+    replacement * 100 / total > 5
 }
