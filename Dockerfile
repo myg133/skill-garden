@@ -126,7 +126,23 @@ COPY --from=admin /src/admin/dist ./admin/dist
 # "CLI binary vX/target not available for this platform/arch combination"。
 # 目录结构由 cli 阶段按 VERSION 生成，这里整目录拷入，版本随发版自动对齐。
 COPY --from=cli /cli/out ./cli-dist
-RUN ls -R /app/cli-dist
+
+# macOS 产物无法在 Linux 上交叉链接（native-tls 依赖 Security/CoreFoundation 等 Apple
+# 系统框架），由 .github/workflows/cli.yml 在 macos-14 runner 上构建，下载后放在
+# cli-dist/<version>/macos-aarch64/skillgarden。存在则合并进镜像，不存在则跳过。
+COPY cli-dist/ /tmp/cli-dist-src/
+RUN set -eux; \
+    version="$(ls /app/cli-dist | head -n1)"; \
+    for target in macos-aarch64 macos-x86_64; do \
+        if [ -f "/tmp/cli-dist-src/${target}/skillgarden" ]; then \
+            mkdir -p "/app/cli-dist/${version}/${target}"; \
+            cp "/tmp/cli-dist-src/${target}/skillgarden" "/app/cli-dist/${version}/${target}/skillgarden"; \
+            chmod +x "/app/cli-dist/${version}/${target}/skillgarden"; \
+            echo "prebuilt ${target} merged"; \
+        fi; \
+    done; \
+    rm -rf /tmp/cli-dist-src; \
+    ls -R /app/cli-dist
 
 RUN mkdir -p /data && chown -R app:app /app /data
 

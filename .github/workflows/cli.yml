@@ -1,0 +1,91 @@
+name: CLI binaries
+
+# 构建 CLI 分发产物（cli-dist）。
+#
+# 为什么需要这个 workflow：
+#   服务端 GET /api/v1/cli/download/:version/:target 直接读 cli-dist/<version>/<target>/，
+#   镜像里的构建阶段只能产出 Linux / Windows（gcc 交叉），macOS 必须在 macOS runner 上
+#   编译（native-tls 依赖 Security/CoreFoundation 等 Apple 系统框架，Linux 上无法交叉链接）。
+#
+# 产物用法：
+#   1) 下载 artifact 里的 macos-aarch64/skillgarden
+#   2) 放到仓库 cli-dist/<version>/macos-aarch64/skillgarden
+#   3) 重新构建镜像（Dockerfile 会自动带上该目录）
+#
+# 运行时只从 SkillGarden 平台下载，不依赖 GitHub 可达性。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            artifact: linux-x86_64
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04
+            artifact: linux-aarch64
+            cross: true
+          - target: x86_64-pc-windows-msvc
+            os: windows-2022
+            artifact: windows-x86_64
+          - target: aarch64-apple-darwin
+            os: macos-14
+            artifact: macos-aarch64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: echo "value=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install cross linker (aarch64 linux)
+        if: matrix.cross
+        run: |
+          sudo dpkg --add-architecture arm64
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+            libssl-dev:arm64 liblzma-dev:arm64 zlib1g-dev:arm64 libbz2-dev:arm64
+
+      - name: Build
+        shell: bash
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          PKG_CONFIG_ALLOW_CROSS: "1"
+          PKG_CONFIG_PATH: /usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+        run: |
+          cargo build --release --no-default-features --features cli --bin skillgarden \
+            --target "${{ matrix.target }}"
+
+      - name: Stage artifact
+        shell: bash
+        run: |
+          mkdir -p "out/${{ matrix.artifact }}"
+          if [ "${{ matrix.artifact }}" = "windows-x86_64" ]; then
+            cp "target/${{ matrix.target }}/release/skillgarden.exe" "out/${{ matrix.artifact }}/"
+          else
+            cp "target/${{ matrix.target }}/release/skillgarden" "out/${{ matrix.artifact }}/"
+          fi
+          ls -la "out/${{ matrix.artifact }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.artifact }}-v${{ steps.version.outputs.value }}
+          path: out/${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 30
