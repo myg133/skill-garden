@@ -4,13 +4,12 @@ name: CLI binaries
 #
 # 为什么需要这个 workflow：
 #   服务端 GET /api/v1/cli/download/:version/:target 直接读 cli-dist/<version>/<target>/，
-#   镜像里的构建阶段只能产出 Linux / Windows（gcc 交叉），macOS 必须在 macOS runner 上
-#   编译（native-tls 依赖 Security/CoreFoundation 等 Apple 系统框架，Linux 上无法交叉链接）。
+#   镜像构建阶段只能产出 Linux / Windows（gcc 交叉）；macOS 必须在 macOS runner 上编译
+#   （native-tls 依赖 Security/CoreFoundation 等 Apple 系统框架，Linux 上无法交叉链接）。
 #
-# 产物用法：
-#   1) 下载 artifact 里的 macos-aarch64/skillgarden
-#   2) 放到仓库 cli-dist/<version>/macos-aarch64/skillgarden
-#   3) 重新构建镜像（Dockerfile 会自动带上该目录）
+# 产物流向：
+#   tag 触发 → 构建 4 个平台 → 汇总后发布为 Release 资源（公开仓库可匿名下载）
+#   → 下载 macos-aarch64/skillgarden 放到仓库 cli-dist/macos-aarch64/ → 重新构建镜像
 #
 # 运行时只从 SkillGarden 平台下载，不依赖 GitHub 可达性。
 
@@ -19,6 +18,9 @@ on:
   push:
     tags:
       - "v*"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -89,3 +91,43 @@ jobs:
           path: out/${{ matrix.artifact }}
           if-no-files-found: error
           retention-days: 30
+
+  # 仅在 tag 触发时，把四个平台的产物汇总发布为 Release 资源。
+  # 公开仓库的 Release 资源可匿名下载，便于把 macOS 二进制取回放进镜像。
+  release:
+    name: publish release assets
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: echo "value=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Flatten artifacts
+        run: |
+          mkdir -p dist
+          # artifacts/cli-<target>-v<version>/<target>/skillgarden[.exe]
+          for dir in artifacts/cli-*; do
+            target="$(basename "$dir" | sed -E 's/^cli-(.+)-v[0-9].*/\1/')"
+            cp "$dir/$target/"* "dist/${target}-$(basename "$dir" | sed -E 's/.*-v[0-9].*//')" 2>/dev/null || true
+          done
+          # 直接按平台命名，方便取用
+          for dir in artifacts/cli-*; do
+            target="$(basename "$dir" | sed -E 's/^cli-(.+)-v[0-9].*/\1/')"
+            cp -r "$dir/$target" "dist/$target"
+          done
+          find dist -type f | sort
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: CLI v${{ steps.version.outputs.value }}
+          files: dist/*
+          fail_on_unmatched_files: false
