@@ -646,8 +646,8 @@
     <div class="mt-8 bg-white rounded-xl border border-gray-200 p-6 shadow-card">
       <div class="flex items-center justify-between mb-5">
         <div>
-          <h2 class="text-lg font-bold text-gray-800">Single Sign-On &amp; SCIM</h2>
-          <p class="text-sm text-gray-500 mt-1">Tenant-scoped identity provider configuration and user provisioning.</p>
+          <h2 class="text-lg font-bold text-gray-800">{$_('tenants.sso.title')}</h2>
+          <p class="text-sm text-gray-500 mt-1">{$_('tenants.sso.subtitle')}</p>
         </div>
         <div class="flex gap-1 bg-gray-100 p-1 rounded-xl">
           {#each [{ key: 'oidc', label: 'OIDC' }, { key: 'oauth2', label: 'OAuth2' }, { key: 'saml', label: 'SAML' }] as tab (tab.key)}
@@ -670,64 +670,64 @@
       </div>
 
       <p class="text-xs text-gray-500 mb-4">
-        同一租户只能启用一个身份源。启用其中一种后，其他类型会自动停用（配置保留，可随时切回）。
+        {$_('tenants.sso.hint')}
       </p>
 
       <div class="grid grid-cols-1 gap-6">
-        {#each [{ key: 'oidc', title: 'OpenID Connect', form: oidcForm }, { key: 'oauth2', title: 'Generic OAuth2', form: oauth2Form }] as provider (provider.key)}
+        {#each [{ key: 'oidc', title: $_('tenants.sso.providerOidc'), form: oidcForm }, { key: 'oauth2', title: $_('tenants.sso.providerOauth2'), form: oauth2Form }] as provider (provider.key)}
           {#if ssoProvider === provider.key}
           <div class="border border-gray-200 rounded-xl p-4">
             <div class="flex items-center justify-between mb-3">
               <h3 class="text-sm font-bold text-gray-700">{provider.title}</h3>
               <label class="flex items-center gap-2 text-xs font-medium text-gray-500">
                 <input type="checkbox" bind:checked={provider.form.enabled} class="rounded border-gray-300" />
-                Enabled
+                {$_('tenants.sso.enabled')}
               </label>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">Issuer
+              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">{$_('tenants.sso.issuer')}
                 <input bind:value={provider.form.issuer} placeholder="https://idp.example.com" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">Authorization endpoint
-                <input bind:value={provider.form.authorization_endpoint} placeholder="Optional with discovery" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.authorizationEndpoint')}
+                <input bind:value={provider.form.authorization_endpoint} placeholder={$_('tenants.sso.phOptionalDiscovery')} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">Token endpoint
-                <input bind:value={provider.form.token_endpoint} placeholder="Optional with discovery" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.tokenEndpoint')}
+                <input bind:value={provider.form.token_endpoint} placeholder={$_('tenants.sso.phOptionalDiscovery')} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">UserInfo endpoint
-                <input bind:value={provider.form.userinfo_endpoint} placeholder="Optional; ID token is verified otherwise" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.userinfoEndpoint')}
+                <input bind:value={provider.form.userinfo_endpoint} placeholder={$_('tenants.sso.phUserinfoOptional')} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">Client ID
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.clientId')}
                 <input bind:value={provider.form.client_id} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">Client secret
-                <input type="password" bind:value={provider.form.client_secret} placeholder="Leave blank to keep existing" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.clientSecret')}
+                <input type="password" bind:value={provider.form.client_secret} placeholder={$_('tenants.sso.phSecretKeep')} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">Callback URL
+              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">{$_('tenants.sso.callbackUrl')}
                 <input bind:value={provider.form.redirect_uri} placeholder={`${window.location.origin}/api/v1/auth/sso/${provider.key}/callback`} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">Scopes
-                <input bind:value={provider.form.scopes} placeholder="Space-separated, e.g. openid email profile" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">{$_('tenants.sso.scopes')}
+                <input bind:value={provider.form.scopes} placeholder={$_('tenants.sso.phScopes')} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">UserInfo envelope path
-                <input bind:value={provider.form.userinfo_root} placeholder="Unwrap non-standard userinfo, e.g. data" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
+              <label class="text-xs font-semibold text-gray-600 sm:col-span-2">{$_('tenants.sso.userinfoRoot')}
+                <input bind:value={provider.form.userinfo_root} placeholder={$_('tenants.sso.phUserinfoRoot')} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">Subject claim
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.subjectClaim')}
                 <input bind:value={provider.form.subject_claim} placeholder="sub" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">Email claim
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.emailClaim')}
                 <input bind:value={provider.form.email_claim} placeholder="email" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">Name claim
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.nameClaim')}
                 <input bind:value={provider.form.name_claim} placeholder="name" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
-              <label class="text-xs font-semibold text-gray-600">Username claim
+              <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.usernameClaim')}
                 <input bind:value={provider.form.username_claim} placeholder="preferred_username" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
               </label>
             </div>
             <div class="flex justify-end mt-3">
               <button on:click={() => saveOidc(provider.key)} disabled={savingIdp === provider.key} class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50">
-                {savingIdp === provider.key ? 'Saving…' : 'Save'}
+                {savingIdp === provider.key ? $_('tenants.sso.saving') : $_('tenants.sso.save')}
               </button>
             </div>
           </div>
@@ -740,27 +740,27 @@
             <h3 class="text-sm font-bold text-gray-700">SAML 2.0</h3>
             <label class="flex items-center gap-2 text-xs font-medium text-gray-500">
               <input type="checkbox" bind:checked={samlForm.enabled} class="rounded border-gray-300" />
-              Enabled
+              {$_('tenants.sso.enabled')}
             </label>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label class="text-xs font-semibold text-gray-600">IdP entity ID
+            <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.idpEntityId')}
               <input bind:value={samlForm.idp_entity_id} placeholder="https://idp.example.com/metadata" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
             </label>
-            <label class="text-xs font-semibold text-gray-600">IdP SSO URL
+            <label class="text-xs font-semibold text-gray-600">{$_('tenants.sso.idpSsoUrl')}
               <input bind:value={samlForm.idp_sso_url} placeholder="https://idp.example.com/sso" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
             </label>
-            <label class="text-xs font-semibold text-gray-600 sm:col-span-2">SP entity ID
+            <label class="text-xs font-semibold text-gray-600 sm:col-span-2">{$_('tenants.sso.spEntityId')}
               <input bind:value={samlForm.sp_entity_id} placeholder="Leave blank to use metadata URL" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-normal bg-white" />
             </label>
-            <label class="text-xs font-semibold text-gray-600 sm:col-span-2">IdP signing certificate (PEM)
-              <textarea bind:value={samlForm.idp_cert} rows="3" placeholder={samlForm.idp_certificate_configured ? 'Certificate configured; leave blank to keep' : '-----BEGIN CERTIFICATE-----'} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-xs font-mono bg-white"></textarea>
+            <label class="text-xs font-semibold text-gray-600 sm:col-span-2">{$_('tenants.sso.idpCert')}
+              <textarea bind:value={samlForm.idp_cert} rows="3" placeholder={$_('tenants.sso.phCertKeep')} class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-xs font-mono bg-white"></textarea>
             </label>
           </div>
           <div class="flex items-center justify-between mt-3">
-            <a href={`/api/v1/auth/sso/saml/${tenant.slug}/metadata`} target="_blank" rel="noreferrer" class="text-xs font-semibold text-blue-600 hover:underline">SP metadata</a>
+            <a href={`/api/v1/auth/sso/saml/${tenant.slug}/metadata`} target="_blank" rel="noreferrer" class="text-xs font-semibold text-blue-600 hover:underline">{$_('tenants.sso.spMetadata')}</a>
             <button on:click={saveSaml} disabled={savingIdp === 'saml'} class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50">
-              {savingIdp === 'saml' ? 'Saving…' : 'Save'}
+              {savingIdp === 'saml' ? $_('tenants.sso.saving') : $_('tenants.sso.save')}
             </button>
           </div>
         </div>
@@ -768,20 +768,20 @@
 
         <div class="border border-gray-200 rounded-xl p-4">
           <div class="flex items-center justify-between mb-3">
-            <h3 class="text-sm font-bold text-gray-700">SCIM 2.0 provisioning</h3>
+            <h3 class="text-sm font-bold text-gray-700">{$_('tenants.sso.scimTitle')}</h3>
             <button on:click={toggleScim} disabled={scimBusy} class="px-3 py-1.5 text-xs font-semibold rounded-lg {scim.enabled ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'} disabled:opacity-50">
-              {scim.enabled ? 'Disable' : 'Enable'}
+              {scim.enabled ? $_('tenants.sso.disable') : $_('tenants.sso.enable')}
             </button>
           </div>
-          <p class="text-xs text-gray-500 mb-3">Base URL</p>
+          <p class="text-xs text-gray-500 mb-3">{$_('tenants.sso.baseUrl')}</p>
           <code class="block text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mb-3 break-all">{window.location.origin}/scim/v2/{tenant.slug}</code>
           <div class="flex items-center justify-between text-xs">
-            <span class="text-gray-500">Token: {scim.has_token ? scim.token_prefix + '…' : 'not generated'}</span>
-            <button on:click={rotateScimToken} disabled={scimBusy} class="font-semibold text-blue-600 hover:underline disabled:opacity-50">Rotate token</button>
+            <span class="text-gray-500">{$_('tenants.sso.tokenLabel')}: {scim.has_token ? scim.token_prefix + '…' : $_('tenants.sso.notGenerated')}</span>
+            <button on:click={rotateScimToken} disabled={scimBusy} class="font-semibold text-blue-600 hover:underline disabled:opacity-50">{$_('tenants.sso.rotateToken')}</button>
           </div>
           {#if newScimToken}
             <div class="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-              <p class="text-xs font-semibold text-amber-700 mb-1">Copy this token now; it is shown once.</p>
+              <p class="text-xs font-semibold text-amber-700 mb-1">{$_('tenants.sso.tokenOnce')}</p>
               <code class="block text-xs font-mono break-all">{newScimToken}</code>
             </div>
           {/if}
