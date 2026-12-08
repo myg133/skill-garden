@@ -342,6 +342,56 @@ impl IdentityRepository {
 
         Ok(identities.into_iter().map(|i| i.into()).collect())
     }
+
+    /// 带关键词过滤的分页查询（姓名 / 用户名 / 邮箱）。
+    ///
+    /// 与 `list_all_by_tenant` 的区别：支持 `q`，用于「分页 + 搜索」的列表页；
+    /// `tenant_id` 为 None 时不限租户（超级管理员视角）。
+    pub async fn list_filtered(
+        &self,
+        limit: i64,
+        offset: i64,
+        tenant_id: Option<Uuid>,
+        q: &str,
+    ) -> DbResult<Vec<Identity>> {
+        let pattern = format!("%{}%", q.trim().to_lowercase());
+        let identities = sqlx::query_as::<_, IdentityRow>(
+            r#"
+            SELECT i.id, i.identity_type, i.username, i.display_name, i.external_id,
+                   i.name, i.email, i.avatar_url, i.password_hash, i.is_system_admin,
+                   i.status, i.metadata, i.created_at, i.updated_at
+            FROM identities i
+            WHERE (
+                    $1::uuid IS NULL
+                    OR EXISTS (
+                        SELECT 1 FROM org_memberships om
+                        JOIN organizations o ON o.id = om.organization_id
+                        WHERE om.identity_id = i.id AND o.tenant_id = $1
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM tenant_role_assignments tra
+                        WHERE tra.identity_id = i.id AND tra.tenant_id = $1
+                    )
+                  )
+              AND (
+                    LOWER(i.name) LIKE $2
+                    OR LOWER(COALESCE(i.username, '')) LIKE $2
+                    OR LOWER(COALESCE(i.email, '')) LIKE $2
+                  )
+            ORDER BY i.created_at DESC
+            LIMIT $3 OFFSET $4
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(pattern)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(identities.into_iter().map(|r| r.into()).collect())
+    }
 }
 
 #[derive(sqlx::FromRow)]

@@ -11,6 +11,7 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import FileTreeNode from '../components/FileTreeNode.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   export let id;
 
@@ -422,8 +423,21 @@
   let versionsLoaded = false;
   let rollbackLoading = false;
 
+  // 版本列表：本地搜索过滤后切页
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let versionSearch = '';
+
+  $: filteredVersions = versions.filter(v => {
+    const q = versionSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [v.version, v.git_tag].some(x => (x || '').toLowerCase().includes(q));
+  });
+  $: pagedVersions = filteredVersions.slice(pageOffset, pageOffset + PAGE_SIZE);
+
   async function loadVersions() {
     if (versionsLoaded || !skill) return;
+    pageOffset = 0;
     versionsLoading = true;
     try {
       const res = await api.listSkillVersions(skill.name, { limit: 50 });
@@ -1119,6 +1133,15 @@
         </button>
       </div>
       {#if versionsLoaded && versions.length > 0}
+        <div class="px-6 pt-4">
+          <input
+            type="text"
+            bind:value={versionSearch}
+            on:input={() => (pageOffset = 0)}
+            placeholder={$_('common.searchPlaceholder')}
+            class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+          />
+        </div>
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
@@ -1132,7 +1155,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each versions as v, i}
+              {#each pagedVersions as v, i}
                 <tr class="border-b border-gray-50 hover:bg-gray-50/50 transition-colors {v.version === currentVersion ? 'bg-blue-50/30' : ''}">
                   <td class="px-6 py-3">
                     <div class="flex items-center gap-2">
@@ -1172,6 +1195,16 @@
               {/each}
             </tbody>
           </table>
+          <div class="px-6 pb-4">
+            <Pagination
+              total={filteredVersions.length}
+              limit={PAGE_SIZE}
+              offset={pageOffset}
+              loading={versionsLoading}
+              unit="条"
+              onChange={(next) => (pageOffset = next)}
+            />
+          </div>
         </div>
       {:else if versionsLoaded && versions.length === 0}
         <div class="px-6 py-8 text-center text-gray-400 text-sm">

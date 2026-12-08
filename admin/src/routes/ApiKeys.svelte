@@ -8,10 +8,23 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   const ACT = ACTIONS.ApiKeys;
 
   let apiKeys = [];
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let keySearch = '';
+
+  $: filteredApiKeys = apiKeys.filter(k => {
+    const q = keySearch.trim().toLowerCase();
+    if (!q) return true;
+    return [k.name, k.key_prefix, k.status, getIdentityName(k), getOrgName(k)]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedApiKeys = filteredApiKeys.slice(pageOffset, pageOffset + PAGE_SIZE);
+
   let identities = [];
   let organizations = [];
   let loading = true;
@@ -30,6 +43,7 @@
   });
 
   async function loadApiKeys() {
+    pageOffset = 0;
     loading = true;
     error = '';
     try {
@@ -184,6 +198,15 @@
       </EmptyState>
     </div>
   {:else}
+    <div class="mb-4">
+      <input
+        type="text"
+        bind:value={keySearch}
+        on:input={() => (pageOffset = 0)}
+        placeholder={$_('common.searchPlaceholder')}
+        class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+      />
+    </div>
     <div class="bg-white rounded-xl border border-gray-200 shadow-card overflow-hidden">
       <table class="w-full">
         <thead class="bg-gray-50 border-b border-gray-200">
@@ -198,7 +221,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          {#each apiKeys as key (key.id)}
+          {#each pagedApiKeys as key (key.id)}
             <tr class="hover:bg-gray-50 transition-colors">
               <td class="px-6 py-4">
                 <p class="text-sm font-semibold text-gray-800">{key.name || $_('apiKeys.unnamed')}</p>
@@ -257,6 +280,14 @@
         </tbody>
       </table>
     </div>
+    <Pagination
+      total={filteredApiKeys.length}
+      limit={PAGE_SIZE}
+      offset={pageOffset}
+      loading={loading}
+      unit="条"
+      onChange={(next) => (pageOffset = next)}
+    />
   {/if}
 </div>
 

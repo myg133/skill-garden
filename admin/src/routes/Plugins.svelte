@@ -8,8 +8,21 @@
   import { permissionStore } from '../stores/permission.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   let plugins = [];
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let pluginSearch = '';
+
+  $: filteredPlugins = plugins.filter(p => {
+    const q = pluginSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [p.name, p.description, p.manifest?.description]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedPlugins = filteredPlugins.slice(pageOffset, pageOffset + PAGE_SIZE);
+
   let loading = true;
   let error = '';
   let selected = null;
@@ -28,6 +41,7 @@
   onMount(loadPlugins);
 
   async function loadPlugins() {
+    pageOffset = 0;
     loading = true;
     error = '';
     try {
@@ -186,6 +200,15 @@
       <EmptyState message={$_('plugins.empty')} />
     </div>
   {:else}
+    <div class="mb-4">
+      <input
+        type="text"
+        bind:value={pluginSearch}
+        on:input={() => (pageOffset = 0)}
+        placeholder={$_('common.searchPlaceholder')}
+        class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+      />
+    </div>
     <div class="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
       <table class="w-full">
         <thead class="bg-gray-50 border-b border-gray-200">
@@ -200,7 +223,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          {#each plugins as plugin (plugin.id)}
+          {#each pagedPlugins as plugin (plugin.id)}
             <tr class="hover:bg-gray-50">
               <td class="px-5 py-4">
                 <button class="text-left" on:click={() => selected = plugin}>
@@ -264,6 +287,14 @@
         </tbody>
       </table>
     </div>
+    <Pagination
+      total={filteredPlugins.length}
+      limit={PAGE_SIZE}
+      offset={pageOffset}
+      loading={loading}
+      unit="个"
+      onChange={(next) => (pageOffset = next)}
+    />
   {/if}
 
   {#if probeResult}

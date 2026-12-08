@@ -1,13 +1,18 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
   import AuditTable from '../components/AuditTable.svelte';
+  import Pagination from '../components/Pagination.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import { selectedTenant, onTenantChange } from '../stores/tenant.js';
 
   let logs = [];
+  // 日期筛选在前端做，所以这里对已加载结果本地分页（总数即筛选后的条数）
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  $: pagedLogs = logs.slice(pageOffset, pageOffset + PAGE_SIZE);
   let loading = true;
   let error = '';
 
@@ -19,6 +24,7 @@
   };
 
   async function fetchLogs() {
+    pageOffset = 0;
     loading = true;
     try {
       const params = {};
@@ -131,7 +137,15 @@
     </div>
   {:else}
     <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-card">
-      <AuditTable {logs} />
+      <AuditTable logs={pagedLogs} />
+  <Pagination
+    total={logs.length}
+    limit={PAGE_SIZE}
+    offset={pageOffset}
+    loading={loading}
+    unit="条"
+    onChange={(next) => (pageOffset = next)}
+  />
     </div>
   {/if}
 </div>

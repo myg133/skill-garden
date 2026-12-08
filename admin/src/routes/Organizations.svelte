@@ -12,6 +12,8 @@
 
   const ACT = ACTIONS.Organizations;
   let organizations = [];
+  let searchQuery = '';
+  let searchTimer = null;
   let orgTotal = 0;
   let orgOffset = 0;
   const orgLimit = 20;
@@ -87,6 +89,7 @@
     try {
       const params = { limit: orgLimit, offset: orgOffset };
       if (tenantFilter) params.tenant_id = tenantFilter;
+      if (searchQuery.trim()) params.q = searchQuery.trim();
       const res = await api.listOrganizations(params);
       organizations = res.data || [];
       orgTotal = res.total ?? organizations.length;
@@ -105,6 +108,14 @@
     tenantFilter = '';
     orgOffset = 0;
     loadOrganizations();
+  }
+
+  function handleSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      orgOffset = 0;
+      loadOrganizations();
+    }, 300);
   }
 
   function orgPrev() {
@@ -217,6 +228,16 @@
         {/if}
       </div>
     </div>
+  </div>
+
+  <div class="mb-5">
+    <input
+      type="text"
+      bind:value={searchQuery}
+      on:input={handleSearch}
+      placeholder="搜索组织名称"
+      class="w-full max-w-sm px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+    />
   </div>
 
   {#if loading}

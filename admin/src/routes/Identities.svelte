@@ -14,6 +14,8 @@
   const VALID_SYSTEM_ROLES = ['super_admin', 'marketplace_admin', 'marketplace_reviewer'];
 
   let identities = [];
+  let searchQuery = '';
+  let searchTimer = null;
   const pageSize = 20;
   let pageOffset = 0;
   let hasMore = false;
@@ -39,12 +41,21 @@
     });
   });
 
+  function handleSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      pageOffset = 0;
+      void loadAll();
+    }, 300);
+  }
+
   async function loadAll() {
     loading = true;
     error = '';
     try {
       const params = { limit: pageSize, offset: pageOffset };
       if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
+    if (searchQuery.trim()) params.q = searchQuery.trim();
       const [identRes, rolesRes] = await Promise.all([
         api.listIdentities(params),
         api.listSystemRoleAssignments()
@@ -208,6 +219,15 @@
       </EmptyState>
     </div>
   {:else}
+    <div class="mb-4">
+      <input
+        type="text"
+        bind:value={searchQuery}
+        on:input={handleSearch}
+        placeholder="搜索姓名 / 用户名 / 邮箱"
+        class="w-full max-w-sm px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+      />
+    </div>
     <div class="bg-white rounded-xl border border-gray-200 shadow-card overflow-hidden">
       <table class="w-full">
         <thead class="bg-gray-50 border-b border-gray-200">

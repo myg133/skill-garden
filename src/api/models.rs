@@ -377,6 +377,8 @@ pub struct ListOrgsQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     pub tenant_id: Option<Uuid>,
+    /// 名称模糊搜索（服务端过滤，配合分页使用）
+    pub q: Option<String>,
 }
 
 /// Session models (sessions auto-created by MCP, admin-only read/end)
@@ -930,6 +932,8 @@ pub struct ListIdentitiesQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     pub tenant_id: Option<Uuid>,
+    /// 姓名 / 用户名 / 邮箱模糊搜索（服务端过滤，配合分页使用）
+    pub q: Option<String>,
 }
 
 // Marketplace query models

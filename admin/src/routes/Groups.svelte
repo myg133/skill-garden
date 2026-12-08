@@ -11,9 +11,22 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   const ACT = ACTIONS.Groups;
   let groups = [];
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let groupSearch = '';
+
+  $: filteredGroups = groups.filter(g => {
+    const q = groupSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [g.name, g.slug, g.description, g.group_type, getOrgName(g.organization_id)]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedGroups = filteredGroups.slice(pageOffset, pageOffset + PAGE_SIZE);
+
   let organizations = [];
   let loading = true;
   let error = '';
@@ -84,6 +97,7 @@
   }
 
   async function loadGroups() {
+    pageOffset = 0;
     const orgId = selectedOrgId;
     lastLoadedOrgId = orgId;
     error = '';
@@ -241,8 +255,17 @@
       </EmptyState>
     </div>
   {:else}
+    <div class="mb-4">
+      <input
+        type="text"
+        bind:value={groupSearch}
+        on:input={() => (pageOffset = 0)}
+        placeholder={$_('common.searchPlaceholder')}
+        class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+      />
+    </div>
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-      {#each groups as group (group.id)}
+      {#each pagedGroups as group (group.id)}
         <div class="relative">
           <Link
             to="/groups/{group.id}"
@@ -279,6 +302,14 @@
         </div>
       {/each}
     </div>
+    <Pagination
+      total={filteredGroups.length}
+      limit={PAGE_SIZE}
+      offset={pageOffset}
+      loading={loading}
+      unit="个"
+      onChange={(next) => (pageOffset = next)}
+    />
   {/if}
 </div>
 

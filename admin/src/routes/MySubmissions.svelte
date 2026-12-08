@@ -5,8 +5,12 @@
   import { api } from '../lib/api.js';
   import { addToast } from '../stores/app.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   let skills = [];
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let searchQuery = '';
   let loading = true;
   let error = '';
   let filter = 'all'; // all | draft | pending | published | rejected
@@ -35,9 +39,26 @@
   $: rejectedCount = skills.filter(s => s.status === 'rejected').length;
   $: draftCount = skills.filter(s => s.status === 'draft').length;
 
+  // --- 搜索与分页（本地全量过滤后切页） ---
+  $: searchedSkills = filteredSkills.filter(s => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return [s.name, s.status, s.visibility, s.version]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedSkills = searchedSkills.slice(pageOffset, pageOffset + PAGE_SIZE);
+
+  // 切换状态筛选后回到第一页
+  let lastFilter = filter;
+  $: if (filter !== lastFilter) {
+    lastFilter = filter;
+    pageOffset = 0;
+  }
+
   onMount(loadData);
 
   async function loadData() {
+    pageOffset = 0;
     loading = true;
     error = '';
     try {
@@ -155,6 +176,15 @@
 
     <!-- Skills Table -->
     {#if filteredSkills.length > 0}
+      <div class="mb-4">
+        <input
+          type="text"
+          bind:value={searchQuery}
+          on:input={() => (pageOffset = 0)}
+          placeholder={$_('common.searchPlaceholder')}
+          class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+        />
+      </div>
       <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full">
@@ -169,7 +199,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each filteredSkills as skill}
+              {#each pagedSkills as skill}
                 <tr class="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
                   <td class="px-6 py-3.5">
                     <Link to="/user/skills/{skill.id}?from=submissions" class="text-sm font-medium text-indigo-600 hover:text-indigo-700">{skill.name || 'Unnamed'}</Link>
@@ -227,6 +257,16 @@
               {/each}
             </tbody>
           </table>
+        </div>
+        <div class="px-6 pb-4">
+          <Pagination
+            total={searchedSkills.length}
+            limit={PAGE_SIZE}
+            offset={pageOffset}
+            loading={loading}
+            unit="条"
+            onChange={(next) => (pageOffset = next)}
+          />
         </div>
       </div>
     {:else}

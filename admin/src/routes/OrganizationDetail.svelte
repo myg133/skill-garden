@@ -15,6 +15,7 @@
   import OrgMembersTab from '../components/OrgMembersTab.svelte';
   import OrgGroupsTab from '../components/OrgGroupsTab.svelte';
   import Badge from '../components/Badge.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   export let id = '';
 
@@ -32,6 +33,29 @@
   let loading = true;
   let error = '';
   let loadingGroups = false;
+
+  // --- 列表搜索与分页（会话表 / 工具网格各自本地过滤后切页） ---
+  const PAGE_SIZE = 20;
+  let sessionPageOffset = 0;
+  let sessionSearch = '';
+  let toolPageOffset = 0;
+  let toolSearch = '';
+
+  $: filteredSessions = sessions.filter(s => {
+    const q = sessionSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [s.identity_display_name, s.identity_name, s.id, s.status]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedSessions = filteredSessions.slice(sessionPageOffset, sessionPageOffset + PAGE_SIZE);
+
+  $: filteredOrgTools = orgTools.filter(t => {
+    const q = toolSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [t.name, t.tool_id, t.description]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedOrgTools = filteredOrgTools.slice(toolPageOffset, toolPageOffset + PAGE_SIZE);
 
   // --- UI state ---
   let editing = false;
@@ -84,6 +108,8 @@
   onMount(() => loadData());
 
   async function loadData() {
+    sessionPageOffset = 0;
+    toolPageOffset = 0;
     loading = true;
     error = '';
     try {
@@ -178,6 +204,7 @@
       addToast('Tool registered', 'success');
       showRegisterToolModal = false;
       newTool = { name: '', tool_id: '', description: '', schema: '', implementation: '' };
+      toolPageOffset = 0;
       const res = await api.listApprovedTools(organization.id);
       orgTools = res.data || [];
     } catch (e) {
@@ -430,6 +457,15 @@
             <div class="px-6 py-4 border-b border-gray-100">
               <h2 class="font-semibold text-gray-900 text-sm">{$_('sessions.title')}</h2>
             </div>
+            <div class="px-6 py-4">
+              <input
+                type="text"
+                bind:value={sessionSearch}
+                on:input={() => (sessionPageOffset = 0)}
+                placeholder={$_('common.searchPlaceholder')}
+                class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+              />
+            </div>
             <div class="max-h-96 overflow-y-auto">
               {#if sessions.length === 0}
                 <div class="px-6 py-12 text-center text-gray-400 text-sm font-medium">{$_('sessions.noSessionsYet')}</div>
@@ -447,7 +483,7 @@
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-gray-50">
-                    {#each sessions as session (session.id)}
+                    {#each pagedSessions as session (session.id)}
                       <tr class="table-row">
                         <td class="px-6 py-4">
                           <p class="text-gray-900 text-sm font-semibold">{session.identity_display_name || session.identity_name || 'Unknown'}</p>
@@ -471,6 +507,16 @@
                     {/each}
                   </tbody>
                 </table>
+                <div class="px-6 pb-4">
+                  <Pagination
+                    total={filteredSessions.length}
+                    limit={PAGE_SIZE}
+                    offset={sessionPageOffset}
+                    loading={loading}
+                    unit="条"
+                    onChange={(next) => (sessionPageOffset = next)}
+                  />
+                </div>
               {/if}
             </div>
           </div>
@@ -490,18 +536,35 @@
               </button>
               {/if}
             </div>
+            <div class="px-6 py-4">
+              <input
+                type="text"
+                bind:value={toolSearch}
+                on:input={() => (toolPageOffset = 0)}
+                placeholder={$_('common.searchPlaceholder')}
+                class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+              />
+            </div>
             <div class="p-4 max-h-80 overflow-y-auto">
               {#if orgTools.length === 0}
                 <div class="py-12 text-center text-gray-400 text-sm font-medium">{$_('orgTools.noToolsYet')}</div>
               {:else}
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {#each orgTools as tool (tool.id)}
+                  {#each pagedOrgTools as tool (tool.id)}
                     <div class="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow">
                       <p class="text-gray-900 text-sm font-semibold truncate">{tool.name}</p>
                       <p class="text-gray-400 text-xs mt-1 font-mono truncate">{tool.tool_id}</p>
                     </div>
                   {/each}
                 </div>
+                <Pagination
+                  total={filteredOrgTools.length}
+                  limit={PAGE_SIZE}
+                  offset={toolPageOffset}
+                  loading={loading}
+                  unit="个"
+                  onChange={(next) => (toolPageOffset = next)}
+                />
               {/if}
             </div>
           </div>

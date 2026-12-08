@@ -7,20 +7,48 @@
   import ReviewActions from '../components/ReviewActions.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   let skills = [];
   let marketplaceSkills = [];
   let delistRequestSkills = [];
   let updateRequestSkills = [];
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let reviewSearch = '';
   let loading = true;
   let error = '';
   let activeQueue = 'internal';
+
+  function skillMatches(s, raw) {
+    const q = raw.trim().toLowerCase();
+    if (!q) return true;
+    return [s.name, s.description, s.author_name, s.author_agent_id, s.version]
+      .some(v => (v || '').toLowerCase().includes(q));
+  }
+
+  $: filteredSkills = skills.filter(s => skillMatches(s, reviewSearch));
+  $: pagedSkills = filteredSkills.slice(pageOffset, pageOffset + PAGE_SIZE);
+  $: filteredMarketplaceSkills = marketplaceSkills.filter(s => skillMatches(s, reviewSearch));
+  $: pagedMarketplaceSkills = filteredMarketplaceSkills.slice(pageOffset, pageOffset + PAGE_SIZE);
+  $: filteredDelistSkills = delistRequestSkills.filter(s => skillMatches(s, reviewSearch));
+  $: pagedDelistSkills = filteredDelistSkills.slice(pageOffset, pageOffset + PAGE_SIZE);
+  $: filteredUpdateSkills = updateRequestSkills.filter(s => skillMatches(s, reviewSearch));
+  $: pagedUpdateSkills = filteredUpdateSkills.slice(pageOffset, pageOffset + PAGE_SIZE);
+
+  // 切换队列后回到第一页
+  let lastQueue = activeQueue;
+  $: if (activeQueue !== lastQueue) {
+    lastQueue = activeQueue;
+    pageOffset = 0;
+  }
 
   $: canReviewInternal = hasPermission('skill:approve_review') || hasPermission('skill:reject_review');
   $: canReviewMarketplace = hasPermission('marketplace:review_approve') || hasPermission('marketplace:review_reject');
   $: currentOrgId = $selectedOrg?.id || null;
 
   async function loadData() {
+    pageOffset = 0;
     loading = true;
     error = '';
     try {
@@ -191,8 +219,17 @@
           <EmptyState message={$_('review.noPendingInternal')} />
         </div>
       {:else}
+        <div class="mb-4">
+          <input
+            type="text"
+            bind:value={reviewSearch}
+            on:input={() => (pageOffset = 0)}
+            placeholder={$_('common.searchPlaceholder')}
+            class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+          />
+        </div>
         <div class="space-y-4">
-          {#each skills as skill (skill.id)}
+          {#each pagedSkills as skill (skill.id)}
             <div class="bg-white rounded-xl border border-gray-200 shadow-card p-6">
               <div class="flex items-center justify-between">
                 <div>
@@ -218,6 +255,14 @@
             </div>
           {/each}
         </div>
+        <Pagination
+          total={filteredSkills.length}
+          limit={PAGE_SIZE}
+          offset={pageOffset}
+          loading={loading}
+          unit="条"
+          onChange={(next) => (pageOffset = next)}
+        />
       {/if}
     {:else if activeQueue === 'marketplace'}
       <!-- Marketplace Review Queue -->
@@ -230,8 +275,17 @@
           <EmptyState message={$_('review.noPendingMarketplace')} />
         </div>
       {:else}
+        <div class="mb-4">
+          <input
+            type="text"
+            bind:value={reviewSearch}
+            on:input={() => (pageOffset = 0)}
+            placeholder={$_('common.searchPlaceholder')}
+            class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+          />
+        </div>
         <div class="space-y-4">
-          {#each marketplaceSkills as skill (skill.id)}
+          {#each pagedMarketplaceSkills as skill (skill.id)}
             <div class="bg-white rounded-xl border border-gray-200 shadow-card p-6">
               <div class="flex items-center justify-between">
                 <div>
@@ -274,6 +328,14 @@
             </div>
           {/each}
         </div>
+        <Pagination
+          total={filteredMarketplaceSkills.length}
+          limit={PAGE_SIZE}
+          offset={pageOffset}
+          loading={loading}
+          unit="条"
+          onChange={(next) => (pageOffset = next)}
+        />
       {/if}
     {:else if activeQueue === 'delist'}
       <!-- Delist Request Queue -->
@@ -286,8 +348,17 @@
           <EmptyState message={$_('review.noPendingDelist')} />
         </div>
       {:else}
+        <div class="mb-4">
+          <input
+            type="text"
+            bind:value={reviewSearch}
+            on:input={() => (pageOffset = 0)}
+            placeholder={$_('common.searchPlaceholder')}
+            class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+          />
+        </div>
         <div class="space-y-4">
-          {#each delistRequestSkills as skill (skill.id)}
+          {#each pagedDelistSkills as skill (skill.id)}
             <div class="bg-white rounded-xl border border-gray-200 shadow-card p-6">
               <div class="flex items-center justify-between">
                 <div>
@@ -339,6 +410,14 @@
             </div>
           {/each}
         </div>
+        <Pagination
+          total={filteredDelistSkills.length}
+          limit={PAGE_SIZE}
+          offset={pageOffset}
+          loading={loading}
+          unit="条"
+          onChange={(next) => (pageOffset = next)}
+        />
       {/if}
     {:else if activeQueue === 'update'}
       <!-- Pending Updates Queue -->
@@ -351,8 +430,17 @@
           <EmptyState message={$_('review.noPendingUpdates')} />
         </div>
       {:else}
+        <div class="mb-4">
+          <input
+            type="text"
+            bind:value={reviewSearch}
+            on:input={() => (pageOffset = 0)}
+            placeholder={$_('common.searchPlaceholder')}
+            class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+          />
+        </div>
         <div class="space-y-4">
-          {#each updateRequestSkills as skill (skill.id)}
+          {#each pagedUpdateSkills as skill (skill.id)}
             <div class="bg-white rounded-xl border border-gray-200 shadow-card p-6">
               <div class="flex items-start justify-between">
                 <div class="flex-1">
@@ -458,6 +546,14 @@
             </div>
           {/each}
         </div>
+        <Pagination
+          total={filteredUpdateSkills.length}
+          limit={PAGE_SIZE}
+          offset={pageOffset}
+          loading={loading}
+          unit="条"
+          onChange={(next) => (pageOffset = next)}
+        />
       {/if}
     {/if}
   {/if}

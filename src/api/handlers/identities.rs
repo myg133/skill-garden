@@ -23,17 +23,31 @@ pub async fn list_identities_handler(
     require_super_admin(&state, &agent_context).await?;
     let limit = query.limit.unwrap_or(20).min(100);
     let offset = query.offset.unwrap_or(0);
-    let identities = match query.tenant_id {
-        Some(tenant_id) => state
-            .identity
-            .list_by_tenant(tenant_id, limit, offset, None)
-            .await
-            .map_err(|e| ApiError::InternalError(e.to_string()))?,
-        None => state
-            .identity
-            .list(limit, offset, None)
-            .await
-            .map_err(|e| ApiError::InternalError(e.to_string()))?,
+    let identities = match query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        // 有搜索词时走带过滤的分页查询（姓名 / 用户名 / 邮箱）
+        Some(keyword) => crate::db::repositories::identity::IdentityRepository::new(
+            state.agent_repo.pool().clone(),
+        )
+        .list_filtered(limit, offset, query.tenant_id, keyword)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?,
+        None => match query.tenant_id {
+            Some(tenant_id) => state
+                .identity
+                .list_by_tenant(tenant_id, limit, offset, None)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?,
+            None => state
+                .identity
+                .list(limit, offset, None)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?,
+        },
     };
     Ok((
         StatusCode::OK,

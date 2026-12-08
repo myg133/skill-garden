@@ -9,10 +9,23 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Pagination from '../components/Pagination.svelte';
 
   const ACT = ACTIONS.OrgTools;
 
   let tools = [];
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let toolSearch = '';
+
+  $: filteredTools = tools.filter(t => {
+    const q = toolSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [t.name, t.tool_id, t.description, t.status]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedTools = filteredTools.slice(pageOffset, pageOffset + PAGE_SIZE);
+
   let organizations = [];
   let loading = true;
   let error = '';
@@ -46,6 +59,7 @@
   }
 
   async function loadTools() {
+    pageOffset = 0;
     const orgId = selectedOrgId;
     lastLoadedOrgId = orgId;
     error = '';
@@ -179,6 +193,15 @@
       <EmptyState message={$_('orgTools.noToolsYet')} />
     </div>
   {:else}
+    <div class="mb-4">
+      <input
+        type="text"
+        bind:value={toolSearch}
+        on:input={() => (pageOffset = 0)}
+        placeholder={$_('common.searchPlaceholder')}
+        class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+      />
+    </div>
     <div class="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-card">
       <table class="w-full">
         <thead>
@@ -192,7 +215,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-50">
-          {#each tools as tool (tool.id)}
+          {#each pagedTools as tool (tool.id)}
             <tr class="table-row">
               <td class="px-6 py-4 text-gray-800 font-semibold text-sm">{tool.name}</td>
               <td class="px-6 py-4 text-gray-500 text-sm font-mono text-xs">{tool.tool_id}</td>
@@ -236,6 +259,14 @@
         </tbody>
       </table>
     </div>
+    <Pagination
+      total={filteredTools.length}
+      limit={PAGE_SIZE}
+      offset={pageOffset}
+      loading={loading}
+      unit="个"
+      onChange={(next) => (pageOffset = next)}
+    />
   {/if}
 </div>
 

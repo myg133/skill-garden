@@ -7,6 +7,7 @@
   import { ACTIONS } from '../config/actions.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Pagination from '../components/Pagination.svelte';
   import { selectedTenant, onTenantChange } from '../stores/tenant.js';
 
   const ROLE_LABELS = {
@@ -43,6 +44,8 @@
   });
 
   async function loadAll() {
+    pageOffset = 0;
+    tenantPageOffset = 0;
     loading = true;
     error = '';
     try {
@@ -167,6 +170,31 @@
     a.role_name === 'tenant_admin' && a.tenant_id &&
     (!$selectedTenant?.id || a.tenant_id === $selectedTenant.id)
   );
+
+  // --- 分页与搜索（两张表各自独立切页，先本地过滤再分页） ---
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let tenantPageOffset = 0;
+  let systemSearch = '';
+  let tenantSearch = '';
+
+  function matchesAssignment(a, q) {
+    const info = getIdentityInfo(a.identity_id);
+    return [info.name, info.email, getRoleLabel(a.role_name)]
+      .some(v => (v || '').toLowerCase().includes(q));
+  }
+
+  $: filteredSystemAssignments = systemAssignments.filter(a => {
+    const q = systemSearch.trim().toLowerCase();
+    return !q || matchesAssignment(a, q);
+  });
+  $: pagedSystemAssignments = filteredSystemAssignments.slice(pageOffset, pageOffset + PAGE_SIZE);
+
+  $: filteredTenantAssignments = tenantAssignments.filter(a => {
+    const q = tenantSearch.trim().toLowerCase();
+    return !q || matchesAssignment(a, q);
+  });
+  $: pagedTenantAssignments = filteredTenantAssignments.slice(tenantPageOffset, tenantPageOffset + PAGE_SIZE);
 </script>
 
 <div class="p-8">
@@ -203,6 +231,15 @@
       <div class="px-6 py-3 bg-gray-50 border-b border-gray-200">
         <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">{$_('systemRoles.systemRolesSection')}</span>
       </div>
+      <div class="px-6 pt-4">
+        <input
+          type="text"
+          bind:value={systemSearch}
+          on:input={() => (pageOffset = 0)}
+          placeholder={$_('common.searchPlaceholder')}
+          class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+        />
+      </div>
       <table class="w-full">
         <thead>
           <tr class="border-b border-gray-100 bg-gray-50/50">
@@ -214,7 +251,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          {#each systemAssignments as a (a.identity_id + a.role_name)}
+          {#each pagedSystemAssignments as a (a.identity_id + a.role_name)}
             {@const info = getIdentityInfo(a.identity_id)}
             <tr class="hover:bg-gray-50 transition-colors">
               <td class="px-6 py-4">
@@ -241,6 +278,16 @@
           {/each}
         </tbody>
       </table>
+      <div class="px-6 pb-4">
+        <Pagination
+          total={filteredSystemAssignments.length}
+          limit={PAGE_SIZE}
+          offset={pageOffset}
+          loading={loading}
+          unit="位"
+          onChange={(next) => (pageOffset = next)}
+        />
+      </div>
     </div>
     {/if}
 
@@ -249,6 +296,15 @@
     <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-card">
       <div class="px-6 py-3 bg-gray-50 border-b border-gray-200">
         <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">{$_('systemRoles.tenantRolesSection')}</span>
+      </div>
+      <div class="px-6 pt-4">
+        <input
+          type="text"
+          bind:value={tenantSearch}
+          on:input={() => (tenantPageOffset = 0)}
+          placeholder={$_('common.searchPlaceholder')}
+          class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+        />
       </div>
       <table class="w-full">
         <thead>
@@ -262,7 +318,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          {#each tenantAssignments as a (a.identity_id + a.role_name + (a.tenant_id || ''))}
+          {#each pagedTenantAssignments as a (a.identity_id + a.role_name + (a.tenant_id || ''))}
             {@const info = getIdentityInfo(a.identity_id)}
             {@const tenantName = tenants.find(t => t.id === a.tenant_id)?.name || a.tenant_id?.substring(0, 8) || '-'}
             <tr class="hover:bg-gray-50 transition-colors">
@@ -291,6 +347,16 @@
           {/each}
         </tbody>
       </table>
+      <div class="px-6 pb-4">
+        <Pagination
+          total={filteredTenantAssignments.length}
+          limit={PAGE_SIZE}
+          offset={tenantPageOffset}
+          loading={loading}
+          unit="位"
+          onChange={(next) => (tenantPageOffset = next)}
+        />
+      </div>
     </div>
     {/if}
   {/if}

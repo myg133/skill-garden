@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
@@ -8,11 +8,15 @@
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Badge from '../components/Badge.svelte';
+  import Pagination from '../components/Pagination.svelte';
   import { selectedTenant, onTenantChange } from '../stores/tenant.js';
 
   const ACT = ACTIONS.Sessions;
 
   let sessions = [];
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let hasMore = false;
   let loading = true;
   let error = '';
   let filter = 'all';
@@ -30,8 +34,10 @@
     try {
       const params = filter !== 'all' ? { status: filter } : {};
       if ($selectedTenant?.id) params.tenant_id = $selectedTenant.id;
-      const res = await api.listSessions(params);
+      const res = await api.listSessions({ ...params, limit: PAGE_SIZE, offset: pageOffset });
       sessions = res.data || [];
+      // 接口不返回总数，用「本页是否满页」推断
+      hasMore = sessions.length === PAGE_SIZE;
     } catch (e) {
       error = e.message;
     } finally {
@@ -147,5 +153,18 @@
         </tbody>
       </table>
     </div>
+
+    <Pagination
+      total={null}
+      hasMore={hasMore}
+      limit={PAGE_SIZE}
+      offset={pageOffset}
+      loading={loading}
+      unit="个"
+      onChange={(next) => {
+        pageOffset = next;
+        loadSessions();
+      }}
+    />
   {/if}
 </div>

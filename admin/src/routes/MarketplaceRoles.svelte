@@ -6,11 +6,25 @@
   import { hasPermission } from '../stores/permission.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Pagination from '../components/Pagination.svelte';
   import { selectedTenant, onTenantChange } from '../stores/tenant.js';
 
   const ROLE_LABEL = $_('marketplace.marketplaceReviewer');
 
   let reviewers = [];
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let reviewerSearch = '';
+
+  $: filteredReviewers = reviewers.filter(r => {
+    const q = reviewerSearch.trim().toLowerCase();
+    if (!q) return true;
+    const info = getIdentityInfo(r.identity_id);
+    return [info.name, info.email, ROLE_LABEL]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedReviewers = filteredReviewers.slice(pageOffset, pageOffset + PAGE_SIZE);
+
   let identities = [];
   let loading = true;
   let error = '';
@@ -30,6 +44,7 @@
   });
 
   async function loadAll() {
+    pageOffset = 0;
     loading = true;
     error = '';
     try {
@@ -138,6 +153,15 @@
       <EmptyState message={$_('marketplace.noReviewersYet')} />
     </div>
   {:else}
+    <div class="mb-4">
+      <input
+        type="text"
+        bind:value={reviewerSearch}
+        on:input={() => (pageOffset = 0)}
+        placeholder={$_('common.searchPlaceholder')}
+        class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+      />
+    </div>
     <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-card">
       <table class="w-full">
         <thead>
@@ -150,7 +174,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          {#each reviewers as r (r.identity_id)}
+          {#each pagedReviewers as r (r.identity_id)}
             {@const info = getIdentityInfo(r.identity_id)}
             <tr class="hover:bg-gray-50 transition-colors">
               <td class="px-6 py-4">
@@ -185,6 +209,14 @@
         </tbody>
       </table>
     </div>
+    <Pagination
+      total={filteredReviewers.length}
+      limit={PAGE_SIZE}
+      offset={pageOffset}
+      loading={loading}
+      unit="位"
+      onChange={(next) => (pageOffset = next)}
+    />
   {/if}
 </div>
 

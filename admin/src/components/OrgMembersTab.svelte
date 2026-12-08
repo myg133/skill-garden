@@ -1,9 +1,23 @@
 ﻿<script>
   import Icon from './Icon.svelte';
   import { _ } from 'svelte-i18n';
+  import Pagination from './Pagination.svelte';
 
   export let members = [];
   export let orgRoles = ['owner', 'admin', 'reviewer', 'developer', 'member'];
+
+  const PAGE_SIZE = 20;
+  let pageOffset = 0;
+  let memberSearch = '';
+
+  $: filteredMembers = members.filter(m => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return true;
+    const groupNames = (m.groups || []).map(g => g.name).join(' ');
+    return [m.username, m.name, m.display_name, m.email, m.role, m.identity_type, groupNames]
+      .some(v => (v || '').toLowerCase().includes(q));
+  });
+  $: pagedMembers = filteredMembers.slice(pageOffset, pageOffset + PAGE_SIZE);
 
   export let canInviteMember = false;
   export let canManageRoles = false;
@@ -60,6 +74,15 @@
     {#if members.length === 0}
       <div class="px-6 py-16 text-center text-gray-400 text-sm font-medium">{$_('organizations.noMembers')}</div>
     {:else}
+      <div class="px-6 pt-4">
+        <input
+          type="text"
+          bind:value={memberSearch}
+          on:input={() => (pageOffset = 0)}
+          placeholder={$_('common.searchPlaceholder')}
+          class="w-full max-w-xs px-4 py-2.5 border border-gray-200 rounded-xl text-sm input-focus outline-none font-medium bg-white text-gray-900"
+        />
+      </div>
       <table class="w-full">
         <thead class="bg-gray-50 border-b border-gray-100">
           <tr>
@@ -73,7 +96,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          {#each members as member (member.identity_id)}
+          {#each pagedMembers as member (member.identity_id)}
             <tr class="hover:bg-gray-50 transition-colors">
               <td class="px-6 py-4">
                 <span class="text-xs text-gray-400 font-mono" title={member.identity_id}>{member.identity_id ? member.identity_id.substring(0, 8) + '...' : '-'}</span>
@@ -154,6 +177,15 @@
           {/each}
         </tbody>
       </table>
+      <div class="px-6 pb-4">
+        <Pagination
+          total={filteredMembers.length}
+          limit={PAGE_SIZE}
+          offset={pageOffset}
+          unit="位"
+          onChange={(next) => (pageOffset = next)}
+        />
+      </div>
     {/if}
   </div>
 </div>
