@@ -38,10 +38,17 @@ RUN set -eux; \
             [ -f "$f" ] && sed -i "s|deb.debian.org|$APT_MIRROR|g" "$f" || true; \
         done; \
     fi; \
+    dpkg --add-architecture arm64; \
     apt-get update; \
     apt-get install -y --no-install-recommends -o Acquire::Retries=5 \
-        gcc-mingw-w64-x86-64 pkg-config; \
+        gcc-mingw-w64-x86-64 gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+        libssl-dev:arm64 liblzma-dev:arm64 zlib1g-dev:arm64 libbz2-dev:arm64 \
+        pkg-config; \
     rm -rf /var/lib/apt/lists/*
+
+# 国内网络下 rustup 官方源基本不可用，交叉目标几乎拉不下来
+ENV RUSTUP_DIST_SERVER=https://rsproxy.cn \
+    RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup
 
 WORKDIR /src
 COPY . .
@@ -57,14 +64,23 @@ RUN set -eux; \
     cargo_version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"; \
     [ "$file_version" = "$cargo_version" ] || \
         echo "WARN: VERSION($file_version) != Cargo.toml($cargo_version)"; \
-    rustup target add x86_64-pc-windows-gnu; \
+    rustup target add x86_64-pc-windows-gnu aarch64-unknown-linux-gnu; \
     cargo build --release --no-default-features --features cli --bin skillgarden \
         --target x86_64-unknown-linux-gnu --target-dir /cli/linux; \
     cargo build --release --no-default-features --features cli --bin skillgarden \
         --target x86_64-pc-windows-gnu --target-dir /cli/windows; \
-    mkdir -p "/cli/out/${file_version}/linux-x86_64" "/cli/out/${file_version}/windows-x86_64"; \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    PKG_CONFIG_ALLOW_CROSS=1 \
+    PKG_CONFIG_PATH=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig \
+    cargo build --release --no-default-features --features cli --bin skillgarden \
+        --target aarch64-unknown-linux-gnu --target-dir /cli/linux-arm64; \
+    mkdir -p "/cli/out/${file_version}/linux-x86_64" \
+             "/cli/out/${file_version}/linux-aarch64" \
+             "/cli/out/${file_version}/windows-x86_64"; \
     cp /cli/linux/x86_64-unknown-linux-gnu/release/skillgarden \
         "/cli/out/${file_version}/linux-x86_64/skillgarden"; \
+    cp /cli/linux-arm64/aarch64-unknown-linux-gnu/release/skillgarden \
+        "/cli/out/${file_version}/linux-aarch64/skillgarden"; \
     cp /cli/windows/x86_64-pc-windows-gnu/release/skillgarden.exe \
         "/cli/out/${file_version}/windows-x86_64/skillgarden.exe"; \
     find /cli/out -type f -printf '%p %s bytes\n'

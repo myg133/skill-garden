@@ -383,3 +383,19 @@ impl From<DbError> for AppError {
         }
     }
 }
+/// 期望随镜像发布的 CLI 目标平台（{os}-{arch}，与 cli.setup 的 target 一致）。
+pub const CLI_TARGETS: [&str; 4] = [
+    "linux-x86_64",
+    "linux-aarch64",
+    "macos-aarch64",
+    "windows-x86_64",
+];
+
+/// CLI 分发产物根目录。默认 `cli-dist`（镜像内自带）；
+/// 可用 `SKILLGARDEN_CLI_DIST` 指向挂载卷，用于补充无法在 Linux 上交叉编译的
+/// 平台（例如 macOS 需要在 macOS 机器或 CI 上编译后放入卷中）。
+pub fn cli_dist_dir() -> std::path::PathBuf {
+    std::env::var("SKILLGARDEN_CLI_DIST")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("cli-dist"))
+}

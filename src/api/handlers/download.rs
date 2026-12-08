@@ -232,7 +232,8 @@ pub async fn download_cli_handler(
         "skillgarden"
     };
 
-    let bin_path = std::path::PathBuf::from("cli-dist")
+    // 与 cli.setup 使用同一个根目录（可由 SKILLGARDEN_CLI_DIST 覆盖，便于挂载卷补充平台）
+    let bin_path = crate::cli_dist_dir()
         .join(&version)
         .join(&target)
         .join(binary_name);

@@ -297,7 +297,7 @@ async fn run_http_server(state: AppState, port: u16) -> Result<()> {
         state.audit.clone(),
         state.permission.clone(),
         state.download_token_repo.clone(),
-        PathBuf::from("cli-dist"),
+        skillgarden::cli_dist_dir(),
         state.organization.clone(),
         skill_repo.clone(),
         api_key_rate_limiter.clone(),
@@ -465,16 +465,14 @@ async fn main() -> Result<()> {
     // 自检：CLI 分发产物（cli-dist/<version>/<target>/）缺失时明确告警。
     // 以前这种情况要等用户调 cli.setup 才暴露成 "binary not available"。
     let cli_version = env!("CARGO_PKG_VERSION");
-    for target in ["linux-x86_64", "windows-x86_64"] {
+    let cli_root = skillgarden::cli_dist_dir();
+    for target in skillgarden::CLI_TARGETS {
         let binary = if target.starts_with("windows") {
             "skillgarden.exe"
         } else {
             "skillgarden"
         };
-        let path = std::path::Path::new("cli-dist")
-            .join(cli_version)
-            .join(target)
-            .join(binary);
+        let path = cli_root.join(cli_version).join(target).join(binary);
         if path.exists() {
             info!("CLI artifact ready: {}", path.display());
         } else {
