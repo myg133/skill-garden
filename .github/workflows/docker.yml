@@ -29,6 +29,12 @@ jobs:
   build:
     name: Build and push image
     runs-on: ubuntu-latest
+    env:
+      # 集群实际从 ACR 拉镜像。这四个 secret 未配置时，ACR 相关步骤自动跳过。
+      ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+      ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+      ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+      ACR_REPOSITORY: ${{ secrets.ACR_REPOSITORY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -66,6 +72,44 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: false
+
+      # ── ACR：集群真正拉取的仓库 ──────────────────────────────────────────
+      # 需要配置的 Repository secrets：
+      #   ACR_REGISTRY    例：aigccontainer.azurecr.cn
+      #   ACR_USERNAME    ACR 管理员用户名或服务主体 appId
+      #   ACR_PASSWORD    对应密码
+      #   ACR_REPOSITORY  可选，默认 skill-garden-api（与集群 deployment 一致）
+      - name: Log in to ACR
+        if: github.event_name != 'pull_request' && env.ACR_REGISTRY != '' && env.ACR_USERNAME != ''
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.ACR_REGISTRY }}
+          username: ${{ env.ACR_USERNAME }}
+          password: ${{ env.ACR_PASSWORD }}
+
+      - name: Push to ACR
+        if: github.event_name != 'pull_request' && env.ACR_REGISTRY != '' && env.ACR_USERNAME != ''
+        run: |
+          set -euo pipefail
+          repo="${ACR_REPOSITORY:-skill-garden-api}"
+
+          # tag 规则与集群现有命名保持一致：tag 触发用 tag 名，分支触发用 <branch>-<sha7>
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="${GITHUB_REF_NAME}-$(echo "$GITHUB_SHA" | cut -c1-7)"
+          fi
+
+          src="$(echo "${{ steps.meta.outputs.tags }}" | head -n 1)"
+          dst="${ACR_REGISTRY}/${repo}:${tag}"
+          docker tag "$src" "$dst"
+          docker push "$dst"
+          echo "pushed: $dst"
+
+      - name: ACR not configured (skipped)
+        if: github.event_name != 'pull_request' && (env.ACR_REGISTRY == '' || env.ACR_USERNAME == '')
+        run: |
+          echo "::notice::未配置 ACR_REGISTRY / ACR_USERNAME，跳过 ACR 推送；镜像仅发布到 GHCR。"
 
       - name: Smoke test image
         if: github.event_name == 'pull_request'
