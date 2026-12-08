@@ -12,6 +12,11 @@
 
   const ACT = ACTIONS.Organizations;
   let organizations = [];
+  let orgTotal = 0;
+  let orgOffset = 0;
+  const orgLimit = 20;
+  $: orgTotalPages = Math.max(1, Math.ceil(orgTotal / orgLimit));
+  $: orgPage = Math.floor(orgOffset / orgLimit) + 1;
   let tenants = [];
   let tenantFilter = '';
   let loading = true;
@@ -80,10 +85,11 @@
     loading = true;
     error = '';
     try {
-      const params = { limit: 100 };
+      const params = { limit: orgLimit, offset: orgOffset };
       if (tenantFilter) params.tenant_id = tenantFilter;
       const res = await api.listOrganizations(params);
       organizations = res.data || [];
+      orgTotal = res.total ?? organizations.length;
     } catch (e) {
       error = e.message;
     } finally {
@@ -97,6 +103,17 @@
 
   function handleClearFilter() {
     tenantFilter = '';
+    orgOffset = 0;
+    loadOrganizations();
+  }
+
+  function orgPrev() {
+    orgOffset = Math.max(0, orgOffset - orgLimit);
+    loadOrganizations();
+  }
+
+  function orgNext() {
+    orgOffset += orgLimit;
     loadOrganizations();
   }
 
@@ -168,7 +185,7 @@
         {:else}
         <select
           bind:value={tenantFilter}
-          on:change={() => loadOrganizations()}
+          on:change={() => { orgOffset = 0; loadOrganizations(); }}
           aria-label="Filter by tenant"
           class="px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30 cursor-pointer"
         >
@@ -253,6 +270,39 @@
         </Link>
       {/each}
     </div>
+
+    {#if organizations.length > 0}
+      <div class="flex items-center justify-between mt-6 pt-4 border-t border-gray-100">
+        <span class="text-xs text-gray-500">
+          共 {orgTotal} 个组织{tenantFilter ? '（已筛选）' : ''}
+        </span>
+        <div class="flex items-center gap-1.5">
+          <button
+            on:click={orgPrev}
+            disabled={orgOffset === 0 || loading}
+            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 text-gray-600 bg-white transition-colors hover:bg-gray-50 hover:text-gray-900 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+            上一页
+          </button>
+          <span class="min-w-[84px] text-center text-xs font-medium text-gray-500 tabular-nums">
+            {orgPage} / {orgTotalPages} 页
+          </span>
+          <button
+            on:click={orgNext}
+            disabled={orgPage >= orgTotalPages || loading}
+            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 text-gray-600 bg-white transition-colors hover:bg-gray-50 hover:text-gray-900 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+          >
+            下一页
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    {/if}
   {/if}
 </div>
 
