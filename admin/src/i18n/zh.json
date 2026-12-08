@@ -282,7 +282,8 @@
     "visibility": "可见性",
     "visibilityPrivate": "私有 — 仅团队成员可见",
     "visibilityTenant": "租户可见 — 同租户可查看",
-    "visibilityHint": "私有团队只有成员看得到；租户可见的团队同租户其他成员也能找到。"
+    "visibilityHint": "私有团队只有成员看得到；租户可见的团队同租户其他成员也能找到。",
+    "belongsToOrg": "归属部门"
   },
   "skills": {
     "title": "技能",

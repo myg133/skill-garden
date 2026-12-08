@@ -74,3 +74,12 @@ admin/playwright-report/
 browser-screenshots/
 NUL
 
+
+# 测试运行时在 skills/ 下生成的临时技能目录
+skills/searchable-skill*/
+skills/test-skill*/
+skills/list-test-skill*/
+skills/dup-skill/
+skills/eval-test-skill/
+skills/update-test-skill/
+

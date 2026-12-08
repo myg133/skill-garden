@@ -282,7 +282,8 @@
     "visibility": "Visibility",
     "visibilityPrivate": "Private — only team members",
     "visibilityTenant": "Tenant — visible to the whole tenant",
-    "visibilityHint": "Private teams are visible only to members; tenant-visible teams can be found by others in the same tenant."
+    "visibilityHint": "Private teams are visible only to members; tenant-visible teams can be found by others in the same tenant.",
+    "belongsToOrg": "Department"
   },
   "skills": {
     "title": "Skills",

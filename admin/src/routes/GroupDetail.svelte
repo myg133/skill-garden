@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { Link } from 'svelte-routing';
   import { _ } from 'svelte-i18n';
@@ -15,6 +15,24 @@
 
   let group = null;
   let members = [];
+  // 团队与组织解耦后，归属部门只是个标签，需要把 id 映射成名称展示
+  let orgNames = {};
+
+  function orgName(orgId) {
+    if (!orgId) return '—';
+    return orgNames[orgId] || orgId;
+  }
+
+  async function loadOrgNames() {
+    try {
+      const res = await api.listOrganizations({ limit: 100 });
+      const map = {};
+      for (const o of res.data || []) map[o.id] = o.name;
+      orgNames = map;
+    } catch (e) {
+      orgNames = {};
+    }
+  }
   let loading = true;
   let error = '';
 
@@ -62,6 +80,7 @@
     error = '';
     try {
       group = await api.getGroup(id);
+      await loadOrgNames();
       await loadMembers();
       await loadPermissions();
     } catch (e) {
@@ -341,7 +360,7 @@
         </div>
         <p class="text-gray-400 text-xs mt-1.5 font-mono">ID: {group.id}</p>
         {#if group.organization_id}
-          <p class="text-gray-400 text-xs mt-0.5">Organization: {group.organization_id}</p>
+          <p class="text-gray-400 text-xs mt-0.5">{$_('groups.belongsToOrg') || '归属部门'}: {orgName(group.organization_id)}</p>
         {/if}
       </div>
 
