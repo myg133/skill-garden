@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
@@ -843,7 +843,7 @@
         {/if}
 
         <!-- Publish 按钮：作者可见（排除 super_admin / tenant_admin，保留 market admin） -->
-        {#if isOwner && skill.status === 'approved' && !isSuperAdmin && (!isAnyAdminUser || isMarketAdmin)}
+        {#if isOwner && skill.status === 'approved' && !isSuperAdmin}
           <button on:click={handlePublish} disabled={publishLoading}
             class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">
             {#if publishLoading}<svg class="w-4 h-4 animate-spin mr-1 inline" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{/if}
@@ -852,7 +852,7 @@
         {/if}
 
         <!-- 2. 市场管理员/审核员操作（marketplace_admin / marketplace_reviewer） -->
-        {#if isMarketAdmin && !isSuperAdmin}
+        {#if (isMarketAdmin || isAnyAdminUser) && !isSuperAdmin}
           {#if skill.marketplace_status === 'pending_review'}
             <button on:click={handleMarketplaceApprove} disabled={marketplaceLoading}
               class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.approve')}</button>

@@ -643,3 +643,54 @@ pub(crate) async fn require_group_manage(
         group_id
     )))
 }
+
+/// 市场操作权限（按技能所属租户判定）。
+///
+/// 设计意图：租户 owner 在自己租户内拥有最大权限 —— 上架/下架/审核本租户的技能
+/// 不需要额外授予系统级 marketplace_admin；跨租户仍只能由系统级角色操作。
+///
+/// `allow_reviewer=false` 时排除 marketplace_reviewer（用于上架等写操作）。
+pub(crate) async fn require_marketplace_admin_for_skill(
+    state: &ApiState,
+    agent_context: &AgentContext,
+    skill_id: &str,
+    allow_reviewer: bool,
+) -> Result<uuid::Uuid, ApiError> {
+    let identity_id = agent_context.require_identity()?;
+
+    let mut roles = vec!["super_admin", "marketplace_admin"];
+    if allow_reviewer {
+        roles.push("marketplace_reviewer");
+    }
+    let global = state
+        .permission
+        .has_any_system_role(identity_id, &roles)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if global {
+        return Ok(identity_id);
+    }
+
+    // 租户级：该 Skill 所属租户的租户管理员
+    let tenant_id: Option<Option<uuid::Uuid>> =
+        sqlx::query_scalar("SELECT tenant_id FROM skills WHERE id = $1")
+            .bind(skill_id)
+            .fetch_optional(state.agent_repo.pool())
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if let Some(Some(tenant_id)) = tenant_id {
+        let tenant_admin_ids = state
+            .permission
+            .get_tenant_admin_tenant_ids(identity_id)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        if tenant_admin_ids.contains(&tenant_id) {
+            return Ok(identity_id);
+        }
+    }
+
+    Err(ApiError::Forbidden(
+        "Marketplace admin access required (global admin, or tenant admin of the skill's tenant)"
+            .to_string(),
+    ))
+}

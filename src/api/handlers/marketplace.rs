@@ -9,7 +9,8 @@ use axum::{
 
 use super::helpers::{
     check_skill_perm_db, record_transition, reindex_skill, require_marketplace_admin,
-    require_marketplace_admin_only, resolve_skill_scope, ApiState,
+    require_marketplace_admin_for_skill, require_marketplace_admin_only, resolve_skill_scope,
+    ApiState,
 };
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
@@ -118,7 +119,6 @@ pub async fn marketplace_review_approve_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -130,6 +130,7 @@ pub async fn marketplace_review_approve_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, true).await?;
 
     // 条件迁移: pending_review -> listed，同一条 SQL 设置 visibility=marketplace
     let approved = skill_repo
@@ -197,7 +198,6 @@ pub async fn marketplace_review_reject_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -209,6 +209,7 @@ pub async fn marketplace_review_reject_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, true).await?;
 
     // 条件迁移: pending_review -> rejected，同一条 SQL 从 pre_marketplace_visibility 恢复可见性
     let rejected = skill_repo
@@ -275,7 +276,6 @@ pub async fn marketplace_relist_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin_only(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -287,6 +287,7 @@ pub async fn marketplace_relist_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, false).await?;
 
     // 条件迁移: delisted/unlisted -> listed，同一条 SQL 设置 visibility=marketplace
     let relisted = skill_repo
@@ -354,7 +355,6 @@ pub async fn marketplace_delist_handler(
 ) -> Result<impl IntoResponse, ApiError> {
     // marketplace_admin and marketplace_reviewer can both delist
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -366,6 +366,7 @@ pub async fn marketplace_delist_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, true).await?;
 
     let pre_visibility = skill
         .pre_marketplace_visibility
@@ -604,7 +605,6 @@ pub async fn marketplace_approve_delist_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -616,6 +616,7 @@ pub async fn marketplace_approve_delist_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, true).await?;
 
     let pre_visibility = skill
         .pre_marketplace_visibility
@@ -689,7 +690,6 @@ pub async fn marketplace_reject_delist_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -701,6 +701,7 @@ pub async fn marketplace_reject_delist_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, true).await?;
 
     // 条件迁移: pending_delist -> listed
     let rejected = skill_repo
@@ -772,7 +773,6 @@ pub async fn marketplace_approve_update_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -784,6 +784,7 @@ pub async fn marketplace_approve_update_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, true).await?;
 
     // 事务迁移: 锁定 pending_update 行，应用 description/tags 草稿并置回 listed、清空草稿
     let approved = skill_repo
@@ -852,7 +853,6 @@ pub async fn marketplace_reject_update_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -864,6 +864,7 @@ pub async fn marketplace_reject_update_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
+    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, true).await?;
 
     // 条件迁移: pending_update -> listed，同一条 SQL 清空 draft
     let discarded = skill_repo
@@ -1018,7 +1019,35 @@ pub async fn marketplace_stats_handler(
     Query(query): Query<crate::api::models::TenantScopeQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin(&state, &agent_context).await?;
+
+    // 市场统计：系统级市场角色，或所查租户的租户管理员（租户 owner 在本租户内拥有最大权限）
+    let stats_identity = agent_context.require_identity()?;
+    let global_admin = state
+        .permission
+        .has_any_system_role(
+            stats_identity,
+            &["super_admin", "marketplace_admin", "marketplace_reviewer"],
+        )
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if !global_admin {
+        let scoped_tenant = query.tenant_id.ok_or_else(|| {
+            ApiError::Forbidden(
+                "Marketplace admin access required (global admin, or tenant admin with tenant_id)"
+                    .to_string(),
+            )
+        })?;
+        let tenant_admin_ids = state
+            .permission
+            .get_tenant_admin_tenant_ids(stats_identity)
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        if !tenant_admin_ids.contains(&scoped_tenant) {
+            return Err(ApiError::Forbidden(
+                "Marketplace admin access required for this tenant".to_string(),
+            ));
+        }
+    }
 
     let pool = state.agent_repo.pool();
     let tenant_id = query.tenant_id;
