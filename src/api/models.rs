@@ -68,6 +68,9 @@ pub struct CreateSkillBody {
     pub owner_type: Option<String>,
     /// 当 owner_type = "organization" 时，留空则使用当前用户关联的组织
     pub organization_id: Option<uuid::Uuid>,
+    /// 目标租户；多租户账号必须显式指定（否则返回 400）
+    #[serde(default)]
+    pub tenant_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Deserialize)]

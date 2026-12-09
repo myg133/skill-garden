@@ -457,9 +457,12 @@ pub(crate) async fn record_transition(
 pub(crate) async fn resolve_skill_tenant(
     state: &ApiState,
     identity_id: uuid::Uuid,
+    ctx_tenant: Option<uuid::Uuid>,
+    explicit_tenant: Option<uuid::Uuid>,
     owner_type: &str,
     owner_id: Option<uuid::Uuid>,
 ) -> Result<uuid::Uuid, ApiError> {
+    // 1. 组织技能：租户由组织决定，最确定
     if owner_type == "organization" {
         let org_id = owner_id
             .ok_or_else(|| ApiError::BadRequest("organization_id is required".to_string()))?;
@@ -473,45 +476,34 @@ pub(crate) async fn resolve_skill_tenant(
         });
     }
 
-    if let Some(tenant_id) = state
-        .permission
-        .get_user_tenant_id(identity_id)
-        .await
-        .map_err(|e| ApiError::InternalError(e.to_string()))?
-    {
+    // 2. 调用方显式指定（多租户管理员跨租户操作时使用）
+    if let Some(tenant_id) = explicit_tenant {
         return Ok(tenant_id);
     }
 
-    let via_org: Option<uuid::Uuid> = sqlx::query_scalar(
-        "SELECT o.tenant_id FROM org_memberships om JOIN organizations o ON o.id = om.organization_id \
-         WHERE om.identity_id = $1 AND o.tenant_id IS NOT NULL ORDER BY om.joined_at ASC LIMIT 1",
-    )
-    .bind(identity_id)
-    .fetch_optional(state.agent_repo.pool())
-    .await
-    .map_err(|e| ApiError::InternalError(e.to_string()))?;
-    if let Some(tenant_id) = via_org {
+    // 3. API Key 绑定的租户：在哪个租户下创建的 key，就用哪个租户
+    if let Some(tenant_id) = ctx_tenant {
         return Ok(tenant_id);
     }
 
-    if state
+    // 4. 用户只属于一个租户时可直接推断
+    let tenants = state
         .permission
-        .is_super_admin(identity_id)
+        .get_user_tenant_ids(identity_id)
         .await
-        .map_err(|e| ApiError::InternalError(e.to_string()))?
-    {
-        let first: Option<uuid::Uuid> =
-            sqlx::query_scalar("SELECT id FROM tenants ORDER BY created_at ASC LIMIT 1")
-                .fetch_optional(state.agent_repo.pool())
-                .await
-                .map_err(|e| ApiError::InternalError(e.to_string()))?;
-        if let Some(tenant_id) = first {
-            return Ok(tenant_id);
-        }
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    let mut unique: Vec<uuid::Uuid> = tenants;
+    unique.sort();
+    unique.dedup();
+    if unique.len() == 1 {
+        return Ok(unique[0]);
     }
 
+    // 5. 无法确定时明确报错，绝不静默挑一个
     Err(ApiError::BadRequest(
-        "A tenant context is required to create a skill".to_string(),
+        "Tenant context is ambiguous: this account belongs to multiple tenants. \
+         Specify tenant_id explicitly, or use an API key created under the target tenant."
+            .to_string(),
     ))
 }
 

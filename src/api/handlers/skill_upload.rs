@@ -25,6 +25,7 @@ pub async fn upload_skill_handler(
     let mut zip_data: Option<Vec<u8>> = None;
     let mut owner_type = "user".to_string();
     let mut owner_id: Option<uuid::Uuid> = None;
+    let mut tenant_id_hint: Option<uuid::Uuid> = None;
     let mut author_identity_id: Option<uuid::Uuid> = None;
 
     while let Ok(Some(field)) = multipart.next_field().await {
@@ -44,6 +45,12 @@ pub async fn upload_skill_handler(
                 let val = field.text().await.unwrap_or_default();
                 if !val.is_empty() {
                     owner_id = uuid::Uuid::parse_str(&val).ok();
+                }
+            }
+            "tenant_id" => {
+                let val = field.text().await.unwrap_or_default();
+                if !val.is_empty() {
+                    tenant_id_hint = uuid::Uuid::parse_str(&val).ok();
                 }
             }
             "author_identity_id" => {
@@ -71,8 +78,15 @@ pub async fn upload_skill_handler(
         })?;
         require_org_member(&state, &agent_context, org_id, None).await?;
     }
-    let tenant_id =
-        resolve_skill_tenant(&state, identity_id, &owner_type, effective_owner_id).await?;
+    let tenant_id = resolve_skill_tenant(
+        &state,
+        identity_id,
+        agent_context.tenant_id,
+        tenant_id_hint,
+        &owner_type,
+        effective_owner_id,
+    )
+    .await?;
 
     // 检查 License 技能配额（仅当配置了 License 文件时生效，写库前）
     let license = LicenseService::new();
@@ -290,7 +304,15 @@ pub async fn confirm_skill_upload_handler(
     };
 
     let author_identity_id = body.author_identity_id.or(Some(actor_identity_id));
-    let tenant_id = resolve_skill_tenant(&state, actor_identity_id, &owner_type, owner_id).await?;
+    let tenant_id = resolve_skill_tenant(
+        &state,
+        actor_identity_id,
+        agent_context.tenant_id,
+        None,
+        &owner_type,
+        owner_id,
+    )
+    .await?;
 
     // 检查 License 技能配额（仅当配置了 License 文件时生效，写库前）
     let license = LicenseService::new();

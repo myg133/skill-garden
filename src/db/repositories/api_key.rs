@@ -30,7 +30,7 @@ impl ApiKeyRepository {
             INSERT INTO api_keys (identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, expires_at, tenant_id)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
                     COALESCE($9, (SELECT tenant_id FROM organizations WHERE id = $2)))
-            RETURNING id, identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
+            RETURNING id, identity_id, organization_id, tenant_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
             "#,
         )
         .bind(request.identity_id)
@@ -52,7 +52,7 @@ impl ApiKeyRepository {
     pub async fn find_by_id(&self, id: Uuid) -> DbResult<Option<ApiKey>> {
         let api_key = sqlx::query_as::<_, ApiKeyRow>(
             r#"
-            SELECT id, identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
+            SELECT id, identity_id, organization_id, tenant_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
             FROM api_keys WHERE id = $1
             "#,
         )
@@ -67,7 +67,7 @@ impl ApiKeyRepository {
     pub async fn find_by_key_hash(&self, key_hash: &str) -> DbResult<Option<ApiKey>> {
         let api_key = sqlx::query_as::<_, ApiKeyRow>(
             r#"
-            SELECT id, identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
+            SELECT id, identity_id, organization_id, tenant_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
             FROM api_keys WHERE key_hash = $1
             "#,
         )
@@ -82,7 +82,7 @@ impl ApiKeyRepository {
     pub async fn list_by_identity(&self, identity_id: Uuid) -> DbResult<Vec<ApiKey>> {
         let keys = sqlx::query_as::<_, ApiKeyRow>(
             r#"
-            SELECT id, identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
+            SELECT id, identity_id, organization_id, tenant_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
             FROM api_keys
             WHERE identity_id = $1 AND status != 'revoked'
             ORDER BY created_at DESC
@@ -99,7 +99,7 @@ impl ApiKeyRepository {
     pub async fn list_by_organization(&self, organization_id: Uuid) -> DbResult<Vec<ApiKey>> {
         let keys = sqlx::query_as::<_, ApiKeyRow>(
             r#"
-            SELECT id, identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
+            SELECT id, identity_id, organization_id, tenant_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
             FROM api_keys
             WHERE organization_id = $1
             ORDER BY created_at DESC
@@ -116,7 +116,7 @@ impl ApiKeyRepository {
     pub async fn list(&self) -> DbResult<Vec<ApiKey>> {
         let keys = sqlx::query_as::<_, ApiKeyRow>(
             r#"
-            SELECT id, identity_id, organization_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
+            SELECT id, identity_id, organization_id, tenant_id, key_hash, key_prefix, name, scopes, rate_limit, status, expires_at, created_at, last_used_at
             FROM api_keys
             ORDER BY created_at DESC
             "#,
@@ -282,6 +282,7 @@ struct ApiKeyWithNamesRow {
     id: Uuid,
     identity_id: Uuid,
     organization_id: Option<Uuid>,
+    tenant_id: Option<Uuid>,
     key_prefix: String,
     name: Option<String>,
     scopes: serde_json::Value,
@@ -320,6 +321,7 @@ struct ApiKeyRow {
     id: Uuid,
     identity_id: Uuid,
     organization_id: Option<Uuid>,
+    tenant_id: Option<Uuid>,
     key_hash: String,
     key_prefix: String,
     name: Option<String>,
@@ -338,6 +340,7 @@ impl From<ApiKeyRow> for ApiKey {
             id: row.id,
             identity_id: row.identity_id,
             organization_id: row.organization_id,
+            tenant_id: row.tenant_id,
             key_hash: row.key_hash,
             key_prefix: row.key_prefix,
             name: row.name,

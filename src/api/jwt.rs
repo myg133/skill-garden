@@ -97,6 +97,9 @@ pub struct AgentContext {
     pub session_id: Option<Uuid>,
     /// API key 关联的组织 UUID（API key 认证时自动填充）
     pub org_id: Option<Uuid>,
+    /// API key 绑定的租户 UUID（API key 认证时自动填充）。
+    /// 用它写入的资源（技能/团队等）默认落在该租户，避免按「用户第一个租户」猜测。
+    pub tenant_id: Option<Uuid>,
     /// 本次请求使用的 API key UUID（用于审计追踪）
     pub api_key_id: Option<Uuid>,
     /// 认证来源
@@ -125,6 +128,7 @@ impl AgentContext {
             agent_id: None,
             session_id: None,
             org_id: None,
+            tenant_id: None,
             api_key_id: None,
             auth_source: AuthSource::LegacyAgent,
             agent_name: None,
@@ -155,6 +159,7 @@ impl AgentContext {
             agent_id,
             session_id: None,
             org_id: None,
+            tenant_id: None,
             api_key_id: None,
             auth_source: claims.auth_source,
             agent_name: claims.agent_name,
@@ -324,6 +329,7 @@ pub fn agent_context_from_identity(
     identity_name: &str,
     session_id: Option<Uuid>,
     org_id: Option<Uuid>,
+    tenant_id: Option<Uuid>,
     api_key_id: Option<Uuid>,
     raw_api_key: Option<String>,
     api_key_scopes: Vec<String>,
@@ -337,6 +343,7 @@ pub fn agent_context_from_identity(
         agent_id: None,
         session_id,
         org_id,
+        tenant_id,
         api_key_id,
         auth_source: AuthSource::RegisteredAgent,
         agent_name: Some(identity_name.to_string()),
@@ -393,6 +400,7 @@ pub async fn resolve_api_key_context(
         &identity_name,
         None,
         key_record.organization_id,
+        key_record.tenant_id,
         Some(key_record.id),
         Some(raw_key.to_string()),
         key_record.scopes,

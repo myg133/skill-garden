@@ -246,7 +246,17 @@ pub async fn create_skill_handler(
         None => default_visibility,
     };
 
-    let tenant_id = resolve_skill_tenant(&state, identity_id, &owner_type, owner_id).await?;
+    // 显式指定的租户优先（多租户账号必须指定，否则由 Key 绑定/唯一租户推断）
+    let tenant_id_hint = body.tenant_id;
+    let tenant_id = resolve_skill_tenant(
+        &state,
+        identity_id,
+        agent_context.tenant_id,
+        tenant_id_hint,
+        &owner_type,
+        owner_id,
+    )
+    .await?;
     let new_skill = NewSkill {
         tenant_id,
         name: body.name,

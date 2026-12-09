@@ -162,9 +162,30 @@ pub async fn create_my_api_key_handler(
     }
 
     let expires_at = body.effective_expires_at();
+
+    // 未显式指定租户时：用户只属于一个租户就绑定该租户；多租户留空，
+    // 由后续写入时的「必须显式指定」保护兜底，避免静默写错租户。
+    let tenant_id = match body.tenant_id {
+        Some(t) => Some(t),
+        None => {
+            let mut tenants = state
+                .permission
+                .get_user_tenant_ids(identity_id)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?;
+            tenants.sort();
+            tenants.dedup();
+            if tenants.len() == 1 {
+                Some(tenants[0])
+            } else {
+                None
+            }
+        }
+    };
+
     let user_req = crate::models::api_key::UserCreateApiKeyRequest {
         organization_id: body.organization_id,
-        tenant_id: body.tenant_id,
+        tenant_id,
         name: body.name,
         scopes: body.scopes.unwrap_or_default(),
         rate_limit: body.rate_limit.unwrap_or(1000),

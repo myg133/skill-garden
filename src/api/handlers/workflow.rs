@@ -300,8 +300,15 @@ pub async fn rollback_skill_handler(
         .map_err(|e| ApiError::BadRequest(format!("Failed to parse restored SKILL.md: {}", e)))?;
 
     // 5. 通过 RegistryService 创建新版本的 skill 记录（状态为 pending_review）
-    let tenant_id =
-        resolve_skill_tenant(&state, identity_id, &latest.owner_type, latest.owner_id).await?;
+    let tenant_id = resolve_skill_tenant(
+        &state,
+        identity_id,
+        agent_context.tenant_id,
+        None,
+        &latest.owner_type,
+        latest.owner_id,
+    )
+    .await?;
     let new_skill = crate::models::skill::NewSkill {
         tenant_id,
         name: skill_name.clone(),

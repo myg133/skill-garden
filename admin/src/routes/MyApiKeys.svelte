@@ -70,7 +70,8 @@
     creating = true;
     newlyCreatedKey = '';
     try {
-      const payload = { name: newKeyForm.name };
+      // Key 绑定当前租户：agent 用它写入的资源就落在这个租户，不再靠「用户第一个租户」猜
+    const payload = { name: newKeyForm.name, tenant_id: $selectedTenant?.id || undefined };
       if (newKeyForm.organization_id) {
         payload.organization_id = newKeyForm.organization_id;
       } else if ($selectedTenant?.id) {

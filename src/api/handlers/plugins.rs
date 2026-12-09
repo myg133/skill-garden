@@ -181,8 +181,15 @@ pub async fn import_agent_plugin_handler(
         )));
     }
 
-    let tenant_id =
-        resolve_skill_tenant(&state, identity_id, &effective_owner_type, Some(owner_id)).await?;
+    let tenant_id = resolve_skill_tenant(
+        &state,
+        identity_id,
+        agent_context.tenant_id,
+        None,
+        &effective_owner_type,
+        Some(owner_id),
+    )
+    .await?;
 
     let mut imported = Vec::new();
     for skill in &parsed.skills {

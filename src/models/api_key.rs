@@ -9,6 +9,8 @@ pub struct ApiKey {
     pub id: Uuid,
     pub identity_id: Uuid,
     pub organization_id: Option<Uuid>,
+    /// Key 绑定的租户：用它写入的资源默认落在这个租户
+    pub tenant_id: Option<Uuid>,
     pub key_hash: String,
     pub key_prefix: String,
     pub name: Option<String>,
