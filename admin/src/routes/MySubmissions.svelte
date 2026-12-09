@@ -93,6 +93,38 @@
     showScopeModal = true;
   }
 
+  async function requestMarketList(skillId) {
+    actionLoading[skillId] = 'market';
+    actionLoading = actionLoading;
+    try {
+      await api.submitToMarketplace(skillId);
+      addToast('已提交上架申请，等待审核', 'success');
+      await loadData();
+    } catch (e) {
+      addToast(e.message || '提交失败', 'error');
+    } finally {
+      actionLoading[skillId] = null;
+      actionLoading = actionLoading;
+    }
+  }
+
+  async function requestMarketDelist(skillId) {
+    const reason = prompt('申请下架，请填写原因（可留空）');
+    if (reason === null) return;
+    actionLoading[skillId] = 'market';
+    actionLoading = actionLoading;
+    try {
+      await api.requestMarketplaceDelist(skillId, reason || undefined);
+      addToast('已提交下架申请，等待审核', 'success');
+      await loadData();
+    } catch (e) {
+      addToast(e.message || '提交失败', 'error');
+    } finally {
+      actionLoading[skillId] = null;
+      actionLoading = actionLoading;
+    }
+  }
+
   async function confirmPublish() {
     if (!selectedSkillForPublish) return;
     actionLoading[selectedSkillForPublish] = 'publish';
@@ -247,8 +279,23 @@
                         <span class="text-[10px] text-amber-500 italic">{$_('submissions.awaitingReview')}</span>
                       {/if}
                       {#if skill.status === 'published'}
+                        {#if skill.marketplace_status === 'listed'}
+                          <button
+                            on:click={() => requestMarketDelist(skill.id)}
+                            disabled={actionLoading[skill.id]}
+                            class="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 disabled:opacity-50 transition-colors"
+                          >申请下架</button>
+                        {:else if skill.marketplace_status === 'pending_review' || skill.marketplace_status === 'pending_delist'}
+                          <span class="text-[10px] text-amber-500 italic">审核中</span>
+                        {:else}
+                          <button
+                            on:click={() => requestMarketList(skill.id)}
+                            disabled={actionLoading[skill.id]}
+                            class="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
+                          >上架到市场</button>
+                        {/if}
                         <Link to="/user/skills/{skill.id}?from=submissions" class="text-xs text-indigo-600 hover:text-indigo-700 font-medium">
-                          View
+                          查看
                         </Link>
                       {/if}
                     </div>

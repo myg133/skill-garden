@@ -31,6 +31,10 @@
 
   // --- Org Context ---
   $: currentOrgId = $selectedOrg?.id || null;
+  // 「我的技能」路由 = 纯管理视图：不提供流程动作（提交审核/发布/上下架），
+  // 那些在「我的提交」里做。
+  $: onMySkillsRoute =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/user/skills');
   $: currentOrgName = $selectedOrg?.name || '';
   $: currentOrgRole = $selectedOrg?.role || 'member';
   $: inPersonalSpace = !!$isPersonalSpace;
@@ -166,11 +170,6 @@
       // Phase 5-6: Apply context-aware filters
       const isAdminUser = $isAdmin || isSuperAdmin;
       const hasOrgRoles = ($permissionStore.orgRoles || []).length > 0;
-
-      // 「我的技能」路由（/user/skills）语义 = 只看自己的技能，不跟随组织上下文；
-      // 否则有组织归属的用户会被 org_id 过滤掉，个人技能反而看不到。
-      const onMySkillsRoute =
-        typeof window !== 'undefined' && window.location.pathname.startsWith('/user/skills');
 
       if (onMySkillsRoute) {
         // 「我的技能」路由语义 = 只看自己的技能，不跟随组织上下文
@@ -774,6 +773,14 @@
   </div>
 
   <!-- Tab bar for marketplace roles -->
+  {#if onMySkillsRoute}
+    <div class="mb-4 px-4 py-3 rounded-xl bg-blue-50 border border-blue-100 text-xs text-blue-700">
+      这里是技能<b>管理</b>视图（编辑内容、可见性、删除）。
+      提交审核、发布、市场上架/下架请到
+      <a href="/user/submissions" class="font-semibold underline">我的提交</a>。
+    </div>
+  {/if}
+
   {#if isMarketplaceRole}
   <div class="flex items-center gap-1 mb-6 bg-gray-100 p-1 rounded-xl w-fit">
     <button
@@ -972,7 +979,7 @@
                   <td class="px-6 py-4">
                     <div class="flex items-center gap-1.5">
                       <!-- Submit internal review -->
-                      {#if (skill.status === 'draft' || skill.status === 'rejected') && hasPermission(ACT.submitReview)}
+                      {#if !onMySkillsRoute && (skill.status === 'draft' || skill.status === 'rejected') && hasPermission(ACT.submitReview)}
                         <button
                           on:click={() => handleSubmitReview(skill)}
                           class="px-2.5 py-1 text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
@@ -980,7 +987,7 @@
                       {/if}
 
                       <!-- Publish (approved -> published) -->
-                      {#if skill.status === 'approved' && hasPermission(ACT.publishInternal)}
+                      {#if !onMySkillsRoute && skill.status === 'approved' && hasPermission(ACT.publishInternal)}
                         <button
                           on:click={() => handlePublishSkill(skill)}
                           class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
@@ -988,7 +995,7 @@
                       {/if}
 
                       <!-- Marketplace operations (marketplace_admin / marketplace_reviewer) -->
-                      {#if isMarketplaceRole}
+                      {#if isMarketplaceRole && !onMySkillsRoute}
                         {#if skill.marketplace_status === 'listed'}
                           {#if false && hasPermission(ACT.marketFeature) && !skill.is_featured}
                             <button
@@ -1008,7 +1015,7 @@
                             class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
                           >{$_('skills.actions.relist')}</button>
                         {/if}
-                      {:else if skill.status === 'published'}
+                      {:else if !onMySkillsRoute && skill.status === 'published'}
                         <!-- Submit to marketplace (org owner/admin) -->
                         {#if (!skill.marketplace_status || skill.marketplace_status === 'rejected' || skill.marketplace_status === 'delisted') && hasPermission(ACT.submitToMarketplace)}
                           <button
