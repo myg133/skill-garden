@@ -958,7 +958,8 @@
     "security": "安全",
     "lastChanged": "上次修改",
     "never": "从未",
-    "myOrganizations": "我的组织"
+    "myOrganizations": "我的组织",
+    "searchOrganizations": "搜索组织"
   },
   "orgTools": {
     "title": "组织工具",

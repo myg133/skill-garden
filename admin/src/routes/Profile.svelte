@@ -1,12 +1,22 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
+  import Pagination from '../components/Pagination.svelte';
   import { addToast } from '../stores/app.js';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
 
   let user = null;
   let userOrgs = [];
+  // 我的组织可能上百个（管理员视角还包括租户下全部组织），分页 + 搜索，避免把页面顶得极长
+  const ORGS_PAGE_SIZE = 6;
+  let orgsQuery = '';
+  let orgsOffset = 0;
+  $: filteredOrgs = userOrgs.filter((o) => {
+    const q = orgsQuery.trim().toLowerCase();
+    return !q || (o.name || '').toLowerCase().includes(q) || (o.slug || '').toLowerCase().includes(q);
+  });
+  $: pagedOrgs = filteredOrgs.slice(orgsOffset, orgsOffset + ORGS_PAGE_SIZE);
   let loading = true;
   let error = '';
   let editing = false;
@@ -280,11 +290,20 @@
       <div class="space-y-6">
         <div class="bg-white rounded-2xl border border-gray-200 shadow-card">
           <div class="px-6 py-5 border-b border-emerald-100/60">
-            <h2 class="font-semibold text-gray-800 text-sm">{$_('profile.myOrganizations')} ({userOrgs.length})</h2>
+            <h2 class="font-semibold text-gray-800 text-sm">
+              {$_('profile.myOrganizations')} ({orgsQuery.trim() ? `${filteredOrgs.length}/${userOrgs.length}` : userOrgs.length})
+            </h2>
+            <input
+              type="text"
+              bind:value={orgsQuery}
+              on:input={() => (orgsOffset = 0)}
+              placeholder={$_('profile.searchOrganizations') || '搜索组织'}
+              class="mt-3 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+            />
           </div>
           <div class="p-4">
             <div class="space-y-3">
-              {#each userOrgs as org (org.id)}
+              {#each pagedOrgs as org (org.id)}
                 <a
                   href={"/organizations/" + org.id}
                   class="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition-all group"
@@ -302,6 +321,16 @@
                 </a>
               {/each}
             </div>
+
+            {#if filteredOrgs.length > ORGS_PAGE_SIZE}
+              <Pagination
+                total={filteredOrgs.length}
+                limit={ORGS_PAGE_SIZE}
+                offset={orgsOffset}
+                unit="个组织"
+                onChange={(next) => (orgsOffset = next)}
+              />
+            {/if}
           </div>
         </div>
       </div>

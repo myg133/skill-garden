@@ -958,7 +958,8 @@
     "security": "Security",
     "lastChanged": "Last changed",
     "never": "never",
-    "myOrganizations": "My Organizations"
+    "myOrganizations": "My Organizations",
+    "searchOrganizations": "Search organizations"
   },
   "orgTools": {
     "title": "Org Tools",
