@@ -957,7 +957,7 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
       <div class="bg-white rounded-2xl border border-gray-200 p-5 card">
         <div class="flex items-center gap-3 mb-3">
           <div class="w-9 h-9 rounded-xl bg-blue-100 flex items-center justify-center">
@@ -980,6 +980,22 @@
           <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">{$_('skills.detail.evaluations')}</span>
         </div>
         <p class="text-[28px] font-extrabold text-purple-600 stat-number">{stats?.total_evaluations || 0}</p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-gray-200 p-5 card">
+        <div class="flex items-center gap-3 mb-3">
+          <div class="w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center">
+            <svg class="w-4 h-4 text-amber-600" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.958a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.367 2.446a1 1 0 00-.363 1.118l1.287 3.957c.3.922-.755 1.688-1.539 1.118l-3.367-2.446a1 1 0 00-1.176 0l-3.367 2.446c-.784.57-1.838-.196-1.539-1.118l1.287-3.957a1 1 0 00-.363-1.118L2.474 9.385c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69l1.286-3.958z"/>
+            </svg>
+          </div>
+          <span class="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">评分</span>
+        </div>
+        <p class="text-[28px] font-extrabold text-amber-600 stat-number">
+          {stats?.rating ? stats.rating.toFixed(1) : '—'}
+          <span class="text-xs font-medium text-gray-400">/ 5</span>
+        </p>
+        <p class="text-[11px] text-gray-400 mt-1">{stats?.rating_count || 0} 次评分</p>
       </div>
 
       <div class="bg-white rounded-2xl border border-gray-200 p-5 card">

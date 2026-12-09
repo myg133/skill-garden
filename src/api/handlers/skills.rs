@@ -515,6 +515,8 @@ pub async fn get_skill_stats_handler(
             total_evaluations: 0,
             unique_agents: 0,
             confidence: 0.0,
+            rating: None,
+            rating_count: 0,
             tags: vec![],
             local_version: None,
             latest_version: "1.0.0".to_string(),

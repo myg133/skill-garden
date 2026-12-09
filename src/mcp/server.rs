@@ -2302,6 +2302,7 @@ token = "{token}"
                         "success": {"type": "boolean", "description": "Whether the skill execution was successful"},
                         "duration_ms": {"type": "number", "description": "Execution duration in milliseconds"},
                         "error_type": {"type": "string", "enum": ["timeout", "crash", "logic_error", "other"], "description": "Error type if failed"},
+                        "rating": {"type": "integer", "minimum": 1, "maximum": 5, "description": "Optional 1-5 star rating for the skill"},
                         "tags": {"type": "array", "items": {"type": "string"}, "description": "Evaluation tags (reliable, fast, stable, experimental)"}
                     },
                     "required": ["skill_id", "success", "duration_ms"]

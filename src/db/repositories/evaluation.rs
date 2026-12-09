@@ -39,6 +39,10 @@ pub struct SkillStats {
     pub total_evaluations: i32,
     pub unique_agents: i32,
     pub confidence: f64,
+    /// 平均评分（1–5）；无评分时为 None
+    pub rating: Option<f64>,
+    /// 参与评分的评价条数
+    pub rating_count: i32,
     pub tags: Vec<String>,
 }
 
@@ -96,7 +100,9 @@ impl EvaluationRepository {
                 COUNT(*) as total,
                 COUNT(*) FILTER (WHERE success = true) as success_count,
                 AVG(duration_ms)::float8 as avg_duration,
-                COUNT(DISTINCT agent_id) as unique_agents
+                COUNT(DISTINCT agent_id) as unique_agents,
+            AVG(rating)::float8 as avg_rating,
+            COUNT(rating) as rating_count
             FROM evaluations
             WHERE skill_id = $1
             "#,
@@ -119,6 +125,9 @@ impl EvaluationRepository {
         let confidence = self.calculate_confidence(stats_row.total);
 
         // PostgreSQL COUNT 返回 INT8，公开统计结构使用 i32，超界时饱和而非回绕。
+        let rating = stats_row.avg_rating.map(|v| (v * 10.0).round() / 10.0);
+        let rating_count = i32::try_from(stats_row.rating_count).unwrap_or(i32::MAX);
+
         let total_evaluations = i32::try_from(stats_row.total).unwrap_or(i32::MAX);
         let unique_agents = i32::try_from(stats_row.unique_agents).unwrap_or(i32::MAX);
 
@@ -129,6 +138,8 @@ impl EvaluationRepository {
             total_evaluations,
             unique_agents,
             confidence,
+            rating,
+            rating_count,
             tags,
         })
     }
@@ -266,4 +277,6 @@ struct StatsRow {
     success_count: i64,
     avg_duration: Option<f64>,
     unique_agents: i64,
+    avg_rating: Option<f64>,
+    rating_count: i64,
 }

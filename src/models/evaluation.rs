@@ -103,6 +103,12 @@ pub struct SkillStats {
     pub unique_agents: u32,
     /// 置信度 (0-1)
     pub confidence: f64,
+    /// 平均评分（1–5）；无评分时为空
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f64>,
+    /// 参与评分的评价条数
+    #[serde(default)]
+    pub rating_count: u32,
     /// 聚合后的高频标签
     pub tags: Vec<String>,
     /// Agent 本地版本（如果有）
@@ -135,6 +141,8 @@ impl Default for SkillStats {
             total_evaluations: 0,
             unique_agents: 0,
             confidence: 0.0,
+            rating: None,
+            rating_count: 0,
             tags: Vec::new(),
             local_version: None,
             latest_version: "1.0.0".to_string(),
@@ -222,6 +230,8 @@ mod tests {
             total_evaluations: 2,
             unique_agents: 1,
             confidence: 0.3,
+            rating: None,
+            rating_count: 0,
             tags: vec![],
             local_version: None,
             latest_version: "1.0.0".to_string(),
@@ -236,6 +246,8 @@ mod tests {
             total_evaluations: 15,
             unique_agents: 3,
             confidence: 0.9,
+            rating: None,
+            rating_count: 0,
             tags: vec![],
             local_version: None,
             latest_version: "1.0.0".to_string(),
@@ -250,6 +262,8 @@ mod tests {
             total_evaluations: 5,
             unique_agents: 2,
             confidence: 0.5,
+            rating: None,
+            rating_count: 0,
             tags: vec![],
             local_version: None,
             latest_version: "1.0.0".to_string(),
