@@ -458,7 +458,6 @@ pub async fn marketplace_handler(
         .filter(|s| s.status == "published")
         .collect();
     skills.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-    let total_accessible = skills.len() as i64;
 
     // 市场与 Agent/MCP 使用同一读取判定。上架 Skill 的 visibility=marketplace，
     // 因此对所有已认证用户共享；未来如出现受限上架也自动遵循同一逻辑。
@@ -468,13 +467,24 @@ pub async fn marketplace_handler(
             .build_skill_read_access(identity_id)
             .await
             .map_err(|e| ApiError::InternalError(e.to_string()))?;
+
+        // list_all 不带 tenant_id，但读取判定（尤其 tenant_visible / 租户管理员越权）
+        // 必须知道技能所属租户，否则同租户普通成员会被误判为无权访问。
+        let tenant_map: std::collections::HashMap<String, Option<uuid::Uuid>> =
+            sqlx::query_as::<_, (String, Option<uuid::Uuid>)>("SELECT id, tenant_id FROM skills")
+                .fetch_all(state.agent_repo.pool())
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?
+                .into_iter()
+                .collect();
+
         let mut visible = Vec::with_capacity(skills.len());
         for skill in skills {
             let fields = crate::services::SkillReadFields {
                 id: &skill.id,
                 owner_type: &skill.owner_type,
                 owner_id: skill.owner_id,
-                tenant_id: None,
+                tenant_id: tenant_map.get(&skill.id).copied().flatten(),
                 author_identity_id: skill.author_identity_id,
                 status: &skill.status,
                 visibility: &skill.visibility,
@@ -490,6 +500,9 @@ pub async fn marketplace_handler(
         }
         skills = visible;
     }
+
+    // 分页与 total 都基于「可访问集合」
+    let total_accessible = skills.len() as i64;
 
     // 先批量取作者名（list_all 不带，市场卡片要展示）
     let mut author_names: std::collections::HashMap<uuid::Uuid, String> =

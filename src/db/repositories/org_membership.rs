@@ -237,10 +237,19 @@ impl OrgMembershipRepository {
     pub async fn list_user_tenant_ids(&self, identity_id: Uuid) -> DbResult<Vec<Uuid>> {
         sqlx::query_scalar::<_, Uuid>(
             r#"
-            SELECT DISTINCT o.tenant_id
-            FROM org_memberships om
-            JOIN organizations o ON o.id = om.organization_id
-            WHERE om.identity_id = $1 AND o.tenant_id IS NOT NULL
+            -- 用户的租户归属 = 组织归属的租户 ∪ 直接授予租户角色的租户。
+            -- 只算组织会漏掉「有租户身份但不在任何组织」的用户，
+            -- 导致他们看不到 tenant_visible 的技能。
+            SELECT DISTINCT tenant_id FROM (
+                SELECT o.tenant_id
+                  FROM org_memberships om
+                  JOIN organizations o ON o.id = om.organization_id
+                 WHERE om.identity_id = $1 AND o.tenant_id IS NOT NULL
+                UNION
+                SELECT tra.tenant_id
+                  FROM tenant_role_assignments tra
+                 WHERE tra.identity_id = $1
+            ) t
             "#,
         )
         .bind(identity_id)
