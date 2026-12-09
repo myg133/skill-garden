@@ -167,7 +167,15 @@
       const isAdminUser = $isAdmin || isSuperAdmin;
       const hasOrgRoles = ($permissionStore.orgRoles || []).length > 0;
 
-      if (isSuperAdmin) {
+      // 「我的技能」路由（/user/skills）语义 = 只看自己的技能，不跟随组织上下文；
+      // 否则有组织归属的用户会被 org_id 过滤掉，个人技能反而看不到。
+      const onMySkillsRoute =
+        typeof window !== 'undefined' && window.location.pathname.startsWith('/user/skills');
+
+      if (onMySkillsRoute) {
+        // 「我的技能」路由语义 = 只看自己的技能，不跟随组织上下文
+        params.scope_personal = true;
+      } else if (isSuperAdmin) {
         // super_admin: no extra filter (sees everything across all orgs)
       } else if (!isAdminUser && !isMarketplaceRole && !hasOrgRoles) {
         params.scope_personal = true;

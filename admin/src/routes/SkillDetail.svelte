@@ -20,6 +20,16 @@
   let loading = true;
   let error = '';
   let publishLoading = false;
+  // 发布前必须选择可见范围（之前直接默认 organization，用户完全不知情）
+  let showPublishScopeModal = false;
+  // 注意：POST /skills/:id/publish 的 scope 取值是 private / group / organization / tenant
+  let publishScope = 'tenant';
+  const PUBLISH_SCOPES = [
+    { value: 'private', label: '私有 — 仅自己可见' },
+    { value: 'group', label: '团队 — 仅团队成员可见' },
+    { value: 'organization', label: '组织 — 组织内所有成员可见' },
+    { value: 'tenant', label: '租户 — 租户内所有成员可见' }
+  ];
   let unpublishLoading = false;
   let submitLoading = false;
   let marketplaceLoading = false;
@@ -301,7 +311,21 @@
     }
   }
 
-  async function handlePublish() {
+  function handlePublish() {
+    // 先让用户选范围，再发布
+    showPublishScopeModal = true;
+    // 从当前可见性反推 scope（已上架时退回租户）
+    const fromVisibility = {
+      private: 'private',
+      group_visible: 'group',
+      org_visible: 'organization',
+      tenant_visible: 'tenant'
+    };
+    publishScope = fromVisibility[skill?.visibility] || 'tenant';
+  }
+
+  async function confirmPublish() {
+    showPublishScopeModal = false;
     publishLoading = true;
     try {
       if ($isAdmin) {
@@ -1362,3 +1386,28 @@
     </div>
   {/if}
 </div>
+
+{#if showPublishScopeModal}
+  <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" on:click={() => (showPublishScopeModal = false)}>
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full mx-4 overflow-hidden" on:click|stopPropagation>
+      <div class="px-6 py-4 border-b border-gray-100">
+        <h3 class="text-lg font-semibold text-gray-900">{$_('skills.scopeOptions.visibilityTitle') || '选择发布范围'}</h3>
+        <p class="text-sm text-gray-500 mt-1">{$_('skills.scopeOptions.description') || '选择谁可以看到这个技能'}</p>
+      </div>
+      <div class="p-6 space-y-3">
+        {#each PUBLISH_SCOPES as option}
+          <label class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all {publishScope === option.value ? 'border-indigo-400 bg-indigo-50' : 'border-gray-200'}">
+            <input type="radio" name="publish-scope" value={option.value} bind:group={publishScope}
+              class="w-4 h-4 text-indigo-600 border-gray-300 focus:ring-indigo-500" />
+            <span class="text-sm font-medium text-gray-900">{option.label}</span>
+          </label>
+        {/each}
+      </div>
+      <div class="px-6 py-4 border-t border-gray-100 flex justify-end gap-3">
+        <button on:click={() => (showPublishScopeModal = false)} class="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-800">{$_('common.cancel') || '取消'}</button>
+        <button on:click={confirmPublish} class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">{$_('skills.actions.publish') || '发布'}</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
