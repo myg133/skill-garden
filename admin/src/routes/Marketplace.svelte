@@ -20,6 +20,18 @@
   $: isMarketplaceReviewer = systemRoles.includes('marketplace_reviewer');
   $: canDelist = isMarketplaceAdmin || isMarketplaceReviewer || hasPermission(ACT.unfeature);
 
+  // 技能归属范围标签（市场 / 租户 / 组织 / 团队 / 私有）
+  const SCOPE_META = {
+    marketplace: { label: '市场', cls: 'bg-emerald-50 text-emerald-600 ring-emerald-600/10' },
+    tenant: { label: '租户', cls: 'bg-indigo-50 text-indigo-600 ring-indigo-600/10' },
+    organization: { label: '组织', cls: 'bg-blue-50 text-blue-600 ring-blue-600/10' },
+    team: { label: '团队', cls: 'bg-amber-50 text-amber-600 ring-amber-600/10' },
+    private: { label: '私有', cls: 'bg-gray-100 text-gray-600 ring-gray-500/10' }
+  };
+
+  function scopeMeta(scope) {
+    return SCOPE_META[scope] || SCOPE_META.private;
+  }
   let skills = [];
   let loading = true;
   let error = '';
@@ -199,7 +211,12 @@
                 </p>
               {/if}
             </div>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ring-1 {scopeMeta(skill.scope).cls}">
+              {scopeMeta(skill.scope).label}
+            </span>
             <Badge status={skill.status || 'published'} />
+          </div>
           </div>
 
           <!-- Description -->
@@ -245,7 +262,7 @@
               {$_('marketplace.viewDetails')}
             </Link>
 
-            {#if canDelist}
+            {#if canDelist && skill.scope === 'marketplace'}
               <button
                 on:click={() => handleDelist(skill)}
                 class="px-2.5 py-1 text-[11px] font-semibold bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200 transition-colors"

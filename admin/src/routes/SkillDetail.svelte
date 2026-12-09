@@ -851,7 +851,7 @@
           </button>
         {/if}
 
-        <!-- 2. 市场管理员/审核员操作（marketplace_admin / marketplace_reviewer） -->
+        <!-- 2. 市场管理员/审核员操作（marketplace_admin / marketplace_reviewer / 本租户管理员） -->
         {#if (isMarketAdmin || isAnyAdminUser) && !isSuperAdmin}
           {#if skill.marketplace_status === 'pending_review'}
             <button on:click={handleMarketplaceApprove} disabled={marketplaceLoading}
@@ -871,6 +871,10 @@
             <button on:click={() => { api.marketplaceRejectDelist(id).then(() => { addToast($_('skills.toasts.delistRejected'), 'success'); skill.marketplace_status = 'listed'; }); }} disabled={marketplaceLoading}
               class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">{$_('skills.actions.reject')}</button>
           {/if}
+          {#if skill.status === 'published' && (!skill.marketplace_status || skill.marketplace_status === 'rejected' || skill.marketplace_status === 'delisted')}
+            <button on:click={handlePublish} disabled={publishLoading}
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 active:scale-[0.97]">{$_('skills.actions.listOnMarket')}</button>
+          {/if}
           {#if skill.marketplace_status === 'listed'}
             <button on:click={handleUnpublish} disabled={unpublishLoading}
               class="px-4 py-2 text-sm font-semibold bg-amber-500 text-white rounded-xl hover:bg-amber-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-amber-500/20 hover:shadow-md hover:shadow-amber-500/30 active:scale-[0.97]">{$_('skills.actions.delist')}</button>
@@ -885,6 +889,10 @@
               class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 active:scale-[0.97]">{$_('skills.actions.approve')}</button>
             <button on:click={handleMarketplaceReject} disabled={marketplaceLoading}
               class="px-4 py-2 text-sm font-semibold bg-rose-500 text-white rounded-xl hover:bg-rose-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-rose-500/20 hover:shadow-md hover:shadow-rose-500/30 active:scale-[0.97]">{$_('skills.actions.reject')}</button>
+          {/if}
+          {#if skill.status === 'published' && (!skill.marketplace_status || skill.marketplace_status === 'rejected' || skill.marketplace_status === 'delisted')}
+            <button on:click={handlePublish} disabled={publishLoading}
+              class="px-4 py-2 text-sm font-semibold bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-all duration-200 shadow-sm shadow-emerald-500/20 active:scale-[0.97]">{$_('skills.actions.listOnMarket')}</button>
           {/if}
           {#if skill.marketplace_status === 'listed'}
             <button on:click={handleUnpublish} disabled={unpublishLoading}

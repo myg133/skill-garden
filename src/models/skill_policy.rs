@@ -15,6 +15,10 @@ pub struct SkillPolicy {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+// API 与数据库统一使用 snake_case（private / group_visible / org_visible /
+// tenant_visible / marketplace / shared）。之前按 Rust 变体名序列化成
+// PascalCase，前端拿到的值对不上选项，导致可见性弹窗显示为「未选中」。
+#[serde(rename_all = "snake_case")]
 pub enum Visibility {
     Private,
     GroupVisible,  // 分组内可见

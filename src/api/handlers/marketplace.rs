@@ -446,11 +446,17 @@ pub async fn marketplace_handler(
     let limit = query.limit.unwrap_or(20).min(100);
     let offset = query.offset.unwrap_or(0);
 
-    // 使用新的双键模型查询: status=published AND marketplace_status='listed'
-    let mut skills = skill_repo
-        .list_marketplace_listed(limit, offset)
+    // 市场不再只列「已上架」：展示调用者在其权限范围内可访问的全部已发布技能，
+    // 并用 scope 标注归属范围（marketplace / tenant / organization / team / private）。
+    let mut skills: Vec<crate::db::repositories::skill::Skill> = skill_repo
+        .list_all()
         .await
-        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+        .into_iter()
+        .filter(|s| s.status == "published")
+        .collect();
+    skills.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    let total_accessible = skills.len() as i64;
 
     // 市场与 Agent/MCP 使用同一读取判定。上架 Skill 的 visibility=marketplace，
     // 因此对所有已认证用户共享；未来如出现受限上架也自动遵循同一逻辑。
@@ -483,7 +489,59 @@ pub async fn marketplace_handler(
         skills = visible;
     }
 
-    Ok((StatusCode::OK, Json(skills)))
+    // 先批量取作者名（list_all 不带，市场卡片要展示）
+    let mut author_names: std::collections::HashMap<uuid::Uuid, String> =
+        std::collections::HashMap::new();
+    for skill in &skills {
+        if let Some(author_id) = skill.author_identity_id {
+            if author_names.contains_key(&author_id) {
+                continue;
+            }
+            if let Ok(Some(identity)) = state.identity.get(author_id).await {
+                author_names.insert(
+                    author_id,
+                    identity
+                        .display_name
+                        .clone()
+                        .unwrap_or_else(|| identity.name.clone()),
+                );
+            }
+        }
+    }
+
+    // 分页 + 标注范围
+    let scoped: Vec<serde_json::Value> = skills
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .map(|skill| {
+            let scope = if skill.marketplace_status.as_deref() == Some("listed") {
+                "marketplace"
+            } else {
+                match skill.visibility.as_str() {
+                    "tenant_visible" => "tenant",
+                    "org_visible" => "organization",
+                    "group_visible" => "team",
+                    _ => "private",
+                }
+            };
+            let mut value = serde_json::to_value(&skill).unwrap_or(serde_json::json!({}));
+            if let Some(obj) = value.as_object_mut() {
+                obj.insert("scope".to_string(), serde_json::json!(scope));
+                if let Some(author_id) = skill.author_identity_id {
+                    if let Some(name) = author_names.get(&author_id) {
+                        obj.insert("author_name".to_string(), serde_json::json!(name));
+                    }
+                }
+            }
+            value
+        })
+        .collect();
+
+    Ok((
+        StatusCode::OK,
+        Json(serde_json::json!({ "data": scoped, "total": total_accessible })),
+    ))
 }
 
 /// GET /api/v1/skills/:name/download/:version?token=...

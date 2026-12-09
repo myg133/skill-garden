@@ -542,7 +542,9 @@
       "privateLabel": "私有",
       "groupLabel": "团队",
       "orgLabel": "组织",
-      "tenantLabel": "租户"
+      "tenantLabel": "租户",
+      "marketplaceLabel": "市场",
+      "marketplaceHint": "已上架市场（由上架流程设置）"
     },
     "tenantDescription": "{tenant} 租户下的技能",
     "exportPlugin": "导出 Agent Plugin",

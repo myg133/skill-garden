@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { Link } from 'svelte-routing';
   import { _ } from 'svelte-i18n';
@@ -63,6 +63,8 @@
     { value: 'group_visible', title: $_('skills.scopeOptions.groupLabel'), label: $_('skills.scopeOptions.group') },
     { value: 'org_visible', title: $_('skills.scopeOptions.orgLabel'), label: $_('skills.scopeOptions.organization') },
     { value: 'tenant_visible', title: $_('skills.scopeOptions.tenantLabel'), label: $_('skills.scopeOptions.tenant') },
+    // 上架后由流程写成 marketplace；列出来是为了让弹窗能正确显示当前值
+    { value: 'marketplace', title: $_('skills.scopeOptions.marketplaceLabel') || '市场', label: $_('skills.scopeOptions.marketplaceHint') || '已上架市场（由上架流程设置）' },
   ];
 
   $: scopeOptions = [

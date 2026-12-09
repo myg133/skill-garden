@@ -542,7 +542,9 @@
       "privateLabel": "Private",
       "groupLabel": "Group",
       "orgLabel": "Organization",
-      "tenantLabel": "Tenant"
+      "tenantLabel": "Tenant",
+      "marketplaceLabel": "Marketplace",
+      "marketplaceHint": "Listed on marketplace (set by the listing flow)"
     },
     "tenantDescription": "Skills in {tenant}",
     "exportPlugin": "Export Agent Plugin",
