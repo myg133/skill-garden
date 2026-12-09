@@ -174,9 +174,13 @@
       } else if (isMarketplaceRole) {
         if (activeTab === 'marketplace-list') {
           params.marketplace_status = 'listed';
+        } else if (activeTab === 'delisted') {
+          // 已下架：下架后仍要能看到并可重新申请上架
+          params.marketplace_status = 'delisted';
         } else if (activeTab === 'personal') {
           params.scope_personal = true;
         }
+        // activeTab === 'all'：不加市场/范围过滤，看全部可访问技能
       } else if (inPersonalSpace) {
         params.scope_personal = true;
       } else if (currentOrgId) {
@@ -370,6 +374,19 @@
       await api.submitToMarketplace(skillId);
       addToast($_('skills.toasts.submittedToMarket', { values: { name: skillName } }), 'success');
       skills = skills.map(s => s.id === skillId ? { ...s, marketplace_status: 'pending_review' } : s);
+    } catch (e) {
+      addToast(e.message, 'error');
+    }
+  }
+
+  async function handleRequestDelist(skill) {
+    const reason = prompt($_('skills.confirmations.delistReason', { values: { name: skill.name } }) || `申请下架「${skill.name}」，请填写原因（可留空）`);
+    if (reason === null) return;
+    const skillId = skill.id;
+    try {
+      await api.requestMarketplaceDelist(skillId, reason || undefined);
+      addToast($_('skills.toasts.delistRequested') || '已提交下架申请，等待审核', 'success');
+      skills = skills.map(s => s.id === skillId ? { ...s, marketplace_status: 'pending_delist' } : s);
     } catch (e) {
       addToast(e.message, 'error');
     }
@@ -760,6 +777,10 @@
       class="px-4 py-2 rounded-lg text-sm font-semibold transition-all {activeTab === 'marketplace-stats' ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}"
     >{$_('skills.marketStats.title')}</button>
     <button
+      on:click={() => activeTab = 'delisted'}
+      class="px-4 py-2 rounded-lg text-sm font-semibold transition-all {activeTab === 'delisted' ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}"
+    >{$_('skills.delistedSkills') || '已下架'}</button>
+    <button
       on:click={() => activeTab = 'marketplace-list'}
       class="px-4 py-2 rounded-lg text-sm font-semibold transition-all {activeTab === 'marketplace-list' ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}"
     >{$_('skills.marketplaceSkills')}</button>
@@ -961,7 +982,7 @@
                       <!-- Marketplace operations (marketplace_admin / marketplace_reviewer) -->
                       {#if isMarketplaceRole}
                         {#if skill.marketplace_status === 'listed'}
-                          {#if hasPermission(ACT.marketFeature) && !skill.is_featured}
+                          {#if false && hasPermission(ACT.marketFeature) && !skill.is_featured}
                             <button
                               on:click={() => handleAdminPublishSkill(skill)}
                               class="px-2.5 py-1 text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
@@ -969,13 +990,13 @@
                           {/if}
                           {#if hasPermission(ACT.marketDelist)}
                             <button
-                              on:click={() => handleMarketplaceDelist(skill)}
+                              on:click={() => handleRequestDelist(skill)}
                               class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors"
                             >{$_('skills.actions.delist')}</button>
                           {/if}
                         {:else if skill.marketplace_status === 'delisted' && hasPermission(ACT.marketRelist)}
                           <button
-                            on:click={() => handleMarketplaceRelist(skill)}
+                            on:click={() => handleSubmitToMarketplace(skill)}
                             class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
                           >{$_('skills.actions.relist')}</button>
                         {/if}

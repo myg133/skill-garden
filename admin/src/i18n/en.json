@@ -521,7 +521,8 @@
       "deleteDelisted": "\"{name}\" is delisted from the marketplace. Delete it permanently?",
       "delistFirst": "\"{name}\" is listed on the marketplace. Submit a delisting request first.",
       "cancelUpdate": "Cancel this update? Draft content will be discarded.",
-      "rollback": "Rollback to v{version}? This creates a new version with identical content and submits it for review."
+      "rollback": "Rollback to v{version}? This creates a new version with identical content and submits it for review.",
+      "delistReason": "Request delisting \"{name}\". Reason (optional):"
     },
     "rejectModal": {
       "title": "Reject Skill",
@@ -552,7 +553,10 @@
     "importPlugin": "Import Agent Plugin",
     "importingPlugin": "Importing...",
     "importPluginHint": "Import an Agent Plugins 1.0 ZIP (plugin.json + skills/). MCP config is stored only, never executed.",
-    "importPluginSuccess": "Imported {count} skill(s) from the plugin."
+    "importPluginSuccess": "Imported {count} skill(s) from the plugin.",
+    "delistedSkills": "Delisted",
+    "delistRequested": "Delist request submitted, pending review",
+    "listRequested": "Listing request submitted, pending review"
   },
   "identities": {
     "title": "Identities",

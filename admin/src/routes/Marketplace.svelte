@@ -103,13 +103,26 @@
   async function handleListToMarket(skill) {
     listingId = skill.id;
     try {
-      await api.adminPublishSkill(skill.id);
+      // 走审批：提交上架申请
+      await api.submitToMarketplace(skill.id);
       addToast($_('marketplace.listSuccess', { values: { name: skill.name } }) || `${skill.name} 已上架到市场`, 'success');
       await loadSkills();
     } catch (e) {
       addToast(e.message, 'error');
     } finally {
       listingId = '';
+    }
+  }
+
+  async function handleRequestDelistFromMarket(skill) {
+    const reason = prompt(`申请下架「${skill.name}」，请填写原因（可留空）`);
+    if (reason === null) return;
+    try {
+      await api.requestMarketplaceDelist(skill.id, reason || undefined);
+      addToast($_('skills.toasts.delistRequested') || '已提交下架申请，等待审核', 'success');
+      await loadSkills();
+    } catch (e) {
+      addToast(e.message, 'error');
     }
   }
 
@@ -288,7 +301,7 @@
         {/if}
         {#if canDelist && skill.scope === 'marketplace'}
               <button
-                on:click={() => handleDelist(skill)}
+                on:click={() => handleRequestDelistFromMarket(skill)}
                 class="px-2.5 py-1 text-[11px] font-semibold bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200 transition-colors"
                 title={$_('marketplace.delistTitle')}
               >{$_('skills.actions.delist')}</button>

@@ -9,8 +9,8 @@ use axum::{
 
 use super::helpers::{
     check_skill_perm, check_skill_perm_db, record_transition, reindex_skill,
-    require_marketplace_admin_for_skill, require_marketplace_admin_only, resolve_skill_scope,
-    resolve_skill_tenant, ApiState,
+    require_marketplace_admin_for_skill, require_marketplace_admin_only, require_super_admin,
+    resolve_skill_scope, resolve_skill_tenant, ApiState,
 };
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_WRITE};
@@ -382,7 +382,8 @@ pub async fn admin_unpublish_skill_handler(
     agent_context: AgentContext,
 ) -> Result<impl IntoResponse, ApiError> {
     agent_context.require_scope(SCOPE_SKILLS_WRITE)?;
-    require_marketplace_admin_only(&state, &agent_context).await?;
+    // 破例通道：直接改上下架状态会绕过审批，仅限平台超级管理员
+    require_super_admin(&state, &agent_context).await?;
     let _ = agent_context.require_identity()?;
 
     use crate::db::repositories::skill::SkillRepository;
@@ -479,7 +480,8 @@ pub async fn admin_publish_skill_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
-    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, false).await?;
+    // 破例通道：直接改上下架状态会绕过审批，仅限平台超级管理员
+    require_super_admin(&state, &agent_context).await?;
 
     // 已在市场则直接拒绝：避免无谓的 tag/版本 upsert。
     if skill.marketplace_status.as_deref() == Some("listed") {

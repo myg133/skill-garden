@@ -521,7 +521,8 @@
       "deleteDelisted": "“{name}”已从市场下架，确定永久删除吗？",
       "delistFirst": "“{name}”已上架市场，请先提交下架申请。",
       "cancelUpdate": "确定取消本次更新吗？草稿内容将被丢弃。",
-      "rollback": "确定回滚到 v{version} 吗？将创建一个内容相同的新版本并提交审核。"
+      "rollback": "确定回滚到 v{version} 吗？将创建一个内容相同的新版本并提交审核。",
+      "delistReason": "申请下架「{name}」，请填写原因（可留空）"
     },
     "rejectModal": {
       "title": "驳回技能",
@@ -552,7 +553,10 @@
     "importPlugin": "导入 Agent Plugin",
     "importingPlugin": "导入中...",
     "importPluginHint": "导入 Agent Plugins 1.0 ZIP（plugin.json + skills/）；MCP 配置仅保存，不执行。",
-    "importPluginSuccess": "已从插件导入 {count} 个技能。"
+    "importPluginSuccess": "已从插件导入 {count} 个技能。",
+    "delistedSkills": "已下架",
+    "delistRequested": "已提交下架申请，等待审核",
+    "listRequested": "已提交上架申请，等待审核"
   },
   "identities": {
     "title": "身份",

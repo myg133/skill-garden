@@ -305,8 +305,12 @@
     publishLoading = true;
     try {
       if ($isAdmin) {
-        // Admin: force publish to marketplace (bypasses review)
-        await api.adminPublishSkill(id);
+        // 管理员也走审批：提交上架申请，等待审核通过后才会 listed
+        await api.submitToMarketplace(id);
+        skill.marketplace_status = 'pending_review';
+        addToast($_('skills.toasts.submittedToMarket') || '已提交上架申请，等待审核', 'success');
+        publishLoading = false;
+        return;
         addToast($_('skills.toasts.marketApproved', { values: { name: skill.name } }), 'success');
         skill.marketplace_status = 'listed';
         skill.visibility = 'marketplace';
@@ -326,7 +330,12 @@
   async function handleUnpublish() {
     unpublishLoading = true;
     try {
-      await api.adminUnpublishSkill(id);
+      // 管理员也走审批：提交下架申请，等待审核通过后才会 delisted
+      await api.requestMarketplaceDelist(id, undefined);
+      skill.marketplace_status = 'pending_delist';
+      addToast($_('skills.toasts.delistRequested') || '已提交下架申请，等待审核', 'success');
+      unpublishLoading = false;
+      return;
       addToast($_('skills.toasts.delisted', { values: { name: skill.name } }), 'success');
       skill.marketplace_status = 'delisted';
     } catch (e) {

@@ -9,8 +9,8 @@ use axum::{
 
 use super::helpers::{
     check_skill_perm_db, record_transition, reindex_skill, require_marketplace_admin,
-    require_marketplace_admin_for_skill, require_marketplace_admin_only, resolve_skill_scope,
-    ApiState,
+    require_marketplace_admin_for_skill, require_marketplace_admin_only, require_super_admin,
+    resolve_skill_scope, ApiState,
 };
 use crate::api::error::ApiError;
 use crate::api::jwt::{AgentContext, SCOPE_SKILLS_READ, SCOPE_SKILLS_WRITE};
@@ -287,7 +287,8 @@ pub async fn marketplace_relist_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
-    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, false).await?;
+    // 破例通道：直接改上下架状态会绕过审批，仅限平台超级管理员
+    require_super_admin(&state, &agent_context).await?;
 
     // 条件迁移: delisted/unlisted -> listed，同一条 SQL 设置 visibility=marketplace
     let relisted = skill_repo
@@ -366,7 +367,8 @@ pub async fn marketplace_delist_handler(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound(format!("Skill {} not found", skill_id)))?;
-    require_marketplace_admin_for_skill(&state, &agent_context, &skill_id, true).await?;
+    // 破例通道：直接改上下架状态会绕过审批，仅限平台超级管理员
+    require_super_admin(&state, &agent_context).await?;
 
     let pre_visibility = skill
         .pre_marketplace_visibility
@@ -590,9 +592,37 @@ pub async fn request_marketplace_delist_handler(
         }
     }
 
+    // 市场管理员 / 技能所属租户的管理员也可以发起下架申请（仍需审核通过才生效）
+    if !is_owner {
+        let is_market_admin = state
+            .permission
+            .has_any_system_role(identity_id, &["super_admin", "marketplace_admin"])
+            .await
+            .map_err(|e| ApiError::InternalError(e.to_string()))?;
+        if is_market_admin {
+            is_owner = true;
+        } else if let Some(Some(tenant_id)) = sqlx::query_scalar::<_, Option<uuid::Uuid>>(
+            "SELECT tenant_id FROM skills WHERE id = $1",
+        )
+        .bind(&skill_id)
+        .fetch_optional(state.agent_repo.pool())
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?
+        {
+            let tenant_admin_ids = state
+                .permission
+                .get_tenant_admin_tenant_ids(identity_id)
+                .await
+                .map_err(|e| ApiError::InternalError(e.to_string()))?;
+            if tenant_admin_ids.contains(&tenant_id) {
+                is_owner = true;
+            }
+        }
+    }
+
     if !is_owner {
         return Err(ApiError::Unauthorized(
-            "Only the skill owner can request delisting".to_string(),
+            "Only the skill owner, a marketplace admin, or the skill's tenant admin can request delisting".to_string(),
         ));
     }
 
