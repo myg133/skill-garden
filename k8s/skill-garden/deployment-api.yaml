@@ -30,7 +30,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: api
-          image: aigccontainer.azurecr.cn/skill-garden-api:v0.3.0-20261209-10
+          image: aigccontainer.azurecr.cn/skill-garden-api:v0.3.0-20261209-11
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
