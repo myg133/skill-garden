@@ -94,6 +94,7 @@ impl EvaluatorService {
         duration_ms: u64,
         error_type: Option<ErrorType>,
         tags: Vec<EvalTag>,
+        rating: Option<i16>,
     ) -> Result<EvaluationResult, AppError> {
         validate_evaluation_input(&skill_id, duration_ms)?;
 
@@ -103,6 +104,7 @@ impl EvaluatorService {
         }
 
         let eval_db = DbNewEvaluation {
+            rating,
             skill_id: skill_id.clone(),
             agent_id: agent_id.clone(),
             success,
@@ -195,6 +197,7 @@ impl EvaluatorService {
                 skill_id: e.skill_id,
                 agent_id: e.agent_id,
                 success: e.success,
+                rating: e.rating,
                 duration_ms: e.duration_ms as u64,
                 error_type: e.error_type.and_then(|s| match s.as_str() {
                     "Timeout" => Some(ErrorType::Timeout),
@@ -234,6 +237,7 @@ impl EvaluatorService {
             skill_id: e.skill_id,
             agent_id: e.agent_id,
             success: e.success,
+            rating: e.rating,
             duration_ms: e.duration_ms as u64,
             error_type: e.error_type.and_then(|s| match s.as_str() {
                 "Timeout" => Some(ErrorType::Timeout),
@@ -292,6 +296,17 @@ impl EvaluatorService {
         let rate_key = format!("{}:{}", skill_id, agent_id);
         self.rate_limiter.remaining(&rate_key).await
     }
+
+    /// 全站按 Skill 聚合评分：skill_id -> (平均分, 评价数)。
+    /// 市场列表用它排序与展示。
+    pub async fn ratings_by_skill(
+        &self,
+    ) -> Result<std::collections::HashMap<String, (f64, i64)>, AppError> {
+        self.eval_repo
+            .ratings_by_skill()
+            .await
+            .map_err(|e| AppError::InternalError(e.to_string()))
+    }
 }
 
 impl Default for RateLimiter {
@@ -299,6 +314,3 @@ impl Default for RateLimiter {
         RateLimiter::new(crate::utils::RateLimitConfig::default())
     }
 }
-
-// Note: EvaluatorService tests require a PostgreSQL database.
-// Integration tests in tests/ directory handle database-dependent testing.

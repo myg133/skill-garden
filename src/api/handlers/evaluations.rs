@@ -53,6 +53,7 @@ pub async fn create_evaluation_handler(
             body.duration_ms,
             error_type,
             tags,
+            body.rating,
         )
         .await
         .map_err(|e: AppError| ApiError::BadRequest(e.to_string()))?;

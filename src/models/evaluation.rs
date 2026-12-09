@@ -35,6 +35,9 @@ pub struct Evaluation {
     pub error_type: Option<ErrorType>,
     #[serde(default)]
     pub tags: Vec<EvalTag>,
+    /// 使用方给出的评分（1–5）；仅上报成功/失败时为空
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<i16>,
     pub timestamp: DateTime<Utc>,
 }
 
@@ -55,6 +58,7 @@ impl Evaluation {
             duration_ms,
             error_type,
             tags,
+            rating: None,
             timestamp: Utc::now(),
         }
     }

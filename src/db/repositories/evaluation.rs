@@ -15,6 +15,8 @@ pub struct Evaluation {
     pub duration_ms: i64,
     pub error_type: Option<String>,
     pub tags: Vec<String>,
+    /// 评分（1–5），可选
+    pub rating: Option<i16>,
     pub timestamp: DateTime<Utc>,
 }
 
@@ -25,6 +27,8 @@ pub struct NewEvaluation {
     pub duration_ms: i64,
     pub error_type: Option<String>,
     pub tags: Vec<String>,
+    /// 评分（1–5），可选；只上报成功/失败时为空
+    pub rating: Option<i16>,
 }
 
 #[derive(Debug, Clone)]
@@ -56,18 +60,18 @@ impl EvaluationRepository {
         let row = sqlx::query_as::<_, EvaluationRow>(
             r#"
             INSERT INTO evaluations (
-                id, skill_id, agent_id, success, duration_ms, error_type, tags,
+                id, skill_id, agent_id, success, duration_ms, error_type, tags, rating,
                 organization_id, tenant_id
             )
             VALUES (
-                $1, $2, $3, $4, $5, $6, $7,
+                $1, $2, $3, $4, $5, $6, $7, $8,
                 (SELECT s.owner_id FROM skills s
                  WHERE s.id = $2 AND s.owner_type = 'organization'),
                 (SELECT o.tenant_id FROM skills s
                  JOIN organizations o ON o.id = s.owner_id
                  WHERE s.id = $2 AND s.owner_type = 'organization')
             )
-            RETURNING id, skill_id, agent_id, success, duration_ms, error_type, tags, timestamp
+            RETURNING id, skill_id, agent_id, success, duration_ms, error_type, tags, rating, timestamp
             "#,
         )
         .bind(id)
@@ -77,6 +81,7 @@ impl EvaluationRepository {
         .bind(new_eval.duration_ms)
         .bind(&new_eval.error_type)
         .bind(&new_eval.tags)
+        .bind(new_eval.rating)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| DbError::QueryError(e.to_string()))?;
@@ -131,7 +136,7 @@ impl EvaluationRepository {
     pub async fn find_by_id(&self, id: Uuid) -> DbResult<Option<Evaluation>> {
         let row = sqlx::query_as::<_, EvaluationRow>(
             r#"
-            SELECT id, skill_id, agent_id, success, duration_ms, error_type, tags, timestamp
+            SELECT id, skill_id, agent_id, success, duration_ms, error_type, tags, rating, timestamp
             FROM evaluations
             WHERE id = $1
             "#,
@@ -156,7 +161,7 @@ impl EvaluationRepository {
     pub async fn list_by_skill(&self, skill_id: &str, limit: i64) -> DbResult<Vec<Evaluation>> {
         let rows = sqlx::query_as::<_, EvaluationRow>(
             r#"
-            SELECT id, skill_id, agent_id, success, duration_ms, error_type, tags, timestamp
+            SELECT id, skill_id, agent_id, success, duration_ms, error_type, tags, rating, timestamp
             FROM evaluations
             WHERE skill_id = $1
             ORDER BY timestamp DESC
@@ -200,6 +205,30 @@ impl EvaluationRepository {
             (total as f64 - 3.0) / 7.0 + 0.5
         }
     }
+
+    /// 按 Skill 聚合评分：返回 (平均分, 评价数)。
+    ///
+    /// 只统计打过分（rating IS NOT NULL）的评价；未打分的仍计入 get_stats 的成功率。
+    pub async fn ratings_by_skill(
+        &self,
+    ) -> DbResult<std::collections::HashMap<String, (f64, i64)>> {
+        let rows: Vec<(String, f64, i64)> = sqlx::query_as(
+            r#"
+                SELECT skill_id, AVG(rating)::float8, COUNT(*)::int8
+                  FROM evaluations
+                 WHERE rating IS NOT NULL
+                 GROUP BY skill_id
+                "#,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        Ok(rows
+            .into_iter()
+            .map(|(id, avg, count)| (id, (avg, count)))
+            .collect())
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -211,6 +240,7 @@ struct EvaluationRow {
     duration_ms: i64,
     error_type: Option<String>,
     tags: Vec<String>,
+    rating: Option<i16>,
     timestamp: DateTime<Utc>,
 }
 
@@ -224,6 +254,7 @@ impl From<EvaluationRow> for Evaluation {
             duration_ms: row.duration_ms,
             error_type: row.error_type,
             tags: row.tags,
+            rating: row.rating,
             timestamp: row.timestamp,
         }
     }

@@ -93,6 +93,9 @@ pub struct CreateEvaluationBody {
     pub duration_ms: u64,
     pub error_type: Option<String>,
     pub tags: Vec<String>,
+    /// 评分（1–5），可选
+    #[serde(default)]
+    pub rating: Option<i16>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1050,6 +1053,10 @@ pub struct MarketplaceQuery {
     pub tag: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    /// 按归属范围过滤：marketplace / tenant / organization / team / private
+    pub scope: Option<String>,
+    /// 排序：installs（下载量）/ rating（评分）/ newest（默认）
+    pub sort: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -1346,6 +1346,11 @@ impl McpServer {
                 let agent_id = args.get("agent_id").and_then(|v| v.as_str());
                 let success = args.get("success").and_then(|v| v.as_bool());
                 let duration_ms = args.get("duration_ms").and_then(|v| v.as_u64());
+                // 可选评分（1–5）：由使用过该 Skill 的 agent 给出
+                let rating = args
+                    .get("rating")
+                    .and_then(|v| v.as_i64())
+                    .map(|v| v.clamp(1, 5) as i16);
 
                 let error_type = args
                     .get("error_type")
@@ -1412,6 +1417,7 @@ impl McpServer {
                                 duration_ms,
                                 error_type,
                                 tags,
+                                rating,
                             )
                             .await
                         {

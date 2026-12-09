@@ -37,6 +37,22 @@
   let error = '';
   let keyword = '';
   let tagFilter = '';
+  // 归属范围过滤 + 排序
+  let scopeFilter = '';
+  let sortBy = 'newest';
+  const scopeFilterOptions = [
+    { value: '', label: '全部范围' },
+    { value: 'marketplace', label: '市场' },
+    { value: 'tenant', label: '租户' },
+    { value: 'organization', label: '组织' },
+    { value: 'team', label: '团队' },
+    { value: 'private', label: '私有' }
+  ];
+  const sortOptions = [
+    { value: 'newest', label: '最新' },
+    { value: 'installs', label: '下载量' },
+    { value: 'rating', label: '评分' }
+  ];
   let page = 1;
   let total = 0;
   let pageSize = 20;
@@ -53,6 +69,8 @@
       const params = { limit: pageSize, offset: (page - 1) * pageSize };
       if (keyword.trim()) params.keyword = keyword.trim();
       if (tagFilter) params.tag = tagFilter;
+    if (scopeFilter) params.scope = scopeFilter;
+    if (sortBy && sortBy !== 'newest') params.sort = sortBy;
 
       const res = await api.listMarketplaceSkills(params);
       skills = Array.isArray(res) ? res : (res.data || []);
@@ -181,6 +199,30 @@
       />
     </div>
 
+    {#if scopeFilterOptions}
+      <select
+        bind:value={scopeFilter}
+        on:change={() => { page = 1; loadSkills(); }}
+        aria-label="按归属范围筛选"
+        class="px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+      >
+        {#each scopeFilterOptions as opt}
+          <option value={opt.value}>{opt.label}</option>
+        {/each}
+      </select>
+    {/if}
+
+    <select
+      bind:value={sortBy}
+      on:change={() => { page = 1; loadSkills(); }}
+      aria-label="排序"
+      class="px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+    >
+      {#each sortOptions as opt}
+        <option value={opt.value}>排序：{opt.label}</option>
+      {/each}
+    </select>
+
     <select
       bind:value={tagFilter}
       on:change={() => handleTagFilter(tagFilter)}
@@ -244,6 +286,11 @@
             <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ring-1 {scopeMeta(skill.scope).cls}">
               {scopeMeta(skill.scope).label}
             </span>
+            {#if skill.rating}
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-600" title={`${skill.rating} / 5（${skill.rating_count} 次评价）`}>
+                ★ {skill.rating.toFixed(1)}
+              </span>
+            {/if}
             <Badge status={skill.status || 'published'} />
           </div>
           </div>

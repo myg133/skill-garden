@@ -502,6 +502,36 @@ pub async fn marketplace_handler(
     }
 
     // 分页与 total 都基于「可访问集合」
+
+    // 评分聚合（1–5 星）：用于展示与排序
+    let ratings = state
+        .evaluator
+        .ratings_by_skill()
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+
+    // 按范围过滤（scope=marketplace/tenant/organization/team/private）
+    if let Some(wanted) = query
+        .scope
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        skills.retain(|s| skill_scope(s) == wanted);
+    }
+
+    // 排序：下载量 / 评分 / 最新
+    match query.sort.as_deref().unwrap_or("newest") {
+        "installs" => skills.sort_by(|a, b| b.install_count.cmp(&a.install_count)),
+        "rating" => skills.sort_by(|a, b| {
+            let ra = ratings.get(&a.id).map(|(avg, _)| *avg).unwrap_or(-1.0);
+            let rb = ratings.get(&b.id).map(|(avg, _)| *avg).unwrap_or(-1.0);
+            rb.partial_cmp(&ra).unwrap_or(std::cmp::Ordering::Equal)
+        }),
+        _ => skills.sort_by(|a, b| b.created_at.cmp(&a.created_at)),
+    }
+
+    // total 基于「可访问 + 范围过滤后」的集合
     let total_accessible = skills.len() as i64;
 
     // 先批量取作者名（list_all 不带，市场卡片要展示）
@@ -530,19 +560,17 @@ pub async fn marketplace_handler(
         .skip(offset as usize)
         .take(limit as usize)
         .map(|skill| {
-            let scope = if skill.marketplace_status.as_deref() == Some("listed") {
-                "marketplace"
-            } else {
-                match skill.visibility.as_str() {
-                    "tenant_visible" => "tenant",
-                    "org_visible" => "organization",
-                    "group_visible" => "team",
-                    _ => "private",
-                }
-            };
+            let scope = skill_scope(&skill);
             let mut value = serde_json::to_value(&skill).unwrap_or(serde_json::json!({}));
             if let Some(obj) = value.as_object_mut() {
                 obj.insert("scope".to_string(), serde_json::json!(scope));
+                if let Some((avg, count)) = ratings.get(&skill.id) {
+                    obj.insert(
+                        "rating".to_string(),
+                        serde_json::json!((*avg * 10.0).round() / 10.0),
+                    );
+                    obj.insert("rating_count".to_string(), serde_json::json!(count));
+                }
                 if let Some(author_id) = skill.author_identity_id {
                     if let Some(name) = author_names.get(&author_id) {
                         obj.insert("author_name".to_string(), serde_json::json!(name));
@@ -1259,4 +1287,18 @@ pub async fn list_skill_transitions_handler(
         .map_err(|e| ApiError::InternalError(e.to_string()))?;
 
     Ok((StatusCode::OK, Json(transitions)))
+}
+
+/// 技能的归属范围（用于市场过滤与标签）。
+fn skill_scope(skill: &crate::db::repositories::skill::Skill) -> &'static str {
+    if skill.marketplace_status.as_deref() == Some("listed") {
+        "marketplace"
+    } else {
+        match skill.visibility.as_str() {
+            "tenant_visible" => "tenant",
+            "org_visible" => "organization",
+            "group_visible" => "team",
+            _ => "private",
+        }
+    }
 }
