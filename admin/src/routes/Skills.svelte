@@ -752,6 +752,10 @@
   {#if isMarketplaceRole}
   <div class="flex items-center gap-1 mb-6 bg-gray-100 p-1 rounded-xl w-fit">
     <button
+      on:click={() => activeTab = 'all'}
+      class="px-4 py-2 rounded-lg text-sm font-semibold transition-all {activeTab === 'all' ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}"
+    >{$_('skills.allSkills') || '全部技能'}</button>
+    <button
       on:click={() => activeTab = 'marketplace-stats'}
       class="px-4 py-2 rounded-lg text-sm font-semibold transition-all {activeTab === 'marketplace-stats' ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}"
     >{$_('skills.marketStats.title')}</button>

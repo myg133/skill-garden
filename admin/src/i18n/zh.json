@@ -724,7 +724,10 @@
     "user": "用户",
     "tableRole": "角色",
     "delistTitle": "从市场下架",
-    "delistSuccess": "“{name}”已从市场下架。"
+    "delistSuccess": "“{name}”已从市场下架。",
+    "listAction": "上架到市场",
+    "listTitle": "把该技能上架到市场",
+    "listSuccess": "{name} 已上架到市场"
   },
   "roles": {
     "title": "角色",

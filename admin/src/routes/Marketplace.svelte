@@ -97,6 +97,22 @@
     if (e.key === 'Enter') handleSearch();
   }
 
+  // 市场页展示的是「可访问的全部已发布技能」，未上架的卡片也要能操作
+  let listingId = '';
+
+  async function handleListToMarket(skill) {
+    listingId = skill.id;
+    try {
+      await api.adminPublishSkill(skill.id);
+      addToast($_('marketplace.listSuccess', { values: { name: skill.name } }) || `${skill.name} 已上架到市场`, 'success');
+      await loadSkills();
+    } catch (e) {
+      addToast(e.message, 'error');
+    } finally {
+      listingId = '';
+    }
+  }
+
   async function handleDelist(skill) {
     if (!confirm($_('skills.delist.confirm', { values: { name: skill.name } }))) return;
     try {
@@ -262,7 +278,15 @@
               {$_('marketplace.viewDetails')}
             </Link>
 
-            {#if canDelist && skill.scope === 'marketplace'}
+            {#if skill.scope !== 'marketplace' && skill.status === 'published'}
+          <button
+            on:click={() => handleListToMarket(skill)}
+            disabled={listingId === skill.id}
+            class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-100 text-emerald-700 rounded-lg hover:bg-emerald-200 disabled:opacity-50 transition-colors"
+            title={$_('marketplace.listTitle') || '上架到市场'}
+          >{listingId === skill.id ? '…' : ($_('marketplace.listAction') || '上架到市场')}</button>
+        {/if}
+        {#if canDelist && skill.scope === 'marketplace'}
               <button
                 on:click={() => handleDelist(skill)}
                 class="px-2.5 py-1 text-[11px] font-semibold bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200 transition-colors"

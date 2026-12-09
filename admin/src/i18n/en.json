@@ -724,7 +724,10 @@
     "user": "User",
     "tableRole": "Role",
     "delistTitle": "Delist from marketplace",
-    "delistSuccess": "\"{name}\" has been delisted from the marketplace."
+    "delistSuccess": "\"{name}\" has been delisted from the marketplace.",
+    "listAction": "List to market",
+    "listTitle": "List this skill on the marketplace",
+    "listSuccess": "{name} listed on marketplace"
   },
   "roles": {
     "title": "Roles",
