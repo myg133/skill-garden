@@ -1,9 +1,8 @@
-﻿<script>
+<script>
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { api } from '../lib/api.js';
   import { hasPermission } from '../stores/permission.js';
-  import { selectedOrg, isPersonalSpace } from '../stores/org.js';
   import ReviewActions from '../components/ReviewActions.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import LoadingSpinner from '../components/LoadingSpinner.svelte';
@@ -45,18 +44,16 @@
 
   $: canReviewInternal = hasPermission('skill:approve_review') || hasPermission('skill:reject_review');
   $: canReviewMarketplace = hasPermission('marketplace:review_approve') || hasPermission('marketplace:review_reject');
-  $: currentOrgId = $selectedOrg?.id || null;
 
   async function loadData() {
     pageOffset = 0;
     loading = true;
     error = '';
     try {
-      const params = { page_size: 200 };
-      // 如果选中了组织，只加载该组织的 skill
-      if (currentOrgId && !$isPersonalSpace) {
-        params.org_id = currentOrgId;
-      }
+      // 审核队列是租户/全局视角，不跟随顶栏的组织切换器：
+      // 一旦传 org_id，后端只保留 owner_type=organization 的技能，
+      // 个人归属（owner_type=user）的待审技能会被全部过滤掉，队列就「一会有一会没有」。
+      const params = { page_size: 100 }; // 后端 page_size 上限 100
       const res = await api.listSkills(params);
       const allSkills = res.data || [];
       skills = allSkills.filter(s => s.status === 'pending_review');
