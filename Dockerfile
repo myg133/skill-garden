@@ -128,8 +128,9 @@ COPY --from=admin /src/admin/dist ./admin/dist
 COPY --from=cli /cli/out ./cli-dist
 
 # macOS 产物无法在 Linux 上交叉链接（native-tls 依赖 Security/CoreFoundation 等 Apple
-# 系统框架），由 .github/workflows/cli.yml 在 macos-14 runner 上构建，下载后放在
-# cli-dist/<version>/macos-aarch64/skillgarden。存在则合并进镜像，不存在则跳过。
+# 系统框架），需在有 macOS 的机器上构建，产物放在 cli-dist/<target>/skillgarden
+# （target 为 macos-aarch64 / macos-x86_64，与 CLI_TARGETS 一致）。
+# 存在则合并进镜像的 <version>/<target>/ 下，不存在则跳过。
 COPY cli-dist/ /tmp/cli-dist-src/
 RUN set -eux; \
     version="$(ls /app/cli-dist | head -n1)"; \
