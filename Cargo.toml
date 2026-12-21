@@ -5,7 +5,7 @@ edition = "2021"
 default-run = "server"
 description = "SkillGarden — Enterprise Skills Sharing Platform for AI Agents"
 authors = ["Anspire Team"]
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 repository = "https://github.com/myg133/skillgarden"
 rust-version = "1.70"
 
